@@ -34,21 +34,24 @@ type Item struct {
 type ToolOutputMode int
 
 const (
-	ToolOutputTruncated ToolOutputMode = iota
+	ToolOutputIntent ToolOutputMode = iota
+	ToolOutputArguments
+	ToolOutputTruncated
 	ToolOutputFull
-	ToolOutputHidden
 )
 
 func (m ToolOutputMode) Cycle() ToolOutputMode {
 	switch m {
+	case ToolOutputIntent:
+		return ToolOutputArguments
+	case ToolOutputArguments:
+		return ToolOutputTruncated
 	case ToolOutputTruncated:
 		return ToolOutputFull
 	case ToolOutputFull:
-		return ToolOutputHidden
-	case ToolOutputHidden:
-		return ToolOutputTruncated
+		return ToolOutputIntent
 	default:
-		return ToolOutputFull
+		return ToolOutputIntent
 	}
 }
 
@@ -129,15 +132,17 @@ func renderTool(th Theme, tool *ToolBlock, width int, outputLimit int, outputMod
 	}
 	header := renderToolHeader(th, name, headerSummary, width)
 	lines := []string{header}
-	switch {
-	case intent != "" && showToolDetail(tool.Name):
-		lines = append(lines, indent(th.ToolDetail.Width(width-2).Render(summary), "  "))
-	case intent == "":
-		if rest := strings.SplitN(summary, "\n", 2); len(rest) == 2 {
-			lines = append(lines, th.ToolArgs.Width(width).Render(rest[1]))
+	if outputMode != ToolOutputIntent {
+		switch {
+		case intent != "":
+			lines = append(lines, indent(th.ToolDetail.Width(width-2).Render(summary), "  "))
+		default:
+			if rest := strings.SplitN(summary, "\n", 2); len(rest) == 2 {
+				lines = append(lines, th.ToolArgs.Width(width).Render(rest[1]))
+			}
 		}
 	}
-	if outputMode != ToolOutputHidden {
+	if outputMode == ToolOutputTruncated || outputMode == ToolOutputFull {
 		output := tool.Output
 		if keepOutputSGR(th) {
 			output = SanitizeToolOutput(output, true, styleOpen(th.ToolOutput))
@@ -159,15 +164,6 @@ func renderTool(th Theme, tool *ToolBlock, width int, outputLimit int, outputMod
 		}
 	}
 	return strings.Join(lines, "\n")
-}
-
-func showToolDetail(name string) bool {
-	switch strings.ToLower(name) {
-	case "bash", "edit", "write":
-		return true
-	default:
-		return false
-	}
 }
 
 func renderFullToolOutput(style lipgloss.Style, out string, width int) string {

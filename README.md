@@ -183,7 +183,7 @@ empty value is treated as unset and cannot clear a stored policy.
 | `Ctrl+C` | cancel a running cake task or context compaction; cancel hydration and exit; quit when idle |
 | `Ctrl+N` | start a new session (cancels a running task, hydration, or compaction) |
 | `Ctrl+U` | clear input |
-| `Ctrl+O` | cycle all tool output (starts hidden): truncated / full / hidden |
+| `Ctrl+O` | cycle tool detail (starts intent only): arguments / truncated output / full output |
 | `Ctrl+Y` | copy the last assistant response (markdown) to the clipboard |
 | `Up` / `Down` | recall prompt history (at the input's first/last line) |
 | `PgUp` / `PgDn` | scroll timeline |
@@ -842,13 +842,14 @@ validation is available with `just release-check`.
   warning and the prompt stays available. The startup project-trust warning needs
   `trust --status --json`; with an older cake the preflight is silent and the
   first prompt still reports cake's exit-3 trust error as a generic run failure.
-- Tool output is hidden by default: each tool call shows its header and argument
-  summary only, so a failed tool is quiet until you reveal its output with
-  `Ctrl+O`. When a call includes the model's optional `intent` sentence, the
-  header shows that instead; `Bash`, `Edit`, and `Write` keep the technical
-  summary as a dim second line. The key cycles the session-wide mode through
-  truncated, full, and hidden; from the hidden start, the first press shows
-  truncated output.
+- Tool detail starts at the intent level: each tool call shows only its header
+  — the model's optional `intent` sentence, or the argument summary when the
+  call has no intent — with no argument detail or output. `Ctrl+O` cycles the
+  session-wide mode through intent only, arguments, truncated output, and full
+  output, then back; from the intent-only start, the first press shows the
+  technical argument summary as a dim second line. Argument detail and output
+  are hidden until requested, so a failed tool is quiet until you reveal its
+  output.
   Truncated mode caps output at 2,000 bytes, cut on rune boundaries
   (configurable via `-output-limit` or config file). Independently of that
   display limit, the REPL bounds what one tool *result* pins: it retains at

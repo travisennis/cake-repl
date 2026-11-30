@@ -210,7 +210,7 @@ func New(cfg Config) Model {
 		sessionList:     newSessionList(),
 		sessionListDone: map[uint64]chan struct{}{},
 		pendingCalls:    map[string]*ui.ToolBlock{},
-		toolOutputMode:  ui.ToolOutputHidden,
+		toolOutputMode:  ui.ToolOutputIntent,
 		session:         newSessionState(cfg.InitialMode, cfg.ResumeID),
 		turn: turnSelection{
 			Model:           cfg.Model,

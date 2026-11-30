@@ -143,7 +143,7 @@ keybindings
   ctrl+c           cancel running task or compaction; cancel hydration and exit; quit when idle
   ctrl+n           start a new session (cancels a running task, hydration, or compaction)
   ctrl+u           clear input
-  ctrl+o           cycle all tool output (starts hidden): truncated / full / hidden
+  ctrl+o           cycle tool detail (starts intent only): arguments / truncated / full
   ctrl+y           copy last assistant response (markdown)
   tab              complete slash commands
   up/down          recall prompt history (at the input's first/last line)

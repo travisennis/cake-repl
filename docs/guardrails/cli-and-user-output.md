@@ -94,8 +94,9 @@ commands or help text (`internal/app/commands.go`), key bindings
   it has been reaped.
 - **Key bindings.** `Enter` (newline), `Ctrl+S` (insert a shown suggestion
   when the input is empty; otherwise submit), `Ctrl+C`
-  (cancel/quit), `Ctrl+N` (new session), `Ctrl+U` (clear input), `Ctrl+O` (cycle all tool output
-  through truncated/full/hidden, starting from hidden), `Ctrl+Y` (copy the last assistant response's raw markdown to the system clipboard), `Up`/`Down` (history), `PgUp`/`PgDn`
+  (cancel/quit), `Ctrl+N` (new session), `Ctrl+U` (clear input), `Ctrl+O` (cycle
+  tool detail through intent only, arguments, truncated output, and full output,
+  starting from intent only), `Ctrl+Y` (copy the last assistant response's raw markdown to the system clipboard), `Up`/`Down` (history), `PgUp`/`PgDn`
   (scroll). The mouse wheel scrolls the timeline, or the composer when the
   pointer is over it in the alternate screen. `Ctrl+C` cancels a running task
   or compaction, cancels hydration and exits, and quits only when idle;
@@ -298,10 +299,12 @@ renders it in plain text like every other surface.
   stays visible. Multi-line bash commands show their first and last non-empty
   lines joined by an ellipsis, so setup lines (`cd`, `export`) never hide the
   actual payload. When the arguments include an `intent` string, the header
-  shows that sentence instead. `Bash`, `Edit`, and `Write` keep the technical
-  summary as a dim second line; every other tool shows only the intent. Intent
-  is collapsed to one line, capped at 160 cells, and sanitized with the rest of
-  the header. Calls without intent render exactly as before.
+  shows that sentence instead. At the arguments level and above, every tool
+  that has an intent keeps its technical summary as a dim second line; the
+  intent-only level shows the header alone. Intent is collapsed to one line,
+  capped at 160 cells, and sanitized with the rest of the header. Calls without
+  intent show the summary in the header at every level, and their extra summary
+  lines (for example `Edit` previews) appear from the arguments level up.
   All timeline and status-line text is sanitized before styling: ANSI escape
   sequences are stripped, tabs expand to the next eight-column stop, and
   remaining C0/C1 controls are dropped, so tool output renders as plain text
@@ -321,25 +324,26 @@ renders it in plain text like every other surface.
   piped stdout, so only commands that force color (`git diff --color`,
   `rg --color=always`) emit SGR at all. See
   [`session-and-security.md`](session-and-security.md).
-  Tool *output* is hidden by default: a tool call shows its header and argument
-  summary only. `Ctrl+O` cycles every tool block through three session-wide
-  output modes: hidden (default), truncated, and full, in the cycle order
-  truncated → full → hidden → truncated; from the hidden start the first press
-  shows truncated output. Truncated mode caps output at the configured output
-  limit (default 2000 bytes) on rune boundaries. Independently, at most the
-  first 1 MiB of any single tool result is *retained* for the session, cut at
-  ingest with the same "… truncated (N bytes total)" marker, so one oversized
-  result cannot pin tens of MB of memory. Full mode ignores the output limit
-  and shows everything retained (including the ingest-cut marker when bytes
-  were dropped). It renders the retained text without padding each line to the
-  panel width, so the cached form stays proportional to the retained payload
-  instead of growing by terminal width × lines; interior blank lines stay blank
-  and no content is dropped. The current mode also applies to tool blocks added
-  later and survives `/clear`. Only tool items are re-rendered on toggle;
-  cached non-tool renders and the viewport scroll offset are preserved. A
-  failed tool's message lives in its output, so hidden mode hides it until the
-  user cycles output on; the stream has no error flag and its text must not be
-  parsed.
+  Argument detail and tool output are hidden by default: a tool call shows its
+  header only. `Ctrl+O` cycles every tool block through four session-wide
+  detail modes: intent only (default), arguments, truncated output, and full
+  output, in the cycle order intent only → arguments → truncated → full →
+  intent only; from the intent-only start the first press shows arguments and
+  the second shows truncated output. Truncated mode caps output at the
+  configured output limit (default 2000 bytes) on rune boundaries.
+  Independently, at most the first 1 MiB of any single tool result is
+  *retained* for the session, cut at ingest with the same "… truncated (N bytes
+  total)" marker, so one oversized result cannot pin tens of MB of memory.
+  Full mode ignores the output limit and shows everything retained (including
+  the ingest-cut marker when bytes were dropped). It renders the retained text
+  without padding each line to the panel width, so the cached form stays
+  proportional to the retained payload instead of growing by terminal width ×
+  lines; interior blank lines stay blank and no content is dropped. The current
+  mode also applies to tool blocks added later and survives `/clear`. Only tool
+  items are re-rendered on toggle; cached non-tool renders and the viewport
+  scroll offset are preserved. A failed tool's message lives in its output, so
+  the intent-only and arguments modes hide it until the user cycles output on;
+  the stream has no error flag and its text must not be parsed.
   `Ctrl+Y` copies the raw markdown source of the most recent `KindAssistant`
   timeline item (skipping trailing tool/completion items) to the system
   clipboard via the platform helper: `pbcopy` on macOS, `xclip`/`xsel` on
