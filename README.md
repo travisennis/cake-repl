@@ -77,6 +77,34 @@ just build
 
 ## Install
 
+Prebuilt binaries are published on the
+[releases page](https://github.com/travisennis/cake-repl/releases). Each `v*`
+release ships macOS and Linux archives for `amd64` and `arm64`, plus
+`checksums.txt`.
+
+```bash
+version=v0.1.0
+os=$(uname -s | tr '[:upper:]' '[:lower:]')
+arch=$(uname -m)
+[ "$arch" = x86_64 ] && arch=amd64
+[ "$arch" = aarch64 ] && arch=arm64
+base="https://github.com/travisennis/cake-repl/releases/download/$version"
+archive="cake-repl_${version#v}_${os}_${arch}.tar.gz"
+curl -fsSLO "$base/$archive"
+curl -fsSLO "$base/checksums.txt"
+grep -F "  $archive" checksums.txt | shasum -a 256 -c -   # macOS
+# Linux: grep -F "  $archive" checksums.txt | sha256sum -c -
+mkdir -p "$HOME/.local/bin"
+tar -xzf "$archive"
+install -m 755 cake-repl "$HOME/.local/bin/cake-repl"
+```
+
+With Go:
+
+```bash
+go install github.com/travisennis/cake-repl/cmd/cake-repl@v0.1.0
+```
+
 From this checkout:
 
 ```bash
@@ -952,3 +980,7 @@ validation is available with `just release-check`.
   dependent). Composer wheel scrolling is alternate-screen only: the inline
   frame has no fixed screen origin, so a wheel position cannot be mapped to the
   composer and the wheel keeps scrolling the timeline.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

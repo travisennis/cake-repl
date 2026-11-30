@@ -212,3 +212,6 @@ Pushing `master` and deleting the branch are explicit-permission actions.
 - Tool versions (golangci-lint, govulncheck, deadcode, goreleaser) are pinned in
   the `justfile`; bump them deliberately and re-run `just ci`. See
   [`docs/guardrails/dependencies-build-ci-release.md`](docs/guardrails/dependencies-build-ci-release.md).
+- After tagging, verify the published release with `gh release view`, the asset
+  list, `checksums.txt`, and one downloaded binary's `-version` output. A green
+  workflow is not proof that the release is usable.

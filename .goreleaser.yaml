@@ -61,3 +61,7 @@ release:
   github:
     owner: travisennis
     name: cake-repl
+  footer: |
+    **Install:** download the archive for your OS and architecture, verify it
+    against `checksums.txt`, then place `cake-repl` on your `PATH`. With Go:
+    `go install github.com/travisennis/cake-repl/cmd/cake-repl@{{ .Tag }}`.
