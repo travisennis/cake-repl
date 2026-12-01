@@ -24,6 +24,13 @@ or anything touching `-debug-log` or what is written to disk/terminal.
   in this process retains its creation sandbox and profile for follow-up turns
   when an older engine cannot restore them.
 
+- **Config scaffolding is explicit and exclusive.** `cake-repl init` writes
+  only the default XDG config path, creating missing parent directories. It
+  uses exclusive creation, so an existing file, directory, or symlink is
+  reported and left untouched, and a failed write removes only the file it
+  created. The created file is owner-only (0600) and a created directory is
+  0750. It never rewrites an existing config or writes a project-local file.
+
 - **Session pinning (security boundary).** Once a session id has been
   announced, `sessionState` pins future prompts to `--resume <session-id>`.
   This prevents another cake process that creates a newer session in the same

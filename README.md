@@ -121,6 +121,23 @@ Make sure that directory is on your `PATH`.
 to confirm the active binary; a build with local modifications is marked
 `(modified)`.
 
+## Configure
+
+cake-repl runs without a config file. To create the optional starter config at
+`$XDG_CONFIG_HOME/cake-repl/config.toml` (default:
+`~/.config/cake-repl/config.toml`), run:
+
+```bash
+cake-repl init
+```
+
+The command creates missing parent directories and writes a commented reference
+of every supported key, so the file changes no behavior until edited. If the
+file already exists, init reports the conflict, writes nothing, and exits
+nonzero. `init` always writes the XDG path; use `-config <path>` on a normal
+run to load a different file. `-config` and `-no-config` are rejected with
+`init`, and every flag must precede it.
+
 ## Run
 
 ```bash
@@ -191,6 +208,10 @@ Flags:
 | `-max-timeline-items <n>` | limit timeline to `<n>` entries (default: no limit) |
 | `-tool-color` | keep ANSI color in tool output instead of stripping it (default: strip) |
 | `-version` | print version, embedded revision, and commit time, then exit |
+
+`cake-repl init` is the only accepted positional command. It creates the
+default XDG config file and exits; flags must precede it, and `-config` and
+`-no-config` are rejected with it.
 
 A fresh session runs cake with the `workspace-write-interactive` sandbox policy
 by default, unlike cake's own `workspace-write` default, because a REPL is
@@ -732,6 +753,10 @@ it may only disable compaction or suggestions.
 | `$XDG_CONFIG_HOME/cake-repl/config.toml` (default: `~/.config/cake-repl/config.toml`) | lower |
 | `.cake-repl.toml` in the current directory | higher |
 
+`cake-repl init` creates the XDG file as a commented starter. It creates
+missing parent directories and refuses to replace an existing file, so
+re-running it reports the conflict and leaves the file untouched.
+
 Pass `--config <path>` to use a single custom config file instead of the
 default paths. Pass `--no-config` to skip config file loading entirely.
 `--config` and `--no-config` are mutually exclusive. When a startup resume
@@ -757,6 +782,9 @@ trusted values in XDG config, an explicitly selected `-config` file, or
 values and these warnings.
 
 ### Format
+
+The starter written by `cake-repl init` lists these keys commented out. The
+example below shows active values:
 
 ```toml
 # Path to the cake binary (default: "cake"); XDG or explicit -config only

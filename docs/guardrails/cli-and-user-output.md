@@ -15,15 +15,16 @@ commands or help text (`internal/app/commands.go`), key bindings
   `-history-file`, `-config <path>`, `-no-config`, `-output-limit <n>`,
   `-max-timeline-items <n>`, `-tool-color`, `-version`. Names, defaults, and
   validation (mutually exclusive `-fork`/`-resume`, mutually exclusive
-  `-config`/`-no-config`, uuid shape, positional args rejected) are
-  user-facing. The cake pass-through flags must stay aligned with the cake
-  contract. `-fork` applies to the initial fresh prompt; later prompts use
-  the pinned session when one is reported. It also replays the source
-  session's visible history at startup, and that hydration is display-only: it
-  never adopts the source identity, model, profile, context, or working
-  directory, and never pins the source. A bare `-fork` resolves the newest
-  session for the working directory with the read-only listing and forks that
-  exact id, so the history shown is the history forked. A resume refused with
+  `-config`/`-no-config`, uuid shape, positional args rejected except the
+  `init` command) are user-facing. The cake pass-through flags must stay
+  aligned with the cake contract. `-fork` applies to the initial fresh
+  prompt; later prompts use the pinned session when one is reported. It also
+  replays the source session's visible history at startup, and that hydration
+  is display-only: it never adopts the source identity, model, profile,
+  context, or working directory, and never pins the source. A bare `-fork`
+  resolves the newest session for the working directory with the read-only
+  listing and forks that exact id, so the history shown is the history forked.
+  A resume refused with
   the exit-3 context-mismatch preflight is separately retried once as
   `--fork <source>`, which does not change the `-fork` flag's meaning. A bare
   `-resume` names no session: it opens the startup session picker (below)
@@ -38,6 +39,16 @@ commands or help text (`internal/app/commands.go`), key bindings
   `-version` prints the release version followed by the embedded
   `vcs.revision` and `vcs.time` when available; a dirty build is marked
   `(modified)`.
+- **`init` command.** `cake-repl init` is the only accepted positional
+  argument. It writes the commented starter to the default XDG config path,
+  creates missing parent directories, and exits. Exclusive creation means an
+  existing file, directory, or symlink at the target is reported and left
+  untouched, and a failed write removes only the file it created. The file is
+  owner-only (0600) and a created directory is 0750. It never loads, edits, or
+  merges an existing config. `-config` and `-no-config` are rejected with
+  `init`, and every other flag must precede it. The written
+  template is a fully commented reference of the config shape below and
+  changes no behavior until edited.
 - **Config file shape.** TOML config supports only stable REPL defaults:
   `cake-bin`, `model`, `profile`, `output-limit`, `max-timeline-items`,
   `tool-color`, the opt-in `[compaction]` policy table (`enabled`,
@@ -80,7 +91,8 @@ commands or help text (`internal/app/commands.go`), key bindings
   and to summarizer selection by.
   Suggestions use the same provenance rule;
   Session-specific values, including `/model`/`/profile` selections, must stay out
-  of config.
+  of config. The `init` template lists every key commented out and is
+  behavior-preserving.
 - **Slash commands.** `/help`, `/exit` `/quit` `/q`, `/new`, `/resume <uuid>`,
   `/sessions`, `/session [copy]`, `/model [<name>|default]`,
   `/profile [<name>|default]`, `/clear`. Keep parsing, behavior, and names

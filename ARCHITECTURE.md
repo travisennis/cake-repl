@@ -68,8 +68,9 @@ scope unless the cake contract itself has changed. See
 
 ```
 cmd/cake-repl/main.go    Entry point: flag parsing, validation, Bubble Tea program startup.
+cmd/cake-repl/init.go    `init` command: writes the commented default XDG config file.
 cmd/cake-repl/suspend.go Terminal release/restore around an external SIGTSTP (POSIX).
-internal/config/         TOML config-file loading for REPL startup defaults.
+internal/config/         TOML config-file loading and the default-config template for REPL startup defaults.
 internal/childproc/      POSIX session boundary, shared child outcome classification and output buffers, and process-level shutdown registry.
 internal/cake/           cake-as-engine: subprocess lifecycle + stream-json decoding.
   events.go              Typed live and replay event structs and the Event interface (the wire schema).
@@ -238,7 +239,9 @@ buffers. `watch` is a pure filesystem tracker. Keep it that way.
   model/profile and the hardcoded sandbox default do not override the session.
   If a session created in this process has no reported `run_config`, its
   creation controls are replayed on a follow-up turn; that keeps an older cake
-  binary on the same sandbox and profile. A startup resume that restores the
+  binary on the same sandbox and profile. `cake-repl init` writes the XDG
+  config file exclusively from the commented template and never overwrites an
+  existing file. A startup resume that restores the
   working directory reloads and validates that directory's safe
   `.cake-repl.toml` helper opt-outs before suggestions or compaction can start.
   A relative `CAKE_DATA_DIR` is frozen against the startup run directory before

@@ -25,6 +25,8 @@ import (
 
 const defaultSandbox = "workspace-write-interactive"
 
+const commandInit = "init"
+
 const forkSourceTimeout = 10 * time.Second
 
 type syncWriter struct {
@@ -102,12 +104,25 @@ func normalizeOptionalArgs(args []string) []string {
 	return normalized
 }
 
-func validateFlags(showVersion bool, resume, fork optionalString, args []string, configPath string, noConfig bool) error {
-	if showVersion {
-		return nil
+func parseCommand(args []string) (string, error) {
+	if len(args) == 0 {
+		return "", nil
 	}
-	if len(args) > 0 {
-		return fmt.Errorf("unexpected argument %q (prompts are entered inside the REPL)", args[0])
+	if args[0] == commandInit {
+		if len(args) == 1 {
+			return commandInit, nil
+		}
+		return "", errors.New("flags must precede the init command")
+	}
+	return "", fmt.Errorf("unexpected argument %q (prompts are entered inside the REPL)", args[0])
+}
+
+func validateFlags(command string, resume, fork optionalString, configPath string, noConfig bool) error {
+	if command == commandInit {
+		if configPath != "" || noConfig {
+			return errors.New("-config and -no-config cannot be used with init")
+		}
+		return nil
 	}
 	if fork.set && resume.set {
 		return fmt.Errorf("-fork and -resume are mutually exclusive")
@@ -122,6 +137,18 @@ func validateFlags(showVersion bool, resume, fork optionalString, args []string,
 		return fmt.Errorf("-config and -no-config are mutually exclusive")
 	}
 	return nil
+}
+
+func usage() {
+	out := flag.CommandLine.Output()
+	fmt.Fprintln(out, "Usage: cake-repl [flags]")
+	fmt.Fprintln(out, "       cake-repl init")
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, "Commands:")
+	fmt.Fprintln(out, "  init    create the default config file if it does not exist")
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, "Flags:")
+	flag.PrintDefaults()
 }
 
 func resolveExecutablePath(path, base string) string {
@@ -339,17 +366,26 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, warnings io.Writ
 
 func run() (err error) {
 	f := bindFlags(flag.CommandLine)
+	flag.CommandLine.Usage = usage
 	args := normalizeOptionalArgs(os.Args[1:])
 	if err = flag.CommandLine.Parse(args); err != nil {
 		return err
 	}
 
-	if err = validateFlags(*f.showVersion, f.resume, f.fork, flag.Args(), *f.configPath, *f.noConfig); err != nil {
-		return err
-	}
 	if *f.showVersion {
 		fmt.Fprintln(os.Stdout, version.Text())
 		return nil
+	}
+
+	command, err := parseCommand(flag.Args())
+	if err != nil {
+		return err
+	}
+	if err = validateFlags(command, f.resume, f.fork, *f.configPath, *f.noConfig); err != nil {
+		return err
+	}
+	if command == commandInit {
+		return runInit()
 	}
 
 	explicit := explicitFlags(flag.CommandLine)

@@ -55,7 +55,8 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   executable, or tune its model or effort; the automatic project-local layer
   may only disable it.
 - **stream-json schema** (`internal/cake/events.go`): decode forward-compatibly.
-- **CLI flags and config shape**, mirrored in `README.md` and the guardrails.
+- **CLI flags, the `init` command, and config shape**, mirrored in `README.md`
+  and the guardrails.
 - **Slash commands and key bindings**, mirrored in `README.md` and `HelpText`.
   `/model` and `/profile` are idle-only, apply to the next prompt, and use
   `default` to clear.
