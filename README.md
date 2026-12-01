@@ -83,7 +83,7 @@ release ships macOS and Linux archives for `amd64` and `arm64`, plus
 `checksums.txt`.
 
 ```bash
-version=v0.1.0
+version=v0.2.0
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m)
 [ "$arch" = x86_64 ] && arch=amd64
@@ -102,7 +102,7 @@ install -m 755 cake-repl "$HOME/.local/bin/cake-repl"
 With Go:
 
 ```bash
-go install github.com/travisennis/cake-repl/cmd/cake-repl@v0.1.0
+go install github.com/travisennis/cake-repl/cmd/cake-repl@v0.2.0
 ```
 
 From this checkout:
