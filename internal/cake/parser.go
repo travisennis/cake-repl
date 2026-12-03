@@ -30,6 +30,18 @@ func ParseLine(line []byte) (Event, error) {
 			return nil, fmt.Errorf("decoding %q event: %w", env.Type, err)
 		}
 		return ev, nil
+	case "message_delta":
+		var ev MessageDelta
+		if err := json.Unmarshal(env.Raw, &ev); err != nil {
+			return nil, fmt.Errorf("decoding %q event: %w", env.Type, err)
+		}
+		return ev, nil
+	case "message_aborted":
+		var ev MessageAborted
+		if err := json.Unmarshal(env.Raw, &ev); err != nil {
+			return nil, fmt.Errorf("decoding %q event: %w", env.Type, err)
+		}
+		return ev, nil
 	case "reasoning":
 		var ev Reasoning
 		if err := json.Unmarshal(env.Raw, &ev); err != nil {

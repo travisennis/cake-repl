@@ -50,6 +50,25 @@ type Message struct {
 
 func (e Message) EventType() string { return "message" }
 
+type MessageDelta struct {
+	Type      string `json:"type"`
+	TaskID    string `json:"task_id,omitempty"`
+	ID        string `json:"id,omitempty"`
+	Delta     string `json:"delta"`
+	Timestamp string `json:"timestamp,omitempty"`
+}
+
+func (e MessageDelta) EventType() string { return "message_delta" }
+
+type MessageAborted struct {
+	Type      string `json:"type"`
+	TaskID    string `json:"task_id,omitempty"`
+	ID        string `json:"id,omitempty"`
+	Timestamp string `json:"timestamp,omitempty"`
+}
+
+func (e MessageAborted) EventType() string { return "message_aborted" }
+
 type Reasoning struct {
 	Type      string           `json:"type"`
 	ID        string           `json:"id"`

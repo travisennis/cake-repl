@@ -25,10 +25,11 @@ const (
 )
 
 type Item struct {
-	ID   uint64
-	Kind Kind
-	Text string
-	Tool *ToolBlock
+	ID         uint64
+	Kind       Kind
+	Text       string
+	ProviderID string
+	Tool       *ToolBlock
 }
 
 type ToolOutputMode int

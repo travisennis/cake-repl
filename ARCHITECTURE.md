@@ -3,7 +3,10 @@
 `cake-repl` is a single-binary Go terminal REPL (Bubble Tea TUI) that drives the
 external [`cake`](https://github.com/travisennis/cake) CLI as an engine. Each
 submitted prompt spawns one `cake --output-format stream-json` subprocess and
-renders its NDJSON event stream live. When startup receives `-resume <uuid>` or
+renders its NDJSON event stream live. Assistant `message_delta` records update
+one in-progress timeline item; the completed `message` replaces it and remains
+authoritative. A `message_aborted` record removes a partial item when cake
+retries or discards the response that produced it. When startup receives `-resume <uuid>` or
 `-fork [<uuid>]`, a read-only replay stream hydrates the local timeline before
 the first prompt; the fork form hydrates the source session for display only and
 never adopts or pins it. A bare `-resume` opens a picker of this directory's

@@ -51,10 +51,13 @@ consumes cake events. This is the project's core external contract.
   The fork source is the resume target of the failed invocation, and the retry
   records no second user timeline row and no second history entry.
 - **stream-json schema.** The typed events in `events.go` (`task_start`,
-  `session_meta`, `prompt_context`, `message`, `reasoning`, `function_call`,
-  `function_call_output`, `hook_event`, `skill_activated`, `task_complete` +
-  `usage`, `turn_usage` + `usage`, `compaction`, and `replay_error`) mirror
-  cake's wire format.
+  `session_meta`, `prompt_context`, `message`, `message_delta`, `message_aborted`,
+  `reasoning`, `function_call`, `function_call_output`, `hook_event`,
+  `skill_activated`, `task_complete` + `usage`, `turn_usage` + `usage`,
+  `compaction`, and `replay_error`) mirror cake's wire format. `message_delta`
+  updates one live assistant item; `message_aborted` removes a partial item
+  that never became a completed `message`. The completed `message` remains
+  authoritative, and replay never emits either transient record.
   Field names and JSON tags are the contract; do not rename or repurpose them to
   match cake's output. `session_meta` carries `working_directory`, the optional
   model identity (`model` is the provider model ID, `model_config` the

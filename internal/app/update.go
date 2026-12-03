@@ -460,6 +460,7 @@ func (m Model) startNewSession() (tea.Model, tea.Cmd) {
 	m.runOutcome = outcomeNone
 	m.runGeneration = 0
 	m.timeline.clear()
+	m.streamingAssistantID = 0
 	m.pendingCalls = map[string]*ui.ToolBlock{}
 	m.native.reset()
 	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "New session"})
@@ -684,6 +685,7 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 
 	case CmdClear:
 		m.timeline.clear()
+		m.streamingAssistantID = 0
 		m.pendingCalls = map[string]*ui.ToolBlock{}
 		m.native.reset()
 	}
@@ -893,6 +895,7 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 	displayOnly := replay && m.replay.sourceFork
 	switch e := ev.(type) {
 	case cake.TaskStart:
+		m.streamingAssistantID = 0
 		if !displayOnly {
 			m.session.OnTaskStart(e)
 			m.session.OnModel(e.ModelConfig, e.Model)
@@ -942,11 +945,14 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 	case cake.Message:
 		switch e.Role {
 		case "assistant":
+			if m.finishAssistantStream(e.ID, e.Content) {
+				break
+			}
 			if strings.TrimSpace(e.Content) != "" {
 				if idx := m.firstPendingToolIdx(); idx >= 0 {
-					m.insertItemAt(idx, ui.Item{Kind: ui.KindAssistant, Text: e.Content})
+					m.insertItemAt(idx, ui.Item{Kind: ui.KindAssistant, Text: e.Content, ProviderID: e.ID})
 				} else {
-					m.appendItem(ui.Item{Kind: ui.KindAssistant, Text: e.Content})
+					m.appendItem(ui.Item{Kind: ui.KindAssistant, Text: e.Content, ProviderID: e.ID})
 				}
 			}
 		case "user":
@@ -960,6 +966,12 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 		default:
 			m.logDebug(fmt.Sprintf("%s message: %s", e.Role, e.Content))
 		}
+
+	case cake.MessageDelta:
+		m.appendAssistantDelta(e.ID, e.Delta)
+
+	case cake.MessageAborted:
+		m.abortAssistantStream(e.ID)
 
 	case cake.Reasoning:
 		if !m.lastItemIsReasoning() {
@@ -1029,6 +1041,7 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 		}
 
 	case cake.TaskComplete:
+		m.streamingAssistantID = 0
 		if !displayOnly {
 			m.session.OnTaskComplete(e)
 			m.session.OnModel(e.ModelConfig, e.Model)

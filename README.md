@@ -4,9 +4,11 @@ A standalone terminal REPL for the [`cake`](https://github.com/travisennis/cake)
 
 `cake-repl` treats cake as the engine: each submitted prompt spawns one
 `cake --output-format stream-json` process and renders its event stream live —
-assistant messages in REPL-themed markdown, thinking indicators, tool calls
-grouped with their outputs, hook denials, completion stats, and
-context-compaction boundaries. When `-resume` is given a UUID, cake-repl first
+assistant text in REPL-themed markdown as it arrives, thinking indicators, tool
+calls grouped with their outputs, hook denials, completion stats, and
+context-compaction boundaries. `message_delta` records append to one assistant
+timeline item; the completed `message` reconciles that item or renders a
+non-streamed response. When `-resume` is given a UUID, cake-repl first
 replays that session through
 `cake --output-format stream-json replay <uuid>` to hydrate the visible timeline;
 given on its own, `-resume` opens a picker of this directory's past sessions

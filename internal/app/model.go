@@ -132,13 +132,14 @@ type Model struct {
 	height int
 	ready  bool
 
-	input          textarea.Model
-	viewport       viewport.Model
-	composerScroll int
-	composerCursor int
-	timeline       timeline
-	noticeSeq      uint64
-	spin           spinner.Model
+	input                textarea.Model
+	viewport             viewport.Model
+	composerScroll       int
+	composerCursor       int
+	timeline             timeline
+	noticeSeq            uint64
+	streamingAssistantID uint64
+	spin                 spinner.Model
 
 	runOp  pendingOperation
 	run    *cake.Run
@@ -397,6 +398,106 @@ func (m *Model) renderTimelineItem(it ui.Item, width int) string {
 func (m *Model) appendItem(it ui.Item) {
 	if m.timeline.append(it, m.cfg.MaxTimelineItems, m.renderTimelineItem) > 0 {
 		m.dropDetachedPendingCalls()
+	}
+}
+
+func (m *Model) nextTimelineID() uint64 {
+	m.noticeSeq++
+	return m.noticeSeq
+}
+
+func (m *Model) itemIndexByID(id uint64) int {
+	if id == 0 {
+		return -1
+	}
+	for i := range m.timeline.items {
+		if m.timeline.items[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (m *Model) assistantItemIndexByProviderID(id string) int {
+	if id == "" {
+		return -1
+	}
+	for i := len(m.timeline.items) - 1; i >= 0; i-- {
+		it := m.timeline.items[i]
+		if it.Kind == ui.KindAssistant && it.ProviderID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (m *Model) appendAssistantDelta(id, delta string) {
+	if delta == "" {
+		return
+	}
+	idx := m.assistantItemIndexByProviderID(id)
+	if idx < 0 {
+		active := m.itemIndexByID(m.streamingAssistantID)
+		if active >= 0 {
+			it := m.timeline.items[active]
+			if id == "" || it.ProviderID == "" || it.ProviderID == id {
+				idx = active
+			}
+		}
+	}
+	if idx < 0 {
+		itemID := m.nextTimelineID()
+		m.streamingAssistantID = itemID
+		m.appendItem(ui.Item{ID: itemID, Kind: ui.KindAssistant, Text: delta, ProviderID: id})
+		return
+	}
+	it := &m.timeline.items[idx]
+	it.Text += delta
+	if it.ProviderID == "" {
+		it.ProviderID = id
+	}
+	m.streamingAssistantID = it.ID
+	m.rerenderItem(idx)
+}
+
+func (m *Model) finishAssistantStream(id, content string) bool {
+	idx := m.assistantItemIndexByProviderID(id)
+	if idx < 0 {
+		idx = m.itemIndexByID(m.streamingAssistantID)
+	}
+	if idx < 0 {
+		return false
+	}
+	itemID := m.timeline.items[idx].ID
+	if strings.TrimSpace(content) == "" {
+		m.removeItemAt(idx)
+	} else {
+		it := &m.timeline.items[idx]
+		it.Text = content
+		if id != "" {
+			it.ProviderID = id
+		}
+		m.rerenderItem(idx)
+	}
+	if m.streamingAssistantID == itemID {
+		m.streamingAssistantID = 0
+	}
+	return true
+}
+
+func (m *Model) abortAssistantStream(id string) {
+	idx := m.assistantItemIndexByProviderID(id)
+	if idx < 0 {
+		idx = m.itemIndexByID(m.streamingAssistantID)
+	}
+	if idx < 0 {
+		m.streamingAssistantID = 0
+		return
+	}
+	itemID := m.timeline.items[idx].ID
+	m.removeItemAt(idx)
+	if m.streamingAssistantID == itemID {
+		m.streamingAssistantID = 0
 	}
 }
 
