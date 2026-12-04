@@ -422,10 +422,11 @@ renders it in plain text like every other surface.
 
 ## Common failure modes
 
-- **Docs drift.** Flags and config behavior must agree across `README.md`, this
-  guardrail, and `AGENTS.md`. Slash commands and key bindings
-  must agree across `README.md`, the `HelpText` constant in `commands.go`, and
-  `AGENTS.md`/routing. Update the applicable surfaces together.
+- **Docs drift.** Flags and config behavior must agree across `README.md`,
+  `docs/config.md`, `docs/features.md`, this guardrail, and `AGENTS.md`. Slash
+  commands and key bindings must agree across `README.md`, the `HelpText`
+  constant in `commands.go`, and `AGENTS.md`/routing. Update the applicable
+  surfaces together.
 - **Coupling a watch to one tool's inbox.** A path watch observes only names,
   sizes, and mtimes. Do not read file contents, parse a report schema, delete
   or move files, or advance a tool's cursor in cake-repl; that duplicates the
@@ -453,4 +454,6 @@ renders it in plain text like every other surface.
 
 - [`cake-integration-and-stream-json.md`](cake-integration-and-stream-json.md) — event source.
 - [`session-and-security.md`](session-and-security.md) — `/new` `/resume`, `-debug-log`.
-- [`../../README.md`](../../README.md) — the user-facing reference these mirror.
+- [`../config.md`](../config.md) — config keys and precedence.
+- [`../features.md`](../features.md) — compaction, suggestions, watches.
+- [`../../README.md`](../../README.md) — the front door these mirror.

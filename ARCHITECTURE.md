@@ -356,7 +356,11 @@ buffers. `watch` is a pure filesystem tracker. Keep it that way.
 
 ## Related docs
 
-- [`README.md`](README.md) — user-facing behavior and flags.
+- [`README.md`](README.md) — front door and compatibility tables.
+- [`docs/sessions.md`](docs/sessions.md) — resume, fork, picker, and lifecycle.
+- [`docs/features.md`](docs/features.md) — compaction, suggestions, and watches.
+- [`docs/config.md`](docs/config.md) — config paths, shape, and precedence.
+- [`docs/limitations.md`](docs/limitations.md) — user-impacting limits.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — setup, commands, style, verification.
 - [`AGENTS.md`](AGENTS.md) — agent routing.
 - [`docs/guardrails/`](docs/guardrails/) — agent-facing rules by risk surface.

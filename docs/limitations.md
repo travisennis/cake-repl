@@ -1,0 +1,169 @@
+# Known limitations
+
+These are user-impacting limits. The full behavior lives in
+[sessions](sessions.md), [features](features.md), and
+[configuration](config.md).
+
+## Compatible cake builds
+
+Startup `-resume <uuid>` and `-fork [<uuid>]` history hydration require a cake
+binary that supports `replay`; if replay is unavailable, cake-repl shows a
+warning and still lets you continue the session or fork.
+
+A bare `-fork` also needs `sessions list --json`; without it, cake-repl warns and
+cake resolves the latest session at the first prompt. The session picker —
+`/sessions`, and a bare `-resume` at startup — needs a cake binary that supports
+`sessions list --json`; without it the picker shows a non-fatal warning and the
+prompt stays available.
+
+The startup project-trust warning needs `trust --status --json`; with an older
+cake the preflight is silent and the first prompt still reports cake's exit-3
+trust error as a generic run failure.
+
+## Tool detail and memory
+
+Tool detail starts at the intent level: each tool call shows only its header —
+the model's optional `intent` sentence, or the argument summary when the call has
+no intent — with no argument detail or output.
+
+`Ctrl+O` cycles the session-wide mode through intent only, arguments, truncated
+output, and full output, then back. From the intent-only start, the first press
+shows the technical argument summary as a dim second line. Argument detail and
+output are hidden until requested, so a failed tool is quiet until you reveal its
+output.
+
+Truncated mode caps output at 2,000 bytes, cut on rune boundaries (configurable
+via `-output-limit` or config file). Independently of that display limit, the
+REPL bounds what one tool *result* pins: it retains at most the first 1 MiB
+(1,048,576 bytes) of the result's raw bytes, and a larger result is replaced at
+ingest with an owned copy of that prefix plus a `… truncated (N bytes total)`
+line, so it cannot pin tens of MB of memory — including a short prefix followed
+by megabytes of newlines.
+
+`Ctrl+O` full mode shows everything that was retained (including that marker); a
+result of 1 MiB or less is retained verbatim. Full mode renders that retained
+text without padding short lines to the panel width, so its rendered form stays
+proportional to the result instead of growing with the terminal width.
+
+This ceiling applies to tool-result output only: assistant and user message text
+and tool arguments are kept whole per entry and are not capped, while reasoning
+payloads are discarded (the timeline keeps only a `(thinking)` marker).
+
+## Timeline and history bounds
+
+The timeline keeps every entry by default (`-max-timeline-items` defaults to no
+limit). This is deliberate: the ceiling above bounds what one tool result pins,
+truncated mode is capped by `-output-limit`, and full mode's rendered form stays
+proportional to the retained result, while trimming entries by default would
+silently drop scroll-back history. Message text and tool arguments remain
+unbounded per entry, so a session that streams very large messages still grows;
+set `-max-timeline-items` to bound how many entries are kept.
+
+`-history-file` stores one JSONL record per submission, capped at 1 MiB per
+record. A larger submission — for example a huge paste that begins with `/` — is
+dropped with a content-free warning rather than written, so it cannot make the
+next startup fail. If an oversized record is already in the file, startup loads
+every other entry and warns that the record was skipped; the file itself is
+never truncated by a failed read.
+
+## Terminal output
+
+Terminal control sequences are stripped from everything cake sends before it is
+drawn, so a command's own ANSI colors are not shown and tabs expand to
+eight-column stops. That includes what markdown decoding would otherwise
+introduce: character references such as `&#7;` or `&#27;[2J` are removed from
+rendered assistant messages before they are drawn.
+
+This is deliberate and is the default: tool output is the stdout of arbitrary
+commands, and escape sequences there could clear the screen, write your
+clipboard, or forge hyperlinks. Pass `-tool-color` (or set `tool-color = true` in
+the config file) to keep SGR color in tool output blocks; SGR only sets
+rendition, so it cannot do any of those things, and every other escape family,
+and every item kind other than tool output, stays stripped. `-no-color` still
+forces plain output.
+
+Only tools that force color emit SGR here, because cake runs them with piped
+stdout: `git diff --color` and `rg --color=always` do, a bare `rg` or `eza` does
+not. Assistant markdown is the one place the REPL writes a non-SGR escape of its
+own: under a color profile, each visible ASCII `http(s)` URL is wrapped in a
+generated OSC 8 hyperlink naming that same URL, so a link glamour wraps across
+lines can still be opened from any fragment, and the terminal's link preview
+shows the full destination. The sequence is generated after sanitization from
+the URL text itself, never passed through from the stream, and `-no-color` emits
+none. A URL with non-ASCII text, or one used as a link label, stays plain text.
+The raw bytes are still recorded when `-debug-log` is set.
+
+Hook events are shown only when they deny, stop, or fail; successful hook noise
+is hidden (recorded in the `-debug-log` file when one is set).
+
+## Interaction and isolation
+
+One prompt run at a time; submitting while a task runs is rejected. The
+read-only project-trust probe is a separate cake invocation and may overlap a
+replay or prompt; it never mutates a session or reads session files.
+
+On macOS and Linux, every live prompt, replay, project-trust probe, session
+listing, and context compaction runs in its own session with no controlling
+terminal, so a tool that opens `/dev/tty` fails with a device error instead of
+changing the REPL's terminal modes. Tools that require a terminal — `sudo`, an
+SSH passphrase prompt, `gh auth login`, or an editor that opens `/dev/tty` —
+therefore fail. Windows has no equivalent boundary and claims no isolation.
+Startup is fail-closed: if the child cannot be started detached, the run fails
+rather than falling back to an unisolated child.
+
+A terminal hangup or an abrupt REPL death can leave a detached cake or compactor
+process running until it finishes; normal quit, Ctrl+C, and SIGTERM still cancel
+it, and an in-flight prompt suggester is canceled and reaped before the REPL
+returns. A suspend pauses tracked live and replay runs; the short-lived read-only
+session listing, project-trust probe, and the compactor are not tracked and can
+continue through the stop.
+
+## Context compaction
+
+Context compaction is best-effort and between turns only. The trigger is a
+target, not an in-invocation cap. The measured overshoot is in
+[compaction overshoot](compaction-overshoot.md).
+
+The live `turn_usage` measurement excludes the finished turn's response and tool
+results, so percent mode triggers on a headroom below the configured threshold
+and the compactor makes the final call; absolute mode triggers at
+`trigger-tokens` (or the 75% window cap) without additional headroom. The
+`after_tokens` status is an estimate that excludes fixed request overhead.
+
+A compaction that a user cancels or that fails after its append may already have
+changed the session; the next complete `turn_usage` reports the real context. A
+single long tool loop that fills the window before the prompt ends is not
+covered.
+
+## Path watches
+
+Path watches are polled only while the REPL runs; they do not survive exit and
+do not watch recursively. Files already present when a source first becomes
+active are treated as seen, so a report hook or tool call owns them. An
+automatic turn is an ordinary metered cake run: it queues behind a busy turn,
+waits while the composer is non-empty, and can be stopped with Ctrl+C.
+
+## Suspension and inline mode
+
+Suspension recovery covers catchable stop signals. Because the stop uses
+SIGSTOP, the shell reports the resumed job as `suspended (signal)`; continuing it
+in the background (`bg`) puts the REPL back in charge of the terminal while the
+shell still holds it, exactly as Bubble Tea's own suspend behaves; a bare
+SIGSTOP, or the REPL dying while it is stopped, cannot release the terminal
+first, so recover with `fg` or reset the terminal (`reset`, `stty sane`).
+
+`-inline` keeps the transcript in the REPL's own viewport rather than the
+terminal scrollback, so terminal search and copy do not reach it, and the live
+region is capped (at most about half the window), so a long conversation is
+scrolled with `PgUp`/`PgDn`. Mouse reporting stays on, so the wheel scrolls the
+timeline and terminal history is reachable through the terminal's own scrollback
+keys (Shift+PgUp / Shift+wheel, terminal-dependent). Composer wheel scrolling is
+alternate-screen only: the inline frame has no fixed screen origin, so a wheel
+position cannot be mapped to the composer and the wheel keeps scrolling the
+timeline.
+
+## Related docs
+
+- [Sessions](sessions.md) — resume, fork, and lifecycle.
+- [Features](features.md) — compaction, suggestions, and watches.
+- [Configuration](config.md) — paths and precedence.

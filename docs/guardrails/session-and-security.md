@@ -4,6 +4,9 @@
 (`internal/app/session.go`), subprocess start/cancel (`internal/cake/runner.go`),
 or anything touching `-debug-log` or what is written to disk/terminal.
 
+The user-facing walkthrough is [`../sessions.md`](../sessions.md); this guardrail
+owns the invariants that walkthrough must not contradict.
+
 ## Compatibility surfaces
 
 - **Executable selection.** Automatically loaded project-local `.cake-repl.toml`
@@ -496,6 +499,7 @@ or anything touching `-debug-log` or what is written to disk/terminal.
 
 ## Related docs
 
+- [`../sessions.md`](../sessions.md) — user-facing session guide.
 - [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md) — invariants.
 - [`cake-integration-and-stream-json.md`](cake-integration-and-stream-json.md) — flags and stream.
 - [`cli-and-user-output.md`](cli-and-user-output.md) — `-debug-log` flag, session commands.

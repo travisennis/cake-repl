@@ -1,0 +1,321 @@
+# Sessions, resume, and fork
+
+`cake-repl` starts a fresh cake session unless a startup flag or slash command
+selects another. This guide covers startup modes, history hydration, session
+pinning, the picker, status-line identity, and terminal lifecycle.
+
+Agent-facing invariants stay in
+[sessions, security, and subprocess lifecycle](guardrails/session-and-security.md).
+
+## Startup modes
+
+| Mode | Startup | First prompt |
+| --- | --- | --- |
+| Fresh | `cake-repl` | new cake session |
+| Resume | `-resume <uuid>` | replay visible history, then `--resume <uuid>` |
+| Resume picker | `-resume` | pick a session, then resume it |
+| Fork | `-fork [<uuid>]` | replay visible history, then `--fork [<uuid>]` |
+| Fork latest | `-fork` | resolve this directory's newest session, then fork it |
+
+`-fork` and `-resume` are mutually exclusive in both forms.
+
+### Fresh start
+
+A fresh start uses no session flag. Once cake reports a session id, future
+prompts are pinned to that session via `--resume <id>`, so another cake process
+creating a newer session in the same directory cannot hijack the conversation.
+
+If a task succeeds or fails without reporting a session id, the current run mode
+is left unchanged. The REPL never selects an unrelated latest session.
+
+A run that ends before completing — canceled, a nonzero exit, a wait error, or a
+stream that closes mid-task — is still pinned to the session id it announced.
+The next prompt continues the session the run left behind instead of orphaning
+it.
+
+### Resume hydration
+
+When started with `-resume <uuid>`, cake-repl first invokes cake's read-only
+`cake --output-format stream-json replay <uuid>` command and hydrates the
+visible timeline from its ordered events.
+
+Replay metadata is not shown as transcript text. Replayed user and assistant
+messages, tools, task boundaries, and completion records are shown. Unless
+`-cwd` was explicit, the replayed `session_meta.working_directory` replaces the
+invocation directory before the first prompt, so the session's project wins
+over where the resume command was typed.
+
+Replay failures, including an older cake binary without replay support, show a
+non-fatal warning. The input remains available, and the first new prompt still
+uses `cake --resume <uuid>`.
+
+### Fork hydration
+
+`-fork [<uuid>]` hydrates the visible timeline the same way, from the session
+that will be forked. That hydration is display-only:
+
+- It never adopts the source session's id, task id, model, profile, stored run
+  controls, or context measurement.
+- It never replaces the invocation working directory.
+- It never pins the source session.
+- It never starts the post-hydration prompt suggestion, because the forked
+  session does not exist yet.
+
+The first prompt is still a fresh `cake --fork [<uuid>]` invocation, and the id
+it reports is pinned for later prompts. A bare `-fork` resolves the newest
+session for the invocation directory with the read-only
+`cake sessions list --json` at startup and forks exactly that id, so the history
+shown is the history forked. When the listing fails, the prompt stays available
+with a startup warning and cake resolves the latest session itself at the first
+prompt.
+
+### Run controls on resume
+
+A fresh prompt uses the effective startup run controls. Once the target is a
+resume, cake-repl passes only the run controls that were explicitly set on the
+command line or changed with `/model`/`/profile`; cake restores the rest from
+the session's stored `run_config`.
+
+Config-derived model and profile defaults therefore apply to new sessions, not
+to a resumed session. For a session created in this process, the creation
+controls are retained and used for a follow-up turn until a replay reports a
+stored `run_config`; an older cake binary therefore keeps the same sandbox and
+profile on turn two instead of falling back to config defaults.
+
+### Sandbox
+
+A fresh session passes `--sandbox workspace-write-interactive` unless
+`-sandbox` overrides it. This is a deliberate escalation over cake's own
+`workspace-write` default because a REPL is interactive and this profile adds
+the macOS capabilities that let a command launch and automate other
+applications.
+
+Pass another policy (`read-only`, `workspace-write`,
+`workspace-write-interactive`, or `danger-full-access`). On a resumed session,
+an unset `-sandbox` is omitted so cake restores the stored policy; an explicit
+policy overrides it. An explicit empty value is treated as unset and cannot
+clear a stored policy.
+
+### Exit-3 fork retry
+
+If cake refuses a resumed prompt because the session's stored context identity
+no longer matches the current system prompt, tool catalog, sandbox, or project
+root, it exits with input error 3 before running. cake-repl then retries that
+same prompt once as `cake --fork <session-id>`, which seeds a new session from
+the old transcript.
+
+The timeline shows one warning before the retry, the prompt is not duplicated,
+and the new session id cake reports is pinned for later prompts. The retry is a
+fresh invocation, so it uses the fresh-session run controls instead of a stored
+`run_config`. A canceled run, a different exit-3 failure, and `-no-session` do
+not retry.
+
+## Status line
+
+### Model identity
+
+The status-line model comes from the stream when cake reports one. Replay
+hydration reads `session_meta.model_config`, falling back to
+`session_meta.model`; a newer cake reports the same optional identity on
+`task_start`.
+
+Until then the current `/model` selection is shown, initialized from
+`-model`/config, which is also what an older cake keeps showing. A new session,
+a switch to a different `-resume` target, or a `/model`/`/profile` change drops
+the reported identity.
+
+### Context measurement
+
+The status-line context segment comes from cake's per-turn `turn_usage` stream
+record, in live runs and replay hydration alike. It shows the newest complete
+main-agent measurement's input tokens against the configured window
+(`132k/1M`), or the bare token count when the model configures no window.
+
+Partial usage records are ignored. An older cake that emits no record leaves the
+segment out entirely. A new session, a different `-resume` target, or a
+`/model`/`/profile` change clears the measurement until the next run reports its
+own.
+
+When replay hydrates a session containing a `compaction` record, that
+checkpoint's `estimated_input.after_tokens` seeds the segment and is prefixed
+with `~` (`~24k/200k`) because it is cake's estimate, not a provider
+measurement. A live committed native compaction seeds the same estimate from its
+`compaction_end` after figure. A newer complete `turn_usage` replaces it,
+whether replay emits it after the checkpoint or a later live turn reports it.
+
+## Switching sessions
+
+### `/new`, `/model`, and `/profile`
+
+`/new` clears local session state; the next prompt starts fresh.
+
+`/model` and `/profile` set the model and profile used by the next prompt. The
+startup `-model`/`-profile` or config values initialize the selection; `default`
+clears a value to cake's own resolution. The selection survives `/new`,
+`Ctrl+N`, and `/resume` until changed, and both commands require an idle REPL.
+
+`Ctrl+N` clears the timeline and local session state immediately. If a task is
+running, it is canceled and its remaining events are discarded. Prompt
+submission and `/new`, `/resume`, `/sessions`, `/model`, and `/profile` stay
+refused until the canceled child is reaped, so the next cake process cannot race
+it. Prompt history, the current input draft, and the current `/model`/`/profile`
+selection are preserved.
+
+### `/resume` and `/sessions`
+
+`/resume <uuid>` applies to the next prompt; once it succeeds, later prompts
+stay pinned to the same session. Choosing a different session — through
+`/resume` or the `/sessions` browser's `Enter` — drops the reported identity of
+the session you left (its session id, task id, and reported model), so the
+status line's next-run field, `/session`, `/session copy`, and the exit hint
+name the session the next prompt continues rather than the one you came from.
+
+Until that session reports an id of its own, `/session copy` and the exit hint
+use the pinned id you chose, and the status line shows no session id while its
+next-run field names the pin. Re-selecting the current session keeps its
+identity, and `/session`'s `last:` line still shows how the previous run ended.
+
+`/sessions` opens a navigable list of this directory's past sessions: a short
+id, a relative age, and the first prompt, read from the supported, read-only
+`cake sessions list --json` command. Arrow keys and `PgUp`/`PgDn` move the
+selection; `Enter` resumes the highlighted session exactly like
+`/resume <uuid>` (it pins the next prompt and does not replay history); `Esc`
+or `q` closes the list without action.
+
+Closing or reopening the browser stops a listing that is still loading, so a
+slow helper never keeps running after you are done with it, and a prompt typed
+after closing is submitted normally. A missing or older cake binary, or
+malformed output, shows a non-fatal warning. Like `/new`, `/resume`, `/model`,
+and `/profile`, it requires an idle REPL.
+
+### Startup picker
+
+A bare `-resume` opens the same picker at startup, before the first prompt and
+with no hydration: nothing is replayed and no session is pinned until you pick a
+row. `Enter` pins the next prompt to the highlighted session exactly like
+`/resume <uuid>`, and `Esc` or `q` leaves the REPL idle and fresh so the next
+prompt starts a new session. `-resume <uuid>` keeps the replay-and-pin startup
+path above, and `-fork` stays mutually exclusive with `-resume` in both forms.
+
+### Active-run restriction
+
+`/new`, `/resume`, `/sessions`, `/model`, and `/profile` are rejected while a
+task, startup replay, or context compaction is running or draining. Finish or
+cancel it first (Ctrl+C), or use `Ctrl+N` to cancel and start a new session in
+one action; the retarget stays refused until the canceled child has been reaped.
+
+## Project trust
+
+At startup cake-repl starts the read-only `cake trust --status --json` command
+once. When it returns, an untrusted, changed, or invalid `.cake/` snapshot, or
+an unrecognized trust state, adds a warning to the timeline naming the state,
+the authority-bearing files (or changes), the canonical project root, and the
+`cake trust` command that resolves it.
+
+Trusted projects and projects with no authority-bearing configuration are
+silent. The probe never writes a trust record and never gates input, so the
+warning normally appears before the first prompt but an immediate submission can
+arrive first. It does not run when `CAKE_TRUST_PROJECT=1` or
+`CAKE_PROJECT_CONFIG=off` makes live prompts independent of the project's
+persistent trust record.
+
+An older cake without the command, a non-zero exit, malformed output, or a
+timeout is silent apart from the debug log. Each worktree or canonical project
+root has its own record, so run `cake trust` in the root the warning names.
+
+## Exit hint
+
+On exit, cake-repl prints the command that resumes the session. A plain
+`-resume <id>` is enough: cake restores the session's stored run choices —
+profile, sandbox policy, resolved `--add-dir`/`--toolbox`/`--mcp-config` paths,
+`--tools`/`--no-tools`, `--skills`/`--no-skills`, an explicit
+`--system-prompt` path, and `--no-runtime-context` — and the session's stored
+working directory.
+
+Restoring that directory also reloads its safe `.cake-repl.toml` helper
+opt-outs before suggestions or compaction can start. A relative `CAKE_DATA_DIR`
+is frozen against the startup run directory before replay, so the replay and the
+live prompt use the same store.
+
+The hint therefore echoes only the front-end controls needed to reproduce the
+REPL (`-config <path>` or `-no-config`, `-cake-bin` when it was explicit, and
+`-cwd` when it was explicit) plus any pass-through flag that was explicitly set
+as an override. Display-only startup flags (`-inline`, `-no-color`,
+`-debug-log`, `-history-file`, `-output-limit`, `-max-timeline-items`, and
+`-tool-color`) are never echoed; boolean display flags do not consume the flag
+that follows them.
+
+Config-derived model and profile defaults are not echoed and are ignored on
+resume unless set explicitly. Empty pass-through values are omitted, so
+`-tools ''` and `-system-prompt ''` behave as unset and cannot clear a stored
+choice; start a new session to change it permanently. Suggestions and
+compaction use the same effective model/profile as the resumed turn, not config
+defaults. A resumed session whose stored `run_config` has no profile keeps no
+profile; the config profile is not a fallback there, and `/profile` reports
+cake's default. The hint reflects the startup controls; a later `/model` or
+`/profile` change is not reflected.
+
+## Clipboard
+
+`Ctrl+Y` copies the raw markdown source of the most recent assistant message to
+the system clipboard. The REPL uses the platform helpers: `pbcopy` on macOS,
+`xclip`/`xsel` on Linux, and `clip` on Windows. If no assistant message has
+arrived yet, or the clipboard helper is unavailable, the timeline shows a brief
+notice instead.
+
+`/session copy` copies the current cake session's full UUID to the same
+clipboard, so the id can be reused with `-resume` or `-fork` without noting it
+down. The status line and timeline only show it shortened.
+
+## Terminal and lifecycle
+
+### Title
+
+While running, cake-repl sets the terminal title to
+`cake-repl: <absolute working directory>`. A marker prefixes that title while an
+operation is active:
+
+- `[working]` for a task.
+- `[compacting]` for context compaction.
+- `[loading]` for history hydration.
+- `[stopping]` for a canceled child that is still draining.
+- `[browsing]` for the session browser.
+- `[exiting]` while the REPL waits for children to exit.
+
+Idle has no marker, so an unfocused window or a tab still shows whether the REPL
+is busy. The `-cwd` flag selects that working directory; otherwise cake-repl uses
+the directory where it was started. Relative `-add-dir` paths resolve against
+that working directory, and cake ignores paths that do not exist or are not
+directories.
+
+### Alternate screen and inline mode
+
+By default cake-repl renders in the alternate screen, which restores the
+terminal's previous contents on exit but hides them while the REPL runs.
+
+`-inline` renders below the terminal height instead: recent terminal history
+stays visible above the REPL, the timeline is capped to a bounded region (at
+most about half the window), and exiting erases the composer and status rows so
+the timeline region, the resume message, and the shell prompt sit next to each
+other. The alternate screen stays the default.
+
+### Suspend
+
+An external stop signal — `kill -TSTP <pid>` from another shell, or any
+equivalent — no longer strands the terminal. cake-repl releases the terminal
+before it stops and re-owns it when `fg` resumes it, so the shell keeps a usable
+prompt while the REPL is stopped and the resume restores raw input, cursor,
+mouse, and screen modes and repaints the same conversation: prompt history, the
+timeline, and the composer are all still there.
+
+A cake run that was in flight is paused with the REPL rather than killed, and
+its output arrives after the resume. In `-inline` mode the suspension happens on
+the alternate screen, so anything you run in the shell while the REPL is stopped
+is not kept once you return to it.
+
+## Related docs
+
+- [Configuration](config.md) — paths, precedence, and the trusted layer.
+- [Features](features.md) — compaction, suggestions, and watches.
+- [Limitations](limitations.md) — compatibility and lifecycle edges.
+- [Sessions guardrail](guardrails/session-and-security.md) — agent invariants.

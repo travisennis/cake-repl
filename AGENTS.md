@@ -55,12 +55,13 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   executable, or tune its model or effort; the automatic project-local layer
   may only disable it.
 - **stream-json schema** (`internal/cake/events.go`): decode forward-compatibly.
-- **CLI flags, the `init` command, and config shape**, mirrored in `README.md`
-  and the guardrails.
+- **CLI flags, the `init` command, and config shape**, mirrored in `README.md`,
+  `docs/config.md`, and the guardrails.
 - **Slash commands and key bindings**, mirrored in `README.md` and `HelpText`.
   `/model` and `/profile` are idle-only, apply to the next prompt, and use
   `default` to clear.
-- **Session run-mode behavior**, which prevents session hijack.
+- **Session run-mode behavior**, mirrored in `docs/sessions.md` and the session
+  guardrail, which prevents session hijack.
 - **Secrets**: raw stream content goes only to the debug log, written
   owner-only at creation (an existing file's permissions are not narrowed).
 - **The Go MSRV and the pinned lint, vulnerability, and release tools**;
@@ -184,9 +185,14 @@ Consult:
 
 - [Documentation](docs/guardrails/documentation.md), for the impact matrix that
   says which surfaces require which doc updates.
+- [`README.md`](README.md), the front door and compatibility tables.
+- [`docs/sessions.md`](docs/sessions.md), [`docs/features.md`](docs/features.md),
+  [`docs/config.md`](docs/config.md), and [`docs/limitations.md`](docs/limitations.md),
+  the detailed user guides.
 
-Keep `README.md`, `HelpText`, guardrails, and routing in sync; move detailed
-rules into the right guardrail rather than growing this file.
+Keep `README.md`, `HelpText`, the detailed docs, guardrails, and routing in
+sync; move detailed rules into the right guardrail or user guide rather than
+growing this file.
 
 ### Agent Instructions And Skills
 

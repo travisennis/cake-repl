@@ -88,8 +88,8 @@ go vet ./...
   behavior in `internal/app`, cake process/event concerns in `internal/cake`,
   terminal rendering in `internal/ui`. The dependency direction is one-way.
 - Avoid speculative abstractions; keep `internal/ui` side-effect-free.
-- Keep command and flag names aligned with `README.md`, `HelpText`, and the
-  cake CLI contract.
+- Keep command and flag names aligned with `README.md`, `docs/config.md`,
+  `HelpText`, and the cake CLI contract.
 
 ## Verification expectations
 
@@ -206,9 +206,15 @@ Pushing `master` and deleting the branch are explicit-permission actions.
 
 - Release prep is the one exception to branch-first: release commits land on
   `master` directly, and the `v*` tag is created on `master`.
+- Build the release binary locally with:
+
+  ```bash
+  go build -trimpath -ldflags="-s -w" -o cake-repl ./cmd/cake-repl
+  ```
+
 - Releases are cut by pushing a `v*` tag; the `Release` workflow runs `just ci`
   then `goreleaser release --clean`.
-- Validate release config locally with `just release-check` before tagging.
+- Validate release config with `just release-check` before tagging.
 - Tool versions (golangci-lint, govulncheck, deadcode, goreleaser) are pinned in
   the `justfile`; bump them deliberately and re-run `just ci`. See
   [`docs/guardrails/dependencies-build-ci-release.md`](docs/guardrails/dependencies-build-ci-release.md).
