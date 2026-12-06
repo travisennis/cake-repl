@@ -105,8 +105,8 @@ keep-tokens = 20000
 ### Timeline
 
 A compaction announces itself as soon as it starts: the timeline gains a
-`context compaction started · Ctrl+C cancels` row, the composer and status line
-read `compacting <elapsed>` with whole seconds, the composer footer names
+`context compaction started · Ctrl+C cancels` row, the composer
+reads `compacting <elapsed>` with whole seconds, the composer footer names
 `Ctrl+C cancel · Ctrl+N new session`, and the terminal title carries the
 `[compacting]` prefix.
 
@@ -225,10 +225,9 @@ draining.
 
 ### Indicator
 
-While the request runs, the status line names it beside the current operation
-with its whole-second age, for example `[ idle · suggesting 3s ]` or
-`[ <spinner> compacting 4s · suggesting 3s ]` when an automatic compaction
-overlaps. The request never changes the composer state or gates input, and the
+While the request runs, the footer shows its age, for example `suggesting 3s`.
+When automatic compaction overlaps, the composer also shows `compacting 4s`.
+The request never changes the composer state or gates input, and the
 indicator disappears when the result lands, a draft cancels the request, or the
 child is reaped.
 

@@ -193,39 +193,24 @@ renders it in plain text like every other surface.
   [cake-integration-and-stream-json.md](cake-integration-and-stream-json.md) and.
 - **Output rendering.** Timeline item kinds, status line, tool-block format, and
   markdown rendering for assistant messages. User and assistant items render as
-  labeled conversation sections; user content retains a slim gutter at normal
-  widths, while assistant response bodies have no decorative prefix so multiline
-  selections copy cleanly. Narrow terminals omit the user gutter and abbreviate
-  the assistant label. Reasoning renders
-  as a single muted `(thinking)` marker per reasoning burst: consecutive
-  `reasoning` events coalesce, any other event ends the burst, and the payload
-  (e.g. a `summary`) is never shown because providers differ in what they emit.
+  `You` and `Cake` sections. Assistant Markdown stays selectable without a gutter.
+  A live reasoning event briefly changes the activity to `Thinking` until the
+  next event. Replay omits this activity and reasoning payloads stay hidden.
   A path-watch trigger renders as one `↻` info-styled row,
   `watch "name" · N new file(s) · starting automatic turn`, never as a user
   row. A resumed user message beginning with the reserved `[cake-repl-watch]`
   marker renders as `↻ watch · automatic turn from session history` instead of
-  a user row. Reasoning and tool output remain secondary, while task starts,
-  info, completions, warnings, and errors use distinct compact markers. The one-line
-  status display leads with a bracketed operational state: `idle`, `running`,
-  `compacting <elapsed>`, `stopping task`, `stopping compaction`,
-  `loading history`, `stopping history`, `browsing sessions`, or `exiting`,
-  followed by labeled session, next-run, optional
-  model, optional context, and cwd context; the model is the identity cake
-  reported on the stream once available, including the first fresh turn while
-  it runs (the `[[models]]` entry name, falling back to the provider model ID),
-  else the current `/model` selection (initialized from `-model`/config). A new
-  session, resume switch, or `/model`/`/profile` change drops the reported
-  identity.
-  While the external prompt suggester runs, the status state appends its
-  whole-second age (`[ idle · suggesting 3s ]`, or
-  `[ <spinner> compacting 4s · suggesting 3s ]` when an automatic compaction
-  overlaps). It is a background indicator only: it never replaces the
-  operational state and never changes the composer state, hint, or input gate.
-  While the between-turn compactor runs, the state segment carries its
-  whole-second
-  elapsed age (`[ <spinner> compacting 12s ]`), refreshed from the spinner tick
-  the REPL already runs, not from a second timer; the suggester's age uses the
-  same tick. The context
+  a user row. Pending tool headers show `(running)` until the call settles.
+  Successful tasks leave a short duration in the conversation. Failures retain
+  their reason. Session IDs, next-run details and full completion statistics
+  are available through `/session`.
+
+  The footer shows project, model and context on the left and available keys
+  on the right. Unsaved and pending-fork modes and a background suggestion's
+  elapsed time are shown when applicable. Fit complete fields to terminal
+  cells, preserving the primary action and exceptional modes first. The
+  displayed model uses the reported model configuration name or provider
+  identity, falling back to the selected model. The context
   field is cake's newest complete main-agent `turn_usage` measurement, rendered
   compactly as `132k/1M` (the attempt's input tokens over the configured
   window) or as a bare `132k` when the model configures no window. Partial usage
@@ -249,18 +234,12 @@ renders it in plain text like every other surface.
   notice, synced in the same update that starts the child, and resolves that
   notice into the one outcome row (success marker, warning, or an explicit
   `context compaction skipped: …` row for a no-op) when the result is reaped.
-  No start notice may outlive the operation. See
-. The session
-  field names the id cake
-  reported for the current session and carries none after a retarget until the
-  new target reports one, while the next-run field names the pinned target. It
-  pads or truncates to the terminal width. The prompt textarea is framed as a
-  focused composer whose state is `ready`, `running`, `compacting <elapsed>`,
-  `stopping task`, `stopping compaction`, `loading history`, `stopping history`,
-  `browsing sessions`, or `exiting`; its borders remain visible without color.
-  An in-flight prompt suggestion is never one of those states: it is a
-  status-line background indicator, and the composer stays `ready` because the
-  request does not gate input.
+  No start notice may outlive the operation.
+
+  A single divider separates the conversation from the input. The composer
+  grows from one to eight display rows as the draft wraps. Activity replaces
+  the empty input while busy and moves onto the divider when a draft is
+  visible. Running tasks and compaction show whole seconds on spinner ticks.
   When a prompt suggestion is showing, the empty composer renders it as dim
   placeholder ghost text and the footer reads
   `Ctrl+S insert suggestion · type to hide`; the textarea value stays empty,
@@ -272,13 +251,12 @@ renders it in plain text like every other surface.
   ordinary input: while it remains in the composer unchanged, submit bypasses
   slash-command parsing, and editing it restores normal command parsing. The
   ghost itself is never parsed as a slash command. The footer advertises only
-  actions the current gate accepts: submit, newline, and help while idle;
+  actions the current gate accepts: send and newline while idle;
   `Ctrl+C cancel · Ctrl+N new session` while a task or compaction is in flight;
   `Ctrl+N new session` while one drains;
   `Ctrl+C exit · Ctrl+N new session` during history hydration; the browser's
   move, resume, and close keys while it is open; and a wait notice while
-  exiting. While the compactor runs the composer state carries its elapsed age,
-  for example `prompt · compacting 12s`. While the TUI is running, the terminal
+  exiting. While the TUI is running, the terminal
   title is `cake-repl: <absolute working directory>`, using the directory
   selected by `-cwd` or the startup directory by default.
   The title carries `[working]` while a task is in flight, `[compacting]` while

@@ -1,5 +1,7 @@
 package app
 
+import "time"
+
 type activity uint8
 
 const (
@@ -21,13 +23,6 @@ type presentation struct {
 	titleMarker string
 	browser     bool
 	background  string
-}
-
-func (p presentation) activityLabel() string {
-	if p.activity == activityReady {
-		return "ready"
-	}
-	return p.label
 }
 
 func (m Model) presentationState() presentation {
@@ -63,9 +58,13 @@ func (m Model) basePresentation() presentation {
 	}
 	switch {
 	case m.runActive():
+		label := "Working"
+		if m.thinking {
+			label = "Thinking"
+		}
 		return presentation{
 			activity:    activityRunning,
-			label:       "running",
+			label:       label + " " + elapsedText(time.Since(m.runStarted)),
 			hint:        "Ctrl+C cancel · Ctrl+N new session",
 			titleMarker: "[working]",
 		}
@@ -107,14 +106,12 @@ func (m Model) basePresentation() presentation {
 	case m.suggestionActive():
 		return presentation{
 			activity: activityReady,
-			label:    "idle",
 			hint:     "Ctrl+S insert suggestion · type to hide",
 		}
 	default:
 		return presentation{
 			activity: activityReady,
-			label:    "idle",
-			hint:     "Ctrl+S submit · Enter newline · /help",
+			hint:     "Ctrl+S send · Enter newline",
 		}
 	}
 }

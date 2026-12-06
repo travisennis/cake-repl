@@ -38,7 +38,7 @@ with all of these:
 | `-no-config` | the user's XDG and project-local config cannot change the defaults |
 | `-no-color` | termenv `Ascii`, so the plain capture is stable and readable; the color pass omits it |
 | `-no-session` | nothing is written to a cake session |
-| `-cwd <temp>/project` | isolates the run; the base name is the `cwd:` field on the status line, so keep it stable (`project`) |
+| `-cwd <temp>/project` | isolates the run; the base name is the project name on the status line, so keep it stable (`project`) |
 | `-history-file <temp>/history` | prompt history starts empty on every run |
 | fixed `-x`/`-y` on `tmux new-session` | the layout is width-sensitive; 100x30 is the default here |
 
@@ -95,19 +95,12 @@ wait_for() {                      # wait_for <session> <text> [seconds]
     done
 }
 
-wait_for "$session" 'prompt · ready'          # launched and idle
+wait_for "$session" 'Ctrl+S send'          # launched and idle
 ```
 
-Markers this REPL renders: `prompt · ready` / `prompt · running` /
-`prompt · compacting` / `prompt · stopping task` / `prompt · stopping compaction` /
-`prompt · loading history` / `prompt · stopping history` /
-`prompt · browsing sessions` / `prompt · exiting`, and the status line
-`[ idle ]` / `[ <spinner> running ]` / `[ <spinner> compacting ]` /
-`[ stopping task ]` / `[ stopping compaction ]` / `[ loading history ]` /
-`[ stopping history ]` / `[ browsing sessions ]` / `[ exiting ]` /
-`[ idle · suggesting <n>s ]`. The spinner glyph advances every frame, so match
-the stable word, not the glyph. Wait on the text the change is about, not on
-chrome. The suggestion indicator requires an enabled `[suggestions]` table from
+Watch for `Ctrl+S send` when ready, `Working` or `Thinking` during a task,
+and `Done in` after a successful turn. Other activity labels include
+`compacting`, `loading history`, and `stopping task`. The suggestion indicator requires an enabled `[suggestions]` table from
 an explicit `-config`: the standard `-no-session` isolation flag disables the
 feature, so a suggestion check also needs a temp `CAKE_DATA_DIR`.
 
@@ -120,14 +113,14 @@ Send text and the submit key as **separate** writes, then observe. Submit is
 tmux send-keys -t "$session" -l "hello there"   # literal text
 wait_for "$session" 'hello there'               # the composer accepted it
 tmux send-keys -t "$session" C-s                # submit
-wait_for "$session" 'running'                   # the run started
-wait_for "$session" '[ idle ]'                  # the run finished
+wait_for "$session" 'Ctrl+C cancel'             # the run started
+wait_for "$session" 'Ctrl+S send'                  # the run finished
 tmux capture-pane -pt "$session" -S -200
 ```
 
-`[ idle ]` is already on screen before the task starts, so waiting for it
+`Ctrl+S send` is already on screen before the task starts, so waiting for it
 immediately after `C-s` can snapshot the pre-submit frame. Wait for the typed
-text, then for the run to start, then for `[ idle ]`.
+text, then for the run to start, then for `Ctrl+S send`.
 
 Other bindings worth driving: `C-c` cancels a running task and quits when idle,
 `C-n` starts a new session, `C-u` clears input, `C-o` cycles tool output, `Up`
@@ -219,8 +212,8 @@ tmux new-session -d -s "$color_session" -c "$root" -x 100 -y 30 \
      -cwd $run/project -history-file $run/history-color"
 ```
 
-Wait for `prompt · ready`, send a small prompt, submit with `C-s`, wait for the
-changed text to render, then for `[ idle ]`. Capture the escapes and translate
+Wait for `Ctrl+S send`, send a small prompt, submit with `C-s`, wait for the
+changed text to render, then for `Ctrl+S send`. Capture the escapes and translate
 each SGR sequence to a readable tag:
 
 ```bash

@@ -1,135 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1033" height="720" viewBox="0 0 1033 720" role="img" aria-label="cake-repl timeline">
-<rect width="100%" height="100%" fill="#0d1117"/>
-<rect x="0.5" y="0.5" width="1032" height="719" rx="10" fill="#0d1117" stroke="#30363d"/>
-<path d="M0 38 H1033" stroke="#30363d"/>
-<circle cx="22" cy="19" r="5" fill="#ff5f56"/><circle cx="40" cy="19" r="5" fill="#ffbd2e"/><circle cx="58" cy="19" r="5" fill="#27c93f"/>
-<text x="76" y="24" fill="#8b949e" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="12">cake-repl</text>
-<text x="18" y="54" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan fill="#79c0ff">i cake-repl — /help for commands</tspan>
-</text>
-<text x="18" y="72" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="90" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan opacity="0.58">── </tspan>
-<tspan fill="#d2a8ff" font-weight="700">YOU</tspan>
-</text>
-<text x="18" y="108" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan fill="#56d4dd" opacity="0.58">│ </tspan>
-<tspan font-weight="700">Add a short timeout to the session listing.</tspan>
-</text>
-<text x="18" y="126" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="144" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan opacity="0.58">── </tspan>
-<tspan fill="#56d4dd" font-weight="700">ASSISTANT</tspan>
-</text>
-<text x="18" y="162" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan>I’ll trace the listing path, add the timeout, and run the checks.</tspan>
-</text>
-<text x="18" y="180" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="198" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="216" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan fill="#56d4dd" font-weight="700">⚙ read</tspan>
-<tspan> </tspan>
-<tspan fill="#56d4dd">{&quot;file_path&quot;:&quot;internal/app/sessions.go&quot;}</tspan>
-</text>
-<text x="18" y="234" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="252" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan opacity="0.58">── </tspan>
-<tspan fill="#56d4dd" font-weight="700">ASSISTANT</tspan>
-</text>
-<text x="18" y="270" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan>The listing already has a deadline; I’ll keep it and tighten the cancellation path.</tspan>
-</text>
-<text x="18" y="288" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="306" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="324" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan fill="#7ee787">✓ done in 4.2s · 2 turns · 1 tool call · 24000 in / 800 out tokens · session 11111111</tspan>
-</text>
-<text x="18" y="342" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="360" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="378" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="396" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="414" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="432" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="450" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="468" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="486" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="504" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="522" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="540" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="558" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="576" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-</text>
-<text x="18" y="594" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan opacity="0.58">╭─ </tspan>
-<tspan font-weight="700"> prompt · ready </tspan>
-<tspan opacity="0.58">──────────────────────────────────────────────────────────────────────────────────────────────────╮</tspan>
-</text>
-<text x="18" y="612" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan opacity="0.58">│</tspan>
-<tspan fill="#e6edf3">┃ </tspan>
-<tspan opacity="0.58">Type a prompt…</tspan>
-<tspan>                                                                                                    </tspan>
-<tspan opacity="0.58">│</tspan>
-</text>
-<text x="18" y="630" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan opacity="0.58">│</tspan>
-<tspan fill="#e6edf3" opacity="0.58">┃ </tspan>
-<tspan fill="#111318"> </tspan>
-<tspan>                                                                                                                 </tspan>
-<tspan opacity="0.58">│</tspan>
-</text>
-<text x="18" y="648" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan opacity="0.58">│</tspan>
-<tspan fill="#e6edf3" opacity="0.58">┃ </tspan>
-<tspan fill="#111318"> </tspan>
-<tspan>                                                                                                                 </tspan>
-<tspan opacity="0.58">│</tspan>
-</text>
-<text x="18" y="666" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan opacity="0.58">╰─  Ctrl+S submit · Enter newline · /help · 1 line ──────────────────────────────────────────────────────────────────╯</tspan>
-</text>
-<text x="18" y="684" xml:space="preserve" font-family="SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="14" fill="#c9d1d9">
-<tspan> </tspan>
-<tspan fill="#ffffff" font-weight="700">[ idle ]</tspan>
-<tspan> │ </tspan>
-<tspan font-weight="700">session:</tspan>
-<tspan> </tspan>
-<tspan>11111111</tspan>
-<tspan> · </tspan>
-<tspan font-weight="700">next:</tspan>
-<tspan> </tspan>
-<tspan>resume 11111111</tspan>
-<tspan> · </tspan>
-<tspan font-weight="700">model:</tspan>
-<tspan> </tspan>
-<tspan>demo</tspan>
-<tspan> · </tspan>
-<tspan font-weight="700">context:</tspan>
-<tspan> </tspan>
-<tspan>24k/200k</tspan>
-<tspan> · </tspan>
-<tspan font-weight="700">cwd:</tspan>
-<tspan> </tspan>
-<tspan>cake-repl</tspan>
-</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="752" height="472" viewBox="0 0 752 472" role="img" aria-labelledby="title">
+<title id="title">Cake conversation with a completed read, prompt and context footer in an 80-column terminal</title>
+<rect width="752" height="472" rx="8" fill="#15191c"/>
+<g font-family="Cascadia Mono,Menlo,Consolas,monospace" font-size="15" fill="#d5dadd" xml:space="preserve">
+<text x="16" y="23" textLength="288" lengthAdjust="spacingAndGlyphs">i cake-repl — /help for commands</text>
+<text x="16" y="61" textLength="27" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold">You</tspan></text>
+<text x="16" y="80" textLength="378" lengthAdjust="spacingAndGlyphs">  Where does the working directory appear?</text>
+<text x="16" y="118" textLength="279" lengthAdjust="spacingAndGlyphs">  Read  Inspect the status line</text>
+<text x="16" y="156" textLength="36" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold" fill="#78cdc5">Cake</tspan></text>
+<text x="16" y="175" textLength="675" lengthAdjust="spacingAndGlyphs">The project appears at the left of the footer, beside the model and context</text>
+<text x="16" y="194" textLength="54" lengthAdjust="spacingAndGlyphs">usage.</text>
+<text x="16" y="251" textLength="126" lengthAdjust="spacingAndGlyphs"><tspan opacity=".65">  Done in 4.2s</tspan></text>
+<text x="16" y="422" textLength="702" lengthAdjust="spacingAndGlyphs"><tspan opacity=".65">──────────────────────────────────────────────────────────────────────────────</tspan></text>
+<text x="16" y="441" textLength="144" lengthAdjust="spacingAndGlyphs">› <tspan opacity=".65">Type a prompt…</tspan></text>
+<text x="16" y="460" textLength="702" lengthAdjust="spacingAndGlyphs">cake-repl · deepseek-flash-max · 24k/128k context  <tspan opacity=".65">Ctrl+S send · Enter newline</tspan></text>
+</g>
 </svg>

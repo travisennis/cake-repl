@@ -40,7 +40,7 @@ When started with `-resume <uuid>`, cake-repl first invokes cake's read-only
 visible timeline from its ordered events.
 
 Replay metadata is not shown as transcript text. Replayed user and assistant
-messages, tools, task boundaries, and completion records are shown. Unless
+messages, tools, and completion records are shown. Unless
 `-cwd` was explicit, the replayed `session_meta.working_directory` replaces the
 invocation directory before the first prompt, so the session's project wins
 over where the resume command was typed.
@@ -167,12 +167,11 @@ selection are preserved.
 stay pinned to the same session. Choosing a different session — through
 `/resume` or the `/sessions` browser's `Enter` — drops the reported identity of
 the session you left (its session id, task id, and reported model), so the
-status line's next-run field, `/session`, `/session copy`, and the exit hint
+next-run field in `/session`, `/session copy`, and the exit hint
 name the session the next prompt continues rather than the one you came from.
 
 Until that session reports an id of its own, `/session copy` and the exit hint
-use the pinned id you chose, and the status line shows no session id while its
-next-run field names the pin. Re-selecting the current session keeps its
+use the pinned id you chose. Re-selecting the current session keeps its
 identity, and `/session`'s `last:` line still shows how the previous run ended.
 
 `/sessions` opens a navigable list of this directory's past sessions: a short
@@ -265,7 +264,7 @@ notice instead.
 
 `/session copy` copies the current cake session's full UUID to the same
 clipboard, so the id can be reused with `-resume` or `-fork` without noting it
-down. The status line and timeline only show it shortened.
+down. Use `/session` to inspect the reported id and next-run target.
 
 ## Terminal and lifecycle
 

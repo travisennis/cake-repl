@@ -47,7 +47,7 @@ proportional to the result instead of growing with the terminal width.
 
 This ceiling applies to tool-result output only: assistant and user message text
 and tool arguments are kept whole per entry and are not capped, while reasoning
-payloads are discarded (the timeline keeps only a `(thinking)` marker).
+payloads are discarded. The composer briefly shows `Thinking` during a live turn.
 
 ## Timeline and history bounds
 

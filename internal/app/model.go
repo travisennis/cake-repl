@@ -106,16 +106,15 @@ type WatchSource struct {
 }
 
 const (
-	minInputHeight           = 3
-	maxInputHeight           = 8
-	composerVerticalChrome   = 2
-	composerHorizontalChrome = 2
-	statusHeight             = 1
-	maxHistoryEntries        = 1000
-	jsonlPrefix              = "\x02"
-	maxHistoryRecordBytes    = 1 << 20
-	maxComposerLines         = 1000
-	maxComposerBytes         = 1 << 20
+	minInputHeight         = 1
+	maxInputHeight         = 8
+	composerVerticalChrome = 1
+	statusHeight           = 1
+	maxHistoryEntries      = 1000
+	jsonlPrefix            = "\x02"
+	maxHistoryRecordBytes  = 1 << 20
+	maxComposerLines       = 1000
+	maxComposerBytes       = 1 << 20
 
 	defaultInputPlaceholder = "Type a prompt…"
 
@@ -145,7 +144,9 @@ type Model struct {
 	run    *cake.Run
 	runSeq uint64
 
-	runPrompt string
+	runPrompt  string
+	runStarted time.Time
+	thinking   bool
 
 	replay        replayState
 	trustDeferred bool
@@ -190,9 +191,15 @@ func New(cfg Config) Model {
 	th.ToolColor = cfg.ToolColor
 
 	input := textarea.New()
+	input.SetPromptFunc(2, func(line int) string {
+		if line == 0 {
+			return "› "
+		}
+		return "  "
+	})
 	input.Placeholder = defaultInputPlaceholder
-	input.FocusedStyle.Placeholder = th.Placeholder
-	input.BlurredStyle.Placeholder = th.Placeholder
+	input.FocusedStyle = textarea.Style{Placeholder: th.Placeholder}
+	input.BlurredStyle = input.FocusedStyle
 	input.ShowLineNumbers = false
 	input.CharLimit = 0
 	input.MaxHeight = maxComposerLines
@@ -523,10 +530,6 @@ func (m Model) lastAssistantMarkdown() (text string, ok bool) {
 	return "", false
 }
 
-func (m *Model) lastItemIsReasoning() bool {
-	return len(m.timeline.items) > 0 && m.timeline.items[len(m.timeline.items)-1].Kind == ui.KindReasoning
-}
-
 func (m *Model) removeItemAt(idx int) {
 	if m.timeline.remove(idx) {
 		m.dropDetachedPendingCalls()
@@ -607,13 +610,9 @@ func (m *Model) layout() {
 		return
 	}
 	frameWidth := m.frameWidth()
-	inputHeight := inputHeightFor(m.input.LineCount())
-	inputWidth := frameWidth - composerHorizontalChrome
-	if inputWidth < 1 {
-		inputWidth = 1
-	}
-	m.input.SetWidth(inputWidth)
+	m.input.SetWidth(frameWidth)
 	m.resizeComposer()
+	inputHeight := m.composerHeight()
 
 	vpHeight := m.height - inputHeight - composerVerticalChrome - statusHeight
 	if m.cfg.Inline {
@@ -678,5 +677,5 @@ func (m Model) ComposerRows() int {
 	if !m.ready {
 		return 0
 	}
-	return inputHeightFor(m.input.LineCount()) + composerVerticalChrome
+	return m.composerHeight() + composerVerticalChrome
 }

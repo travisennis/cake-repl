@@ -844,6 +844,8 @@ func (m Model) startRunCmd(prompt string, opts cake.Options, record bool) (Model
 	key := operationKey{generation: m.session.Generation(), request: m.runSeq, sessionID: resumeID}
 	m.runOp.begin(key, run.Cancel, run.Done)
 	m.run = run
+	m.runStarted = time.Now()
+	m.thinking = false
 	m.cfg.Fork = false
 	if record {
 		if m.history.Add(prompt) && m.persistHistory(prompt) {
@@ -893,6 +895,7 @@ func (m *Model) applyReplayEvent(ev cake.Event) bool {
 func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 	cwdRestored := false
 	displayOnly := replay && m.replay.sourceFork
+	m.thinking = false
 	switch e := ev.(type) {
 	case cake.TaskStart:
 		m.streamingAssistantID = 0
@@ -900,7 +903,6 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 			m.session.OnTaskStart(e)
 			m.session.OnModel(e.ModelConfig, e.Model)
 		}
-		m.appendItem(ui.Item{Kind: ui.KindTaskStart, Text: "task started · session " + ui.ShortID(e.SessionID)})
 		if replay {
 			m.sawComplete = false
 		}
@@ -974,9 +976,7 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 		m.abortAssistantStream(e.ID)
 
 	case cake.Reasoning:
-		if !m.lastItemIsReasoning() {
-			m.appendItem(ui.Item{Kind: ui.KindReasoning, Text: "(thinking)"})
-		}
+		m.thinking = !replay
 
 	case cake.FunctionCall:
 		tool := &ui.ToolBlock{
@@ -1054,7 +1054,7 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 			}
 			m.appendItem(ui.Item{Kind: ui.KindError, Text: text})
 		} else {
-			m.appendItem(ui.Item{Kind: ui.KindComplete, Text: completionSummary(e)})
+			m.appendItem(ui.Item{Kind: ui.KindComplete, Text: "Done in " + humanDuration(e.DurationMS)})
 		}
 
 	case cake.ReplayError:

@@ -276,7 +276,7 @@ func wrapToolArgs(s string, contentWidth, indent int) string {
 }
 
 func renderToolHeader(th Theme, name, summary string, width int) string {
-	prefix := th.ToolHeader.Render("⚙ "+strings.ToLower(name)) + " "
+	prefix := th.ToolHeader.Render("  "+name) + "  "
 	prefixWidth := lipgloss.Width(prefix)
 	contIndent := prefixWidth
 	if contIndent > width-1 {

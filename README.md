@@ -16,8 +16,10 @@ cake-repl
   or pass `-cake-bin`.
 - Type a prompt. `Enter` inserts a newline; `Ctrl+S` submits, or accepts a shown
   suggestion while the composer is empty.
-- Streamed markdown, grouped tool calls, hook denials, completion stats, and
-  compaction markers.
+- The composer grows as you type. During a turn it shows elapsed time, and
+  active tools are marked in the conversation.
+- The footer shows the project, model, and context usage as space permits.
+  Use `/session` for session IDs and detailed completion stats.
 - `-resume` and `-fork` replay visible history; `/sessions` browses this
   directory's past sessions.
 - `-inline` keeps terminal history above the REPL; the default alternate screen

@@ -13,11 +13,9 @@ type Kind int
 const (
 	KindUser Kind = iota
 	KindAssistant
-	KindReasoning
 	KindTool
 	KindHook
 	KindWatch
-	KindTaskStart
 	KindComplete
 	KindError
 	KindWarning
@@ -76,23 +74,17 @@ func RenderItem(th Theme, it Item, width int, outputLimit int, toolOutputMode To
 	}
 	switch it.Kind {
 	case KindUser:
-		header, gutter, bodyWidth := conversationFrame(th, th.UserLabel, "YOU", "YOU", width, true)
-		return header + "\n" + indent(th.UserText.Width(bodyWidth).Render(it.Text), gutter)
+		return th.UserLabel.Render("You") + "\n" + indent(lipgloss.NewStyle().Width(width-2).Render(it.Text))
 	case KindAssistant:
-		header, _, bodyWidth := conversationFrame(th, th.Assistant, "ASSISTANT", "AI", width, false)
-		return header + "\n" + RenderMarkdown(it.Text, bodyWidth)
-	case KindReasoning:
-		return wrap(th.Reasoning, "  · "+it.Text)
+		return th.Assistant.Render("Cake") + "\n" + RenderMarkdown(it.Text, width)
 	case KindTool:
 		return renderTool(th, it.Tool, width, outputLimit, toolOutputMode)
 	case KindHook:
 		return wrap(th.Hook, "⚑ "+it.Text)
 	case KindWatch:
 		return wrap(th.Info, "↻ "+it.Text)
-	case KindTaskStart:
-		return wrap(th.Debug, "→ "+it.Text)
 	case KindComplete:
-		return wrap(th.Complete, "✓ "+it.Text)
+		return wrap(th.Complete, "  "+it.Text)
 	case KindError:
 		return wrap(th.Error, "✗ "+it.Text)
 	case KindWarning:
@@ -102,19 +94,6 @@ func RenderItem(th Theme, it Item, width int, outputLimit int, toolOutputMode To
 	default:
 		return wrap(th.Debug, it.Text)
 	}
-}
-
-func conversationFrame(th Theme, labelStyle lipgloss.Style, label, narrowLabel string, width int, showGutter bool) (header, gutter string, bodyWidth int) {
-	if width < 12 {
-		label = narrowLabel
-	}
-	header = th.TimelineSeparator.Render("── ") + labelStyle.Render(label)
-	bodyWidth = width
-	if showGutter && width >= 10 {
-		gutter = th.TimelineAccent.Render("│ ")
-		bodyWidth -= 2
-	}
-	return header, gutter, bodyWidth
 }
 
 func renderTool(th Theme, tool *ToolBlock, width int, outputLimit int, outputMode ToolOutputMode) string {
@@ -131,19 +110,22 @@ func renderTool(th Theme, tool *ToolBlock, width int, outputLimit int, outputMod
 	if intent != "" {
 		headerSummary = intent
 	}
+	if !tool.Done {
+		name += " (running)"
+	}
 	header := renderToolHeader(th, name, headerSummary, width)
 	lines := []string{header}
 	if outputMode != ToolOutputIntent {
 		switch {
 		case intent != "":
-			lines = append(lines, indent(th.ToolDetail.Width(width-2).Render(summary), "  "))
+			lines = append(lines, indent(th.ToolDetail.Width(width-2).Render(summary)))
 		default:
 			if rest := strings.SplitN(summary, "\n", 2); len(rest) == 2 {
 				lines = append(lines, th.ToolArgs.Width(width).Render(rest[1]))
 			}
 		}
 	}
-	if outputMode == ToolOutputTruncated || outputMode == ToolOutputFull {
+	if tool.Done && (outputMode == ToolOutputTruncated || outputMode == ToolOutputFull) {
 		output := tool.Output
 		if keepOutputSGR(th) {
 			output = SanitizeToolOutput(output, true, styleOpen(th.ToolOutput))
@@ -151,8 +133,6 @@ func renderTool(th Theme, tool *ToolBlock, width int, outputLimit int, outputMod
 			output = Sanitize(output)
 		}
 		switch {
-		case !tool.Done:
-			lines = append(lines, th.ToolOutput.Render("  … running"))
 		case strings.TrimSpace(output) == "":
 			lines = append(lines, th.ToolOutput.Render("  (no output)"))
 		default:
@@ -160,7 +140,7 @@ func renderTool(th Theme, tool *ToolBlock, width int, outputLimit int, outputMod
 				out := trimPartialEscape(strings.TrimRight(output, "\n"))
 				lines = append(lines, renderFullToolOutput(th.ToolOutput, out, width-2))
 			} else {
-				lines = append(lines, indent(th.ToolOutput.Width(width-2).Render(TrimForDisplay(output, outputLimit)), "  "))
+				lines = append(lines, indent(th.ToolOutput.Width(width-2).Render(TrimForDisplay(output, outputLimit))))
 			}
 		}
 	}
@@ -173,7 +153,7 @@ func renderFullToolOutput(style lipgloss.Style, out string, width int) string {
 	}
 	open, close := styleSequences(style)
 	wrapped := cellbuf.Wrap(out, width, "")
-	return open + indent(wrapped, "  ") + close
+	return open + indent(wrapped) + close
 }
 
 func keepOutputSGR(th Theme) bool {
@@ -194,10 +174,6 @@ func styleSequences(style lipgloss.Style) (open, close string) {
 	return open, rest
 }
 
-func indent(s, prefix string) string {
-	lines := strings.Split(s, "\n")
-	for i, line := range lines {
-		lines[i] = prefix + line
-	}
-	return strings.Join(lines, "\n")
+func indent(s string) string {
+	return "  " + strings.ReplaceAll(s, "\n", "\n  ")
 }

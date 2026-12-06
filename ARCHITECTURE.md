@@ -261,8 +261,7 @@ buffers. `watch` is a pure filesystem tracker. Keep it that way.
   run through `internal/suggest`, concurrently with an automatic compaction. It
   is read-only, bounded by a context timeout, and canceled by any composer use,
   a new session, a retarget, or quit. While it is in flight, the status line
-  appends its whole-second age as a background indicator (`idle · suggesting
-  3s`), refreshed from the spinner tick; the composer state and hint stay
+  appends its whole-second age as a background indicator (`suggesting 3s`), refreshed from the spinner tick; the composer state and hint stay
   unchanged because the request never gates input. Its model/profile resolve
   from `[suggestions]` first and then the effective turn selection (an explicit
   `/model`/`/profile`, or the replayed session value on resume); reasoning
@@ -286,8 +285,8 @@ buffers. `watch` is a pure filesystem tracker. Keep it that way.
   passed as `-threshold-tokens`. Without the absolute fields the legacy percent
   fallback keeps its five-point headroom and passes `-threshold-percent`.
   Exactly one threshold mode reaches the compactor. While it runs, the timeline
-  shows one start notice, the status line and composer carry its elapsed
-  seconds, and the composer names Ctrl+C; the start notice is resolved into one
+  shows one start notice, the composer shows its elapsed
+  seconds, and the footer names Ctrl+C; the start notice is resolved into one
   outcome row when the child is reaped. The compactor re-checks the session and
   decides; a `compacted:false` result resolves the notice with an explicit skip
   row. Only a document that says `compacted:true` and `in_place:true` with the

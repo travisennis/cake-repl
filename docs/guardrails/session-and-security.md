@@ -58,8 +58,8 @@ owns the invariants that walkthrough must not contradict.
   the local timeline; metadata restores known session/task ids, and replayed
   user messages are rendered because no prompt was submitted by the REPL.
   Hydration is not a live task, so it never renders as running. While its
-  replay child is live, the status line and composer name `loading history`; if
-  Ctrl+N cancels it, the gate stays closed and those surfaces name
+  replay child is live, the composer names `loading history`; if
+  Ctrl+N cancels it, the gate stays closed and the composer shows
   `stopping history` until the child is reaped. A replayed
   `compaction` checkpoint renders one timeline marker and seeds the status
   context from its `estimated_input.after_tokens`, always marked with `~`; a
@@ -123,7 +123,7 @@ owns the invariants that walkthrough must not contradict.
   prompt submission plus `/new`, `/resume`, and `/sessions` are refused until
   its child has exited and been reaped. A start appends one timeline notice and
   syncs the viewport in the same update, so a long child is visible from the
-  moment it starts; the status line and composer carry its whole-second elapsed
+  moment it starts; the composer shows its whole-second elapsed
   age from the existing spinner tick, and the composer footer names Ctrl+C.
   Ctrl+C and quitting cancel it, `/exit` cancels and then exits, and Ctrl+N
   cancels and starts a new session. Only a completed turn triggers it (a
@@ -153,7 +153,7 @@ owns the invariants that walkthrough must not contradict.
   cannot corrupt the read. The request is model-owned, bounded by a 60-second
   context timeout, and never gates prompt submission. While it runs, the status
   line appends a background indicator with its whole-second age (for example
-  `idle · suggesting 3s`); the indicator never changes the composer state, and
+  `suggesting 3s`); the indicator never changes the composer state, and
   it disappears when the result is reaped or a draft cancels the request. Its
   `-model`/`-profile`
   resolve from `[suggestions]` first and then independently from the turn
@@ -247,12 +247,9 @@ owns the invariants that walkthrough must not contradict.
   **Retargeting drops the identity of the session left behind.**
   `/resume <uuid>` and the `/sessions` browser's `Enter` are one
   shared transition: when the target actually changes, the reported session id,
-  task id, announced id, and reported model are cleared, so the status line's
-  session field, `/session`, `/session copy`, and the exit hint can only name
+  task id, announced id, and reported model are cleared, so `/session`, `/session copy`, and the exit hint can only name
   the session the next prompt continues. Until the new target reports an id of
-  its own, `/session copy` and the exit hint fall back to the pinned target,
-  and the status line carries no session id (rendered as `–`) while its
-  next-run field names that target. Re-selecting the already current target is
+  its own, `/session copy` and the exit hint fall back to the pinned target. Re-selecting the already current target is
   a no-op that keeps the reported identity and model; `/session`'s `last:` line
   stays as the previous run's labeled history — it is display only and can
   never pin. **Active-run restriction:** prompt submission and `/new`, `/resume`,
@@ -416,7 +413,7 @@ owns the invariants that walkthrough must not contradict.
   completion that did not report a session id, instead of leaving the current
   run mode unchanged or requiring an explicit `/resume`.
 - **Presenting the session left behind as the current one.** Retargeting without
-  clearing the previous reported identity, so the status line, `/session`,
+  clearing the previous reported identity, so `/session`,
   `/session copy`, or the exit hint keeps naming session A after the user chose
   session B — copy and the exit hint must export the pinned target, never the
   session the REPL left.

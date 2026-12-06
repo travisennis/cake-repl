@@ -8,51 +8,65 @@ import (
 )
 
 type Status struct {
-	State   string
-	Session string
-	Next    string
-	Model   string
-	Context string
-	Cwd     string
+	Project    string
+	Model      string
+	Context    string
+	Mode       string
+	Background string
+	Hint       string
 }
 
 func StatusLine(th Theme, width int, status Status) string {
-	if width <= 0 {
-		return ""
+	const sep = " · "
+	hints := strings.Split(status.Hint, sep)
+	right := hints[0]
+	if lipgloss.Width(right) > width {
+		right = ""
 	}
-	state := status.State
-	if state == "" {
-		state = "idle"
-	}
-	stateSegment := th.StatusState.Render("[ " + state + " ]")
 
-	fields := make([]string, 0, 5)
-	for _, field := range []struct {
-		key   string
-		value string
-	}{
-		{key: "session", value: status.Session},
-		{key: "next", value: status.Next},
-		{key: "model", value: status.Model},
-		{key: "context", value: status.Context},
-		{key: "cwd", value: status.Cwd},
-	} {
-		value := flattenLine(Sanitize(field.value))
-		if value == "" {
-			continue
+	free := width - lipgloss.Width(right)
+	if right != "" {
+		free -= 2
+	}
+	hasField := false
+	fit := func(value string) string {
+		size := lipgloss.Width(value)
+		if hasField {
+			size += lipgloss.Width(sep)
 		}
-		fields = append(fields, th.StatusKey.Render(field.key+":")+" "+th.StatusValue.Render(value))
+		if value == "" || size > free {
+			return ""
+		}
+		free -= size
+		hasField = true
+		return value
 	}
 
-	line := " " + stateSegment
-	if len(fields) > 0 {
-		line += th.StatusSeparator.Render(" │ ") + strings.Join(fields, th.StatusSeparator.Render(" · "))
+	mode := fit(status.Mode)
+	background := fit(status.Background)
+	project := fit(flattenLine(Sanitize(status.Project)))
+	context := ""
+	if status.Context != "" {
+		context = fit(status.Context + " context")
 	}
-	line += " "
-	if w := lipgloss.Width(line); w < width {
-		line += strings.Repeat(" ", width-w)
+	model := fit(flattenLine(Sanitize(status.Model)))
+	var left []string
+	for _, field := range []string{project, model, context, mode, background} {
+		if field != "" {
+			left = append(left, field)
+		}
 	}
-	return th.StatusBar.MaxWidth(width).Render(line)
+	for _, hint := range hints[1:] {
+		size := lipgloss.Width(sep + hint)
+		if right == "" || size > free {
+			break
+		}
+		right += sep + hint
+		free -= size
+	}
+	metadata := strings.Join(left, sep)
+	gap := max(0, width-lipgloss.Width(metadata)-lipgloss.Width(right))
+	return metadata + strings.Repeat(" ", gap) + th.PromptHint.Render(right)
 }
 
 func flattenLine(s string) string {

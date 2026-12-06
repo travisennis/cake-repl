@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const composerWheelLines = 1
@@ -36,7 +37,7 @@ func composerRows(input textarea.Model) (total, cursor int) {
 }
 
 func (m Model) composerHeight() int {
-	return inputHeightFor(m.input.LineCount())
+	return inputHeightFor(m.input.Height() - 1)
 }
 
 func (m Model) composerMaxScroll() int {
@@ -81,13 +82,17 @@ func (m *Model) followComposerCursor() {
 }
 
 func (m *Model) resizeComposer() {
-	visible := m.composerHeight()
 	total, cursor := composerRows(m.input)
+	if m.suggestionActive() {
+		width := max(1, m.input.Width())
+		ghost := ansi.Hardwrap(ansi.Wordwrap(m.suggestion.ghost, width, ""), width, true)
+		total = 1 + strings.Count(ghost, "\n")
+	}
 	m.composerCursor = cursor
 	if total > m.input.Height() {
 		m.resetComposerViewport()
 	}
-	height := max(visible, total+1)
+	height := total + 1
 	maxHeight := m.input.MaxHeight
 	if height > maxHeight {
 		m.input.MaxHeight = height

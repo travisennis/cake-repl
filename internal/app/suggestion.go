@@ -224,7 +224,6 @@ func (m Model) finishSuggestion(msg suggestionDoneMsg) Model {
 func (m *Model) showSuggestion(text string) {
 	m.suggestion.dropHeld()
 	m.writeSuggestionGhost(text)
-	m.layout()
 }
 
 func (m *Model) writeSuggestionGhost(text string) {
@@ -235,6 +234,7 @@ func (m *Model) writeSuggestionGhost(text string) {
 	}
 	if m.input.Placeholder != placeholder {
 		m.input.Placeholder = placeholder
+		m.layout()
 	}
 }
 

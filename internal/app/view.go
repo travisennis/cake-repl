@@ -16,16 +16,13 @@ func (m Model) View() string {
 	p := m.presentationState()
 	body := m.viewport.View()
 	if p.browser {
-		body = m.browserView(p)
+		body = m.browserView()
 	}
-	composer := ui.PromptComposer(
-		m.theme,
-		m.composerView(),
-		m.frameWidth(),
-		p.activityLabel(),
-		m.input.LineCount(),
-		p.hint,
-	)
+	activity := p.label
+	if p.activity == activityRunning || p.activity == activityCompacting {
+		activity = m.spin.View() + " " + activity
+	}
+	composer := ui.PromptComposer(m.theme, m.composerView(), activity, m.frameWidth(), m.input.Value() != "")
 	return strings.Join([]string{
 		body,
 		composer,
@@ -33,9 +30,9 @@ func (m Model) View() string {
 	}, "\n")
 }
 
-func (m Model) browserView(p presentation) string {
+func (m Model) browserView() string {
 	width := m.frameWidth()
-	bodyHeight := browserBodyHeight(m.viewport.Height)
+	bodyHeight := m.viewport.Height
 	fill := lipgloss.NewStyle().Width(width).Height(bodyHeight).MaxWidth(width).MaxHeight(bodyHeight)
 	capBody := lipgloss.NewStyle().MaxWidth(width).MaxHeight(bodyHeight)
 
@@ -50,31 +47,16 @@ func (m Model) browserView(p presentation) string {
 	case browserReady:
 		body = capBody.Render(m.sessionList.View())
 	}
-	if m.viewport.Height <= 1 {
-		return body
-	}
-	hint := m.theme.PromptHint.MaxWidth(width).MaxHeight(1).Render(p.hint)
-	return body + "\n" + hint
+	return body
 }
 
 func (m Model) statusLineFor(p presentation) string {
-	session := "–"
-	if m.session.SessionID != "" {
-		session = ui.ShortID(m.session.SessionID)
-	}
-
-	state := p.label
-	if p.background != "" {
-		state += " · " + p.background
-	}
-	if p.activity == activityRunning || p.activity == activityCompacting {
-		state = m.spin.View() + " " + state
-	}
-
-	mode, resumeID := m.session.RunOptions()
-	next := mode.String()
-	if mode == cake.RunResume {
-		next += " " + ui.ShortID(resumeID)
+	mode := ""
+	switch {
+	case m.cfg.NoSession:
+		mode = "unsaved"
+	case m.cfg.Fork:
+		mode = "fork next"
 	}
 
 	context := ""
@@ -83,12 +65,12 @@ func (m Model) statusLineFor(p presentation) string {
 	}
 
 	return ui.StatusLine(m.theme, m.frameWidth(), ui.Status{
-		State:   state,
-		Session: session,
-		Next:    next,
-		Model:   m.displayModel(),
-		Context: context,
-		Cwd:     filepath.Base(m.cfg.Cwd),
+		Project:    filepath.Base(m.cfg.Cwd),
+		Model:      m.displayModel(),
+		Context:    context,
+		Mode:       mode,
+		Background: p.background,
+		Hint:       p.hint,
 	})
 }
 

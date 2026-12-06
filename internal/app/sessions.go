@@ -40,7 +40,7 @@ func newSessionList() list.Model {
 }
 
 func (m *Model) resizeSessionList(viewportHeight int) {
-	w, h := m.frameWidth(), browserBodyHeight(viewportHeight)
+	w, h := m.frameWidth(), viewportHeight
 	if m.sessionList.Width() == w && m.sessionList.Height() == h {
 		return
 	}
@@ -120,16 +120,6 @@ func (m *Model) cancelSessionList() {
 
 func (m *Model) browserSelectable() bool {
 	return m.browser.selectable()
-}
-
-func browserBodyHeight(viewportHeight int) int {
-	if viewportHeight > 1 {
-		return viewportHeight - 1
-	}
-	if viewportHeight < 1 {
-		return 1
-	}
-	return viewportHeight
 }
 
 func relativeTime(t, now time.Time) string {
