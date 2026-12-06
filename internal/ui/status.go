@@ -51,22 +51,34 @@ func StatusLine(th Theme, width int, status Status) string {
 	}
 	model := fit(flattenLine(Sanitize(status.Model)))
 	var left []string
-	for _, field := range []string{project, model, context, mode, background} {
-		if field != "" {
-			left = append(left, field)
+	for _, field := range []struct {
+		value string
+		style lipgloss.Style
+	}{
+		{project, th.Emphasis},
+		{model, th.ModelName},
+		{context, lipgloss.NewStyle()},
+		{mode, th.Emphasis},
+		{background, th.Activity},
+	} {
+		if field.value != "" {
+			left = append(left, field.style.Render(field.value))
 		}
+	}
+	if right != "" {
+		right = th.Emphasis.Render(right)
 	}
 	for _, hint := range hints[1:] {
 		size := lipgloss.Width(sep + hint)
 		if right == "" || size > free {
 			break
 		}
-		right += sep + hint
+		right += th.PromptHint.Render(sep + hint)
 		free -= size
 	}
-	metadata := strings.Join(left, sep)
+	metadata := strings.Join(left, th.PromptHint.Render(sep))
 	gap := max(0, width-lipgloss.Width(metadata)-lipgloss.Width(right))
-	return metadata + strings.Repeat(" ", gap) + th.PromptHint.Render(right)
+	return metadata + strings.Repeat(" ", gap) + right
 }
 
 func flattenLine(s string) string {

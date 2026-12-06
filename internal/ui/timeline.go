@@ -74,7 +74,7 @@ func RenderItem(th Theme, it Item, width int, outputLimit int, toolOutputMode To
 	}
 	switch it.Kind {
 	case KindUser:
-		return th.UserLabel.Render("You") + "\n" + indent(lipgloss.NewStyle().Width(width-2).Render(it.Text))
+		return th.UserAccent.Render("You") + "\n" + indent(lipgloss.NewStyle().Width(width-2).Render(it.Text))
 	case KindAssistant:
 		return th.Assistant.Render("Cake") + "\n" + RenderMarkdown(it.Text, width)
 	case KindTool:

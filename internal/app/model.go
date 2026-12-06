@@ -198,7 +198,7 @@ func New(cfg Config) Model {
 		return "  "
 	})
 	input.Placeholder = defaultInputPlaceholder
-	input.FocusedStyle = textarea.Style{Placeholder: th.Placeholder}
+	input.FocusedStyle = textarea.Style{Prompt: th.UserAccent, Placeholder: th.Placeholder}
 	input.BlurredStyle = input.FocusedStyle
 	input.ShowLineNumbers = false
 	input.CharLimit = 0

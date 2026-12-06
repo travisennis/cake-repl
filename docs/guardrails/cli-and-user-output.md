@@ -194,6 +194,10 @@ renders it in plain text like every other surface.
 - **Output rendering.** Timeline item kinds, status line, tool-block format, and
   markdown rendering for assistant messages. User and assistant items render as
   `You` and `Cake` sections. Assistant Markdown stays selectable without a gutter.
+  The prompt and `You` share an amber accent. `Cake` and the model name use teal.
+  Tool names and live activity use violet, with bold for the live activity.
+  The project and primary shortcut are bold. Separators and secondary hints are
+  dim. Expanded tool output uses the terminal's normal intensity by default.
   A live reasoning event briefly changes the activity to `Thinking` until the
   next event. Replay omits this activity and reasoning payloads stay hidden.
   A path-watch trigger renders as one `↻` info-styled row,

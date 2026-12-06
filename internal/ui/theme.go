@@ -5,7 +5,7 @@ import "github.com/charmbracelet/lipgloss"
 type Theme struct {
 	ToolColor bool
 
-	UserLabel  lipgloss.Style
+	UserAccent lipgloss.Style
 	Assistant  lipgloss.Style
 	ToolHeader lipgloss.Style
 	ToolArgs   lipgloss.Style
@@ -18,6 +18,9 @@ type Theme struct {
 	Info       lipgloss.Style
 	Debug      lipgloss.Style
 
+	Activity     lipgloss.Style
+	Emphasis     lipgloss.Style
+	ModelName    lipgloss.Style
 	PromptBorder lipgloss.Style
 	PromptHint   lipgloss.Style
 	Placeholder  lipgloss.Style
@@ -26,23 +29,34 @@ type Theme struct {
 func DefaultTheme() Theme {
 	plain := lipgloss.NewStyle()
 	muted := plain.Faint(true)
-	accent := lipgloss.CompleteAdaptiveColor{
+	teal := lipgloss.CompleteAdaptiveColor{
 		Light: lipgloss.CompleteColor{TrueColor: "#006D70", ANSI256: "30", ANSI: "6"},
 		Dark:  lipgloss.CompleteColor{TrueColor: "#78CDC5", ANSI256: "116", ANSI: "6"},
 	}
+	amber := lipgloss.CompleteAdaptiveColor{
+		Light: lipgloss.CompleteColor{TrueColor: "#8A4D16", ANSI256: "94", ANSI: "3"},
+		Dark:  lipgloss.CompleteColor{TrueColor: "#EDBA83", ANSI256: "222", ANSI: "3"},
+	}
+	violet := lipgloss.CompleteAdaptiveColor{
+		Light: lipgloss.CompleteColor{TrueColor: "#664593", ANSI256: "54", ANSI: "5"},
+		Dark:  lipgloss.CompleteColor{TrueColor: "#C5A8EB", ANSI256: "183", ANSI: "5"},
+	}
 	return Theme{
-		UserLabel:    plain.Bold(true),
-		Assistant:    plain.Foreground(accent).Bold(true),
-		ToolHeader:   plain,
+		UserAccent:   plain.Foreground(amber).Bold(true),
+		Assistant:    plain.Foreground(teal).Bold(true),
+		ToolHeader:   plain.Foreground(violet),
 		ToolArgs:     plain,
 		ToolDetail:   muted,
-		ToolOutput:   muted,
+		ToolOutput:   plain,
 		Hook:         plain.Foreground(lipgloss.Color("3")),
 		Complete:     muted,
 		Error:        plain.Foreground(lipgloss.Color("1")).Bold(true),
 		Warning:      plain.Foreground(lipgloss.Color("3")),
 		Info:         plain,
 		Debug:        muted,
+		Activity:     plain.Foreground(violet).Bold(true),
+		Emphasis:     plain.Bold(true),
+		ModelName:    plain.Foreground(teal),
 		PromptBorder: muted,
 		PromptHint:   muted,
 		Placeholder:  muted,

@@ -3,15 +3,15 @@
 <rect width="752" height="472" rx="8" fill="#15191c"/>
 <g font-family="Cascadia Mono,Menlo,Consolas,monospace" font-size="15" fill="#d5dadd" xml:space="preserve">
 <text x="16" y="23" textLength="288" lengthAdjust="spacingAndGlyphs">i cake-repl — /help for commands</text>
-<text x="16" y="61" textLength="27" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold">You</tspan></text>
+<text x="16" y="61" textLength="27" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold" fill="#edba83">You</tspan></text>
 <text x="16" y="80" textLength="378" lengthAdjust="spacingAndGlyphs">  Where does the working directory appear?</text>
-<text x="16" y="118" textLength="279" lengthAdjust="spacingAndGlyphs">  Read  Inspect the status line</text>
+<text x="16" y="118" textLength="279" lengthAdjust="spacingAndGlyphs"><tspan fill="#c5a8eb">  Read</tspan>  Inspect the status line</text>
 <text x="16" y="156" textLength="36" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold" fill="#78cdc5">Cake</tspan></text>
 <text x="16" y="175" textLength="675" lengthAdjust="spacingAndGlyphs">The project appears at the left of the footer, beside the model and context</text>
 <text x="16" y="194" textLength="54" lengthAdjust="spacingAndGlyphs">usage.</text>
 <text x="16" y="251" textLength="126" lengthAdjust="spacingAndGlyphs"><tspan opacity=".65">  Done in 4.2s</tspan></text>
 <text x="16" y="403" textLength="702" lengthAdjust="spacingAndGlyphs"><tspan opacity=".65">──────────────────────────────────────────────────────────────────────────────</tspan></text>
-<text x="16" y="422" textLength="144" lengthAdjust="spacingAndGlyphs">› <tspan opacity=".65">Type a prompt…</tspan></text>
-<text x="16" y="460" textLength="702" lengthAdjust="spacingAndGlyphs">cake-repl · deepseek-flash-max · 24k/128k context  <tspan opacity=".65">Ctrl+S send · Enter newline</tspan></text>
+<text x="16" y="422" textLength="144" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold" fill="#edba83">› </tspan><tspan opacity=".65">Type a prompt…</tspan></text>
+<text x="16" y="460" textLength="702" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold">cake-repl</tspan><tspan opacity=".65"> · </tspan><tspan fill="#78cdc5">deepseek-flash-max</tspan><tspan opacity=".65"> · </tspan>24k/128k context  <tspan font-weight="bold">Ctrl+S send</tspan><tspan opacity=".65"> · Enter newline</tspan></text>
 </g>
 </svg>
