@@ -236,7 +236,8 @@ renders it in plain text like every other surface.
   `context compaction skipped: …` row for a no-op) when the result is reaped.
   No start notice may outlive the operation.
 
-  A single divider separates the conversation from the input. The composer
+  A single divider separates the conversation from the input. One blank row
+  separates the input from the status line. The composer
   grows from one to eight display rows as the draft wraps. Activity replaces
   the empty input while busy and moves onto the divider when a draft is
   visible. Running tasks and compaction show whole seconds on spinner ticks.

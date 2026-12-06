@@ -10,8 +10,8 @@
 <text x="16" y="175" textLength="675" lengthAdjust="spacingAndGlyphs">The project appears at the left of the footer, beside the model and context</text>
 <text x="16" y="194" textLength="54" lengthAdjust="spacingAndGlyphs">usage.</text>
 <text x="16" y="251" textLength="126" lengthAdjust="spacingAndGlyphs"><tspan opacity=".65">  Done in 4.2s</tspan></text>
-<text x="16" y="422" textLength="702" lengthAdjust="spacingAndGlyphs"><tspan opacity=".65">──────────────────────────────────────────────────────────────────────────────</tspan></text>
-<text x="16" y="441" textLength="144" lengthAdjust="spacingAndGlyphs">› <tspan opacity=".65">Type a prompt…</tspan></text>
+<text x="16" y="403" textLength="702" lengthAdjust="spacingAndGlyphs"><tspan opacity=".65">──────────────────────────────────────────────────────────────────────────────</tspan></text>
+<text x="16" y="422" textLength="144" lengthAdjust="spacingAndGlyphs">› <tspan opacity=".65">Type a prompt…</tspan></text>
 <text x="16" y="460" textLength="702" lengthAdjust="spacingAndGlyphs">cake-repl · deepseek-flash-max · 24k/128k context  <tspan opacity=".65">Ctrl+S send · Enter newline</tspan></text>
 </g>
 </svg>

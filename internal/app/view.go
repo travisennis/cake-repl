@@ -26,6 +26,7 @@ func (m Model) View() string {
 	return strings.Join([]string{
 		body,
 		composer,
+		"",
 		m.statusLineFor(p),
 	}, "\n")
 }

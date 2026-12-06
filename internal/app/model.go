@@ -108,7 +108,7 @@ type WatchSource struct {
 const (
 	minInputHeight         = 1
 	maxInputHeight         = 8
-	composerVerticalChrome = 1
+	composerVerticalChrome = 2
 	statusHeight           = 1
 	maxHistoryEntries      = 1000
 	jsonlPrefix            = "\x02"
