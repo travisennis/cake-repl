@@ -30,6 +30,8 @@ cake-repl
 ## Requirements
 
 - Go 1.27.3+ to build from source.
+- [mise](https://mise.jdx.dev) for the pinned Go and lint/vuln/release toolchain
+  used by `just ci`.
 - `cake` on `PATH`, or `-cake-bin <path>`. Replay, the picker, and the startup
   trust warning need optional cake commands; older builds warn and remain
   usable. See [sessions](docs/sessions.md#startup-modes).
@@ -214,10 +216,12 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 
 ## Development
 
-`just ci` runs `fmt-check`, `tidy-check`, `vet`, `lint`, `deadcode`, `vuln`,
-`build`, and `release-check`. `just build`, `just install`, and
-`just release-check` cover the common paths. Release builds and commit workflow:
-[CONTRIBUTING](CONTRIBUTING.md).
+Install the pinned toolchain once with `mise install --locked`, then run
+`mise exec -- just ci`. It runs `fmt-check`, `tidy-check`, `vet`, `lint`,
+`deadcode`, `vuln`, `build`, and `release-check`. Plain `just ci` enters mise and
+checks the lockfile. `just build`, `just install`, and `just release-check` cover
+the common paths; prefix them with `mise exec --` to use the pinned tools.
+Release builds and commit workflow: [CONTRIBUTING](CONTRIBUTING.md).
 
 ## Docs
 

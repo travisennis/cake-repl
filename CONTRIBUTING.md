@@ -7,16 +7,17 @@ routing see [`AGENTS.md`](AGENTS.md).
 
 ## Requirements
 
-- Go `1.27.3` or newer (the module targets `go 1.27.3`).
+- [mise](https://mise.jdx.dev) for the pinned Go and lint/vuln/release tools.
+- Go `1.27.3` or newer only when running commands outside mise.
 - [`just`](https://github.com/casey/just) for the task runner (optional; the
   underlying `go` commands work too).
 - A `cake` binary on `PATH` only to use the app. Nothing in the build or lint
   gate needs one.
 
-Install the pinned lint/vuln/release tools once:
+Install the pinned toolchain once:
 
 ```bash
-just install-tools   # golangci-lint, govulncheck, deadcode, goreleaser (versions pinned in justfile)
+mise install --locked
 ```
 
 ## No tests
@@ -29,8 +30,19 @@ verification in the handoff.
 
 ## Command catalog
 
-Prefer `justfile` targets. The `just ci` gate is the contract for "broadly
-verified" before handoff; a `just verify` alias is also available.
+Prefer `justfile` targets. Run tool-using recipes through mise so Go and the
+pinned tools come from `.mise.toml`/`mise.lock`:
+
+```bash
+mise exec -- just build
+mise exec -- just lint
+mise exec -- just ci
+```
+
+The `mise exec -- just ci` gate is the contract for "broadly verified" before
+handoff; plain `just ci` enters mise itself and checks the lockfile. A
+`mise exec -- just verify` alias is also available. Recipe names below; prefix
+tool-using ones with `mise exec --`.
 
 ```bash
 just build          # go build -trimpath -o bin/cake-repl ./cmd/cake-repl
@@ -55,8 +67,8 @@ just deadcode       # fail on unreachable functions (whole-program reachability)
 just vuln           # govulncheck ./...
 just release-check  # goreleaser check + snapshot build
 just fix            # tidy + fmt
-just ci             # full gate: fmt-check tidy-check vet lint deadcode vuln build release-check
-just verify         # alias for ci
+just ci             # full gate; enters mise itself
+just verify         # alias for ci; enters mise itself
 ```
 
 Without `just`, run the underlying `go` commands:
@@ -93,9 +105,10 @@ go vet ./...
 
 ## Verification expectations
 
-- Focused change: run `just build` and `just vet`; run `just lint` when the
-  change touches logic the linter would see.
-- Broader change before handoff: run `just ci`.
+- Focused change: run `mise exec -- just build` and `mise exec -- just vet`;
+  run `mise exec -- just lint` when the change touches logic the linter would
+  see.
+- Broader change before handoff: run `mise exec -- just ci`.
 - There is no test or benchmark step in the gate, and none should be added.
 
 ## Project-specific command pitfalls
@@ -109,9 +122,10 @@ go vet ./...
   <uuid>` command. Never read cake session files, parse its human text, or
   import cake internals. The REPL drives cake purely through the NDJSON
   stream.
-- **`just ci` is the final pre-handoff gate.** For code, config, or dependency
-  changes, run `just ci` before calling the work done. For doc-only changes,
-  skip it and explain the skip.
+- **`mise exec -- just ci` is the final pre-handoff gate.** For code, config, or
+  dependency changes, run it before calling the work done. Plain `just ci` also
+  enters mise and checks the lockfile. For doc-only changes, skip it and
+  explain the skip.
 - **`just lint` cannot see exported dead code.** `unused` reports unexported
   symbols only, and every package here lives under `internal/`, so an exported
   helper nothing calls passes the gate. `just deadcode` closes that gap using
@@ -149,9 +163,10 @@ Commit messages must use Conventional Commits:
 
 Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `build`, `ci`,
 `chore`, `revert`. A local `pre-commit` config
-(`.pre-commit-config.yaml`) runs `fmt-check`, `tidy-check`, and `lint`, and
-`conventional-pre-commit` checks the commit message. Install both hooks in a
-clone with `just hooks` (requires [`prek`](https://github.com/j178/prek)).
+(`.pre-commit-config.yaml`) runs `fmt-check`, `tidy-check`, and `lint` through
+mise, and `conventional-pre-commit` checks the commit message. Install both
+hooks in a clone with `just hooks` (requires
+[`prek`](https://github.com/j178/prek)).
 
 ```text
 feat: add session status command
@@ -179,7 +194,7 @@ a clean `master`, `just integrate <type>/<slug>` rebases the branch onto
 ```bash
 git switch master
 just integrate feat/timeline-compaction
-just ci
+mise exec -- just ci
 git push origin master                    # push only with explicit permission
 git branch -d feat/timeline-compaction    # delete only with explicit permission
 ```
@@ -209,14 +224,15 @@ Pushing `master` and deleting the branch are explicit-permission actions.
 - Build the release binary locally with:
 
   ```bash
-  go build -trimpath -ldflags="-s -w" -o cake-repl ./cmd/cake-repl
+  mise exec -- go build -trimpath -ldflags="-s -w" -o cake-repl ./cmd/cake-repl
   ```
 
-- Releases are cut by pushing a `v*` tag; the `Release` workflow runs `just ci`
-  then `goreleaser release --clean`.
-- Validate release config with `just release-check` before tagging.
-- Tool versions (golangci-lint, govulncheck, deadcode, goreleaser) are pinned in
-  the `justfile`; bump them deliberately and re-run `just ci`. See
+- Releases are cut by pushing a `v*` tag; the `Release` workflow runs
+  `mise exec -- just ci` then `mise exec -- goreleaser release --clean`.
+- Validate release config with `mise exec -- just release-check` before tagging.
+- Tool versions (Go, golangci-lint, govulncheck, deadcode, goreleaser) are pinned
+  in `.mise.toml` and resolved in `mise.lock`; bump them deliberately, run
+  `mise lock`, and re-run `mise exec -- just ci`. See
   [`docs/guardrails/dependencies-build-ci-release.md`](docs/guardrails/dependencies-build-ci-release.md).
 - After tagging, verify the published release with `gh release view`, the asset
   list, `checksums.txt`, and one downloaded binary's `-version` output. A green

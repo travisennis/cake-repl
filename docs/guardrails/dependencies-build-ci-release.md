@@ -1,24 +1,25 @@
 # Guardrail: dependencies, build, CI, and release
 
-**Scope.** Read before changing `go.mod`/`go.sum`, the `justfile`, GitHub
-workflows (`.github/workflows/`), `.goreleaser.yaml`, `.golangci.yml`, or
-`.pre-commit-config.yaml`.
+**Scope.** Read before changing `go.mod`/`go.sum`, `.mise.toml`/`mise.lock`, the
+`justfile`, GitHub workflows (`.github/workflows/`), `.goreleaser.yaml`,
+`.golangci.yml`, or `.pre-commit-config.yaml`.
 
 ## Compatibility surfaces
 
 - **Go version (MSRV).** Module targets `go 1.27.3`; docs state Go `1.27.3`+.
-  Keep `go.mod`, `README.md`, and CI (`go-version-file: go.mod`) consistent if
-  you change it. Raising it is a user-visible decision.
+  `.mise.toml` pins the same exact Go for local and CI use. Keep `go.mod`,
+  `.mise.toml`, `mise.lock`, `README.md`, and the contributor guide consistent
+  if you change it. Raising it is a user-visible decision.
 - **Pinned tool versions.** `golangci-lint`, `govulncheck`, `deadcode`, and
-  `goreleaser` versions are pinned in the `justfile` and referenced by the
-  workflows. Bump them together with the workflow `version:` fields, never one
-  side only. `deadcode` pins `golang.org/x/tools/cmd/deadcode`: a dev analysis
-  tool installed through both `install-tools` recipes (`install-tools` and
-  `install-tools-ci`), with no workflow `version:` field of its own, and never a
-  `go.mod` dependency.
-  `benchstat` is deliberately outside this set: it is an optional developer
-  tool for reading `just bench` output, no CI job uses it, and `install-tools`
-  does not install it.
+  `goreleaser` are pinned in `.mise.toml` and resolved in `mise.lock`. Bump the
+  manifest, regenerate the lockfile with `mise lock`, and commit both; never
+  edit `mise.lock` by hand or rely on a host-installed version. The tools use
+  mise's `go:` backend, so their lock-time verification comes from the Go
+  checksum database. `deadcode` pins `golang.org/x/tools/cmd/deadcode`: a dev
+  analysis tool with no separate workflow pin, and never a `go.mod`
+  dependency. `benchstat` is deliberately outside this set: it is an
+  optional developer tool for reading `just bench` output, no CI job uses it,
+  and neither `.mise.toml` nor `just install-tools` installs it.
 - **Developer host tools.** `tmux` is how the
   [`drive-tui`](../../.agents/skills/drive-tui/SKILL.md) skill drives the REPL for
   a terminal capture. It is a host prerequisite for that skill only: not a pinned
@@ -33,20 +34,25 @@ workflows (`.github/workflows/`), `.goreleaser.yaml`, `.golangci.yml`, or
 
 ## Verification
 
-- After any dependency change: `just tidy-check` and `just vuln`.
-- After workflow/release-config change: `just release-check` (goreleaser check +
-  snapshot build).
-- Always finish with `just ci` — it is the same gate CI runs.
+- Install the pinned toolchain with `mise install --locked`.
+- After any dependency change: `mise exec -- just tidy-check` and
+  `mise exec -- just vuln`.
+- After workflow/release-config change: `mise exec -- just release-check`
+  (goreleaser check + snapshot build).
+- Always finish with `mise exec -- just ci` — it is the same gate CI runs. Plain
+  `just ci` enters mise itself and checks the lockfile.
 
 ## Common failure modes
 
-- Bumping a tool in the `justfile` but not the workflow `version:` (or vice
-  versa), so local and CI disagree.
-- Adding a step to `ci:` without adding its tool to `install-tools-ci`, so the
-  gate passes locally and fails in CI on a missing binary.
+- Bumping `.mise.toml` without regenerating and committing `mise.lock`, so
+  `mise install --locked` keeps the old versions or fails.
+- Running a tool-using `just` recipe without mise, so the host binary shadows
+  the pinned one and local results differ from CI.
+- Adding a step to `ci:` without adding its tool to `.mise.toml` and
+  `mise.lock`, so the gate passes locally and fails in CI on a missing binary.
 - Leaving `go.mod`/`go.sum` untidy (`tidy-check` fails in CI).
 - Introducing a dependency flagged by `govulncheck`.
-- Changing the Go version in one place only.
+- Changing the Go version in `go.mod` or `.mise.toml` only.
 
 ## Related docs
 

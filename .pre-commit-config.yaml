@@ -3,19 +3,19 @@ repos:
     hooks:
       - id: go-fmt-check
         name: go fmt check
-        entry: just fmt-check
+        entry: mise exec --locked -- just fmt-check
         language: system
         pass_filenames: false
 
       - id: go-mod-tidy-check
         name: go mod tidy check
-        entry: just tidy-check
+        entry: mise exec --locked -- just tidy-check
         language: system
         pass_filenames: false
 
       - id: golangci-lint
         name: golangci-lint
-        entry: just lint
+        entry: mise exec --locked -- just lint
         language: system
         pass_filenames: false
 

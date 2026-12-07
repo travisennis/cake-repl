@@ -26,9 +26,9 @@ route belongs in that route or in the guardrail the route names.
 ## Rules
 
 - Name a compatibility surface; do not restate its value. The MSRV, pinned tool
-  versions, and the debug-log file mode belong to `go.mod`, the `justfile`, and
-  [session and security](session-and-security.md). The map says the category
-  exists so the agent knows where to look.
+  versions, and the debug-log file mode belong to `go.mod`,
+  `.mise.toml`/`mise.lock`, and [session and security](session-and-security.md).
+  The map says the category exists so the agent knows where to look.
 - Give every routed link a reason: `[Doc](path), for <what it settles>`. An
   unannotated list of links forces the agent to open all of them or guess.
 - Route on the decision, not the directory. Open each task class with the

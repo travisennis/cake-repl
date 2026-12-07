@@ -1,14 +1,5 @@
 set positional-arguments
 
-deadcode_version := "v0.50.0"
-golangci_lint_version := "v2.15.0"
-goreleaser_version := "v2.17.1"
-govulncheck_version := "v1.7.0"
-
-gobin := `go env GOBIN`
-tool_dir := if gobin != "" { gobin } else { `go env GOPATH` / "bin" }
-export PATH := tool_dir + ":" + env_var("PATH")
-
 default:
     just --list
 
@@ -113,20 +104,15 @@ release-check:
 
 fix: tidy fmt
 
-ci: fmt-check tidy-check vet lint deadcode vuln build release-check
+ci:
+    mise exec --locked -- just _ci
+
+_ci: fmt-check tidy-check vet lint deadcode vuln build release-check
 
 verify: ci
 
 install-tools:
-    go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{ golangci_lint_version }}
-    go install golang.org/x/vuln/cmd/govulncheck@{{ govulncheck_version }}
-    go install golang.org/x/tools/cmd/deadcode@{{ deadcode_version }}
-    go install github.com/goreleaser/goreleaser/v2@{{ goreleaser_version }}
-
-install-tools-ci:
-    curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/{{ golangci_lint_version }}/install.sh | sh -s -- -b "{{ tool_dir }}" {{ golangci_lint_version }}
-    go install golang.org/x/vuln/cmd/govulncheck@{{ govulncheck_version }}
-    go install golang.org/x/tools/cmd/deadcode@{{ deadcode_version }}
+    mise install --locked
 
 quick:
     go vet ./...

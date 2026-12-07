@@ -64,7 +64,7 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
 - **Secrets**: raw stream content goes only to the debug log, written
   owner-only at creation (an existing file's permissions are not narrowed).
 - **The Go MSRV and the pinned lint, vulnerability, and release tools**;
-  `go.mod` and the `justfile` are the authority for the versions.
+  `go.mod` and `.mise.toml`/`mise.lock` are the authority for the versions.
 
 ## Operating Loop
 
@@ -95,11 +95,11 @@ in a file, delete it rather than updating it.
 
 Verify a change with:
 
-- `just fmt-check`
-- `just vet`
-- `just lint`
-- `just deadcode`
-- `just build`
+- `mise exec -- just fmt-check`
+- `mise exec -- just vet`
+- `mise exec -- just lint`
+- `mise exec -- just deadcode`
+- `mise exec -- just build`
 
 Report the exact commands you ran and anything you could not run, and why.
 
@@ -172,8 +172,8 @@ Consult:
   for dependency, tool-pinning, and release policy.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md), for the build and release commands.
 
-Keep pinned tool versions and the Go MSRV consistent across `go.mod`, docs, and
-CI.
+Keep pinned tool versions and the Go MSRV consistent across `go.mod`,
+`.mise.toml`, `mise.lock`, docs, and CI.
 
 ### Documentation
 
