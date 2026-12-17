@@ -20,6 +20,10 @@ The startup project-trust warning needs `trust --status --json`; with an older
 cake the preflight is silent and the first prompt still reports cake's exit-3
 trust error as a generic run failure.
 
+Native compaction lifecycle rendering needs Cake 0.2.0 or newer. The adaptive
+scheduler keys (`strategy`, `soft_tokens`, `mid_task_tokens`) require a Cake
+build that includes adaptive scheduling (after 0.2.0).
+
 ## Tool detail and memory
 
 Tool detail starts at the intent level: each tool call shows only its header —
@@ -102,38 +106,35 @@ One prompt run at a time; submitting while a task runs is rejected. The
 read-only project-trust probe is a separate cake invocation and may overlap a
 replay or prompt; it never mutates a session or reads session files.
 
-On macOS and Linux, every live prompt, replay, project-trust probe, session
-listing, and context compaction runs in its own session with no controlling
-terminal, so a tool that opens `/dev/tty` fails with a device error instead of
-changing the REPL's terminal modes. Tools that require a terminal — `sudo`, an
-SSH passphrase prompt, `gh auth login`, or an editor that opens `/dev/tty` —
-therefore fail. Windows has no equivalent boundary and claims no isolation.
-Startup is fail-closed: if the child cannot be started detached, the run fails
-rather than falling back to an unisolated child.
+On macOS and Linux, every live prompt, replay, project-trust probe, and session
+listing runs in its own session with no controlling terminal, so a tool that
+opens `/dev/tty` fails with a device error instead of changing the REPL's
+terminal modes. Tools that require a terminal — `sudo`, an SSH passphrase
+prompt, `gh auth login`, or an editor that opens `/dev/tty` — therefore fail.
+Windows has no equivalent boundary and claims no isolation. Startup is
+fail-closed: if the child cannot be started detached, the run fails rather than
+falling back to an unisolated child.
 
-A terminal hangup or an abrupt REPL death can leave a detached cake or compactor
-process running until it finishes; normal quit, Ctrl+C, and SIGTERM still cancel
-it, and an in-flight prompt suggester is canceled and reaped before the REPL
-returns. A suspend pauses tracked live and replay runs; the short-lived read-only
-session listing, project-trust probe, and the compactor are not tracked and can
-continue through the stop.
+A terminal hangup or an abrupt REPL death can leave a detached cake process
+running until it finishes; normal quit, Ctrl+C, and SIGTERM still cancel it, and
+an in-flight prompt suggester is canceled and reaped before the REPL returns. A
+suspend pauses tracked live and replay runs; the short-lived read-only session
+listing and project-trust probe are not tracked and can continue through the
+stop.
 
 ## Context compaction
 
-Context compaction is best-effort and between turns only. The trigger is a
-target, not an in-invocation cap. The measured overshoot is in
-[compaction overshoot](compaction-overshoot.md).
+Context compaction is handled by Cake inside a run and configured in Cake's
+settings, not cake-repl. cake-repl renders the native lifecycle and never
+invokes an external compactor. See
+[native compaction](features.md#native-compaction) for configuration and
+migration.
 
-The live `turn_usage` measurement excludes the finished turn's response and tool
-results, so percent mode triggers on a headroom below the configured threshold
-and the compactor makes the final call; absolute mode triggers at
-`trigger-tokens` (or the 75% window cap) without additional headroom. The
-`after_tokens` status is an estimate that excludes fixed request overhead.
-
-A compaction that a user cancels or that fails after its append may already have
-changed the session; the next complete `turn_usage` reports the real context. A
-single long tool loop that fills the window before the prompt ends is not
-covered.
+The compaction estimate is heuristic and excludes fixed request overhead; the
+next complete `turn_usage` replaces the estimated status figure. A compaction
+that a user cancels or that fails after its append may already have changed the
+session. Explicit `enabled = false` in Cake's `[compaction]` prevents new
+checkpoints while existing checkpoints remain restorable.
 
 ## Path watches
 

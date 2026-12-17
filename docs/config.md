@@ -45,11 +45,10 @@ may only disable helpers; it cannot select executables, enable or tune helpers,
 or select a metered helper's model, profile, or reasoning effort.
 
 - `cake-bin` is ignored with a plain startup warning naming the file and key.
-- `compaction` may only set `enabled = false`. Enabling it, setting
-  `cake-compact-bin`, tuning `threshold-percent`, `keep-tokens`,
-  `max-context-tokens`, or `trigger-tokens`, and selecting
-  `compaction.model`, `compaction.profile`, or `compaction.reasoning-effort`
-  are ignored with warnings.
+- `compaction` is not supported in cake-repl anymore. Any `[compaction]` table
+  there (including `enabled`, `cake-compact-bin`, thresholds, and summarizer
+  keys) is ignored with a warning; configure native compaction in Cake's
+  settings instead.
 - `suggestions` may only set `enabled = false`. Enabling it, setting
   `cake-suggest-bin`, and selecting `suggestions.model`, `suggestions.profile`,
   or `suggestions.reasoning-effort` are ignored with warnings.
@@ -57,8 +56,10 @@ or select a metered helper's model, profile, or reasoning effort.
   `watch.interval`, and `[[watch.sources]]` are ignored with warnings.
 
 XDG config or an explicit `-config` supplies the trusted values. Explicitly
-selecting `.cake-repl.toml` with `-config` allows its `cake-bin`, compaction,
-suggestion, and watch values. `-no-config` skips file values and these warnings.
+selecting `.cake-repl.toml` with `-config` allows its `cake-bin`, suggestion,
+and watch values. `-no-config` skips file values and these warnings. Old
+`[compaction]` settings in any cake-repl config file are ignored with a clear
+startup warning pointing to Cake's settings.
 
 ## Format
 
@@ -86,24 +87,8 @@ max-timeline-items = 200
 # Only tools that force color (`git diff --color`, `rg --color=always`) emit it.
 tool-color = true
 
-# Compact context between turns through the external compactor (default: off).
-# Trusted config only; see "Trusted vs project-local" above.
-[compaction]
-enabled = false
-cake-compact-bin = "cake-compact"
-# Absolute trigger: set both or neither. Recommended starting values are
-# 400000/350000; trigger-tokens must be below max-context-tokens. These are
-# between-turn targets, not live caps; a long tool loop can pass both.
-# max-context-tokens = 400000
-# trigger-tokens = 350000
-# Percent fallback when both absolute fields are unset (default: 80).
-threshold-percent = 80
-keep-tokens = 20000
-# Optional: use a different model/profile/reasoning effort for the summary.
-# Each falls back to the turn selection or cake's default. Trusted config only.
-# model = "deepseek-flash-max"
-# profile = "summary"
-# reasoning-effort = "low"
+# Context compaction is configured inside Cake's settings.toml; cake-repl has
+# no compaction settings and never runs cake-compact.
 
 # Ask the external cake-suggest binary for the next user prompt after a
 # completed turn (default: off). Trusted config only.
@@ -135,8 +120,8 @@ Hardcoded defaults < XDG config < project-local config < CLI flags.
 
 For `cake-bin`, precedence is hardcoded `cake` < XDG/explicit `-config` file <
 `-cake-bin`; the automatic project-local layer is excluded. The same exclusion
-applies to enabling or tuning compaction, suggestions, and watches, as described
-in [trusted vs project-local](#trusted-vs-project-local). Trusted relative
+applies to enabling or tuning suggestions and watches, as described in
+[trusted vs project-local](#trusted-vs-project-local). Trusted relative
 executable paths keep their usual resolution.
 
 A CLI flag always wins over the same value in the config file. Cake invocation

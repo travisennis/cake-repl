@@ -121,7 +121,7 @@ func parseTurnSelectionArg(rest string) (string, bool) {
 
 const HelpText = `commands
   /help            show this help
-  /exit /quit /q   exit (cancels a running task, hydration, or compaction first)
+  /exit /quit /q   exit (cancels a running task or hydration first)
   /new             start a fresh cake session on the next prompt
   /resume <uuid>   resume a specific cake session on the next prompt
                    (startup -resume <uuid> also reloads visible history;
@@ -140,8 +140,8 @@ const HelpText = `commands
 keybindings
   enter            insert newline
   ctrl+s           submit prompt (or insert a shown suggestion when empty)
-  ctrl+c           cancel running task or compaction; cancel hydration and exit; quit when idle
-  ctrl+n           start a new session (cancels a running task, hydration, or compaction)
+  ctrl+c           cancel running task; cancel hydration and exit; quit when idle
+  ctrl+n           start a new session (cancels a running task or hydration)
   ctrl+u           clear input
   ctrl+o           cycle tool detail (starts intent only): arguments / truncated / full
   ctrl+y           copy last assistant response (markdown)

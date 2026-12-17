@@ -5,8 +5,8 @@ const DefaultConfigTemplate = `# cake-repl config, created by cake-repl init.
 # Loaded from $XDG_CONFIG_HOME/cake-repl/config.toml (default:
 # ~/.config/cake-repl/config.toml). A project-local .cake-repl.toml in the
 # working directory overrides these values, except that the automatically
-# loaded project file cannot select cake-bin or enable or tune compaction,
-# suggestions, or watches. Command-line flags override both files.
+# loaded project file cannot select cake-bin or enable or tune suggestions or
+# watches. Command-line flags override both files.
 #
 # Every setting is optional and commented out below; this file changes nothing
 # until you uncomment a value.
@@ -28,17 +28,10 @@ const DefaultConfigTemplate = `# cake-repl config, created by cake-repl init.
 # Keep ANSI color in tool output instead of stripping it.
 # tool-color = false
 
-# Compact context between turns through the external compactor (default: off).
-# [compaction]
-# enabled = false
-# cake-compact-bin = "cake-compact"
-# max-context-tokens = 400000
-# trigger-tokens = 350000
-# threshold-percent = 80
-# keep-tokens = 20000
-# model = "deepseek-flash-max"
-# profile = "summary"
-# reasoning-effort = "low"
+# Context compaction runs inside Cake itself. Configure Cake's [compaction]
+# table in $XDG_CONFIG_HOME/cake/settings.toml (or a project .cake/settings.toml);
+# set enabled = false there to disable native compaction. cake-repl no longer
+# runs the external cake-compact wrapper.
 
 # Ask the external cake-suggest binary for the next user prompt after a
 # completed turn (default: off).

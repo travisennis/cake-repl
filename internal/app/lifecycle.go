@@ -47,8 +47,6 @@ const (
 	refuseRunDraining
 	refuseReplayLoading
 	refuseReplayDraining
-	refuseCompactionActive
-	refuseCompactionDraining
 )
 
 type pendingOperation struct {
@@ -212,18 +210,6 @@ func (m Model) admit(retarget bool) admission {
 			return admission{reason: refuseReplayLoading, text: "wait for session history to load first"}
 		}
 		return admission{reason: refuseReplayLoading, text: "waiting for session history to load…"}
-	}
-	if m.compaction.active() {
-		if retarget {
-			return admission{reason: refuseCompactionActive, text: "wait for context compaction to finish (Ctrl+C cancels it)"}
-		}
-		return admission{reason: refuseCompactionActive, text: "context compaction is running — wait for it or press Ctrl+C to cancel"}
-	}
-	if m.compaction.draining() {
-		if retarget {
-			return admission{reason: refuseCompactionDraining, text: "wait for canceled context compaction to exit first"}
-		}
-		return admission{reason: refuseCompactionDraining, text: "canceled context compaction is still stopping — wait for it to exit"}
 	}
 	return admission{allowed: true, reason: refuseNone}
 }

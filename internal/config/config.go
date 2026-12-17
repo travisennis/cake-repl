@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -19,24 +20,8 @@ type Config struct {
 	CakeBin          string      `toml:"cake-bin"`
 	ToolColor        bool        `toml:"tool-color"`
 	ToolColorSet     bool        `toml:"-"`
-	Compaction       Compaction  `toml:"compaction"`
 	Suggestions      Suggestions `toml:"suggestions"`
 	Watch            Watch       `toml:"watch"`
-}
-
-type Compaction struct {
-	Enabled          bool   `toml:"enabled"`
-	EnabledSet       bool   `toml:"-"`
-	CakeCompactBin   string `toml:"cake-compact-bin"`
-	MaxContextTokens int    `toml:"max-context-tokens"`
-	TriggerTokens    int    `toml:"trigger-tokens"`
-
-	ThresholdPercent int `toml:"threshold-percent"`
-	KeepTokens       int `toml:"keep-tokens"`
-
-	Model           string `toml:"model"`
-	Profile         string `toml:"profile"`
-	ReasoningEffort string `toml:"reasoning-effort"`
 }
 
 type Suggestions struct {
@@ -63,22 +48,11 @@ type WatchSource struct {
 }
 
 const (
-	DefaultCakeCompactBin             = "cake-compact"
-	DefaultCakeSuggestBin             = "cake-suggest"
-	DefaultCompactionThresholdPercent = 80
-	DefaultCompactionKeepTokens       = 20_000
-	DefaultWatchInterval              = "1s"
-	minWatchInterval                  = 250 * time.Millisecond
-	maxWatchInterval                  = time.Hour
+	DefaultCakeSuggestBin = "cake-suggest"
+	DefaultWatchInterval  = "1s"
+	minWatchInterval      = 250 * time.Millisecond
+	maxWatchInterval      = time.Hour
 )
-
-func DefaultCompaction() Compaction {
-	return Compaction{
-		CakeCompactBin:   DefaultCakeCompactBin,
-		ThresholdPercent: DefaultCompactionThresholdPercent,
-		KeepTokens:       DefaultCompactionKeepTokens,
-	}
-}
 
 func DefaultSuggestions() Suggestions {
 	return Suggestions{CakeSuggestBin: DefaultCakeSuggestBin}
@@ -169,41 +143,6 @@ func (s Suggestions) Validate() error {
 
 var errMissingSuggester = errors.New("suggestions.cake-suggest-bin must name an executable")
 
-func (c Compaction) Validate() error {
-	if !c.Enabled {
-		return nil
-	}
-	if c.CakeCompactBin == "" {
-		return errMissingCompactor
-	}
-	if c.MaxContextTokens < 0 {
-		return fmt.Errorf("compaction.max-context-tokens must be greater than zero, got %d", c.MaxContextTokens)
-	}
-	if c.TriggerTokens < 0 {
-		return fmt.Errorf("compaction.trigger-tokens must be greater than zero, got %d", c.TriggerTokens)
-	}
-	if (c.MaxContextTokens == 0) != (c.TriggerTokens == 0) {
-		return errors.New("compaction.max-context-tokens and compaction.trigger-tokens must be set together")
-	}
-	if c.MaxContextTokens > 0 && c.TriggerTokens >= c.MaxContextTokens {
-		return fmt.Errorf("compaction.trigger-tokens (%d) must be less than compaction.max-context-tokens (%d)", c.TriggerTokens, c.MaxContextTokens)
-	}
-	if c.ThresholdPercent < 1 || c.ThresholdPercent > 100 {
-		return fmt.Errorf("compaction.threshold-percent must be between 1 and 100, got %d", c.ThresholdPercent)
-	}
-	if c.KeepTokens < 0 {
-		return fmt.Errorf("compaction.keep-tokens must not be negative, got %d", c.KeepTokens)
-	}
-	switch c.ReasoningEffort {
-	case "", "none", "low", "medium", "high", "xhigh", "max":
-	default:
-		return fmt.Errorf("compaction.reasoning-effort must be one of none, low, medium, high, xhigh, or max, got %q", c.ReasoningEffort)
-	}
-	return nil
-}
-
-var errMissingCompactor = errors.New("compaction.cake-compact-bin must name an executable")
-
 func DefaultPaths() (xdgPath, localPath string) {
 	xdg := os.Getenv("XDG_CONFIG_HOME")
 	if xdg == "" {
@@ -217,9 +156,12 @@ func DefaultPaths() (xdgPath, localPath string) {
 	return
 }
 
-func Load(path string) (*Config, error) {
-	cfg, _, err := load(path)
-	return cfg, err
+func Load(path string) (*Config, []string, error) {
+	cfg, meta, err := load(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return cfg, legacyCompactionKeys(meta), nil
 }
 
 func LoadProject(path string) (cfg *Config, ignored []string, err error) {
@@ -231,10 +173,7 @@ func LoadProject(path string) (cfg *Config, ignored []string, err error) {
 		ignored = append(ignored, "cake-bin")
 	}
 	cfg.CakeBin = ""
-	if definedFold(meta, "compaction", "cake-compact-bin") {
-		ignored = append(ignored, "compaction.cake-compact-bin")
-	}
-	cfg.Compaction.CakeCompactBin = ""
+	ignored = append(ignored, legacyCompactionKeys(meta)...)
 	cfg.Suggestions.CakeSuggestBin = ""
 	if definedFold(meta, "suggestions", "cake-suggest-bin") {
 		ignored = append(ignored, "suggestions.cake-suggest-bin")
@@ -255,39 +194,6 @@ func LoadProject(path string) (cfg *Config, ignored []string, err error) {
 		ignored = append(ignored, "suggestions.enabled")
 		cfg.Suggestions.Enabled = false
 		cfg.Suggestions.EnabledSet = false
-	}
-	if definedFold(meta, "compaction", "enabled") && cfg.Compaction.Enabled {
-		ignored = append(ignored, "compaction.enabled")
-		cfg.Compaction.Enabled = false
-		cfg.Compaction.EnabledSet = false
-	}
-	if definedFold(meta, "compaction", "max-context-tokens") {
-		ignored = append(ignored, "compaction.max-context-tokens")
-		cfg.Compaction.MaxContextTokens = 0
-	}
-	if definedFold(meta, "compaction", "trigger-tokens") {
-		ignored = append(ignored, "compaction.trigger-tokens")
-		cfg.Compaction.TriggerTokens = 0
-	}
-	if definedFold(meta, "compaction", "threshold-percent") {
-		ignored = append(ignored, "compaction.threshold-percent")
-		cfg.Compaction.ThresholdPercent = 0
-	}
-	if definedFold(meta, "compaction", "keep-tokens") {
-		ignored = append(ignored, "compaction.keep-tokens")
-		cfg.Compaction.KeepTokens = 0
-	}
-	if definedFold(meta, "compaction", "model") {
-		ignored = append(ignored, "compaction.model")
-		cfg.Compaction.Model = ""
-	}
-	if definedFold(meta, "compaction", "profile") {
-		ignored = append(ignored, "compaction.profile")
-		cfg.Compaction.Profile = ""
-	}
-	if definedFold(meta, "compaction", "reasoning-effort") {
-		ignored = append(ignored, "compaction.reasoning-effort")
-		cfg.Compaction.ReasoningEffort = ""
 	}
 	if definedFold(meta, "watch", "enabled") && cfg.Watch.Enabled {
 		ignored = append(ignored, "watch.enabled")
@@ -315,10 +221,31 @@ func load(path string) (*Config, toml.MetaData, error) {
 		return nil, meta, err
 	}
 	cfg.ToolColorSet = definedFold(meta, "tool-color")
-	cfg.Compaction.EnabledSet = definedFold(meta, "compaction", "enabled")
 	cfg.Suggestions.EnabledSet = definedFold(meta, "suggestions", "enabled")
 	cfg.Watch.EnabledSet = definedFold(meta, "watch", "enabled")
 	return cfg, meta, nil
+}
+
+func legacyCompactionKeys(meta toml.MetaData) []string {
+	seen := make(map[string]bool)
+	var keys []string
+	for _, key := range meta.Keys() {
+		if len(key) == 0 || !strings.EqualFold(key[0], "compaction") {
+			continue
+		}
+		parts := make([]string, len(key))
+		for i, part := range key {
+			parts[i] = strings.ToLower(part)
+		}
+		path := strings.Join(parts, ".")
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+		keys = append(keys, path)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func definedFold(meta toml.MetaData, path ...string) bool {
@@ -363,48 +290,9 @@ func Merge(dst, src *Config) *Config {
 		dst.ToolColor = src.ToolColor
 		dst.ToolColorSet = true
 	}
-	mergeCompaction(&dst.Compaction, src.Compaction)
 	mergeSuggestions(&dst.Suggestions, src.Suggestions)
 	mergeWatch(&dst.Watch, src.Watch)
 	return dst
-}
-
-func mergeCompaction(dst *Compaction, src Compaction) {
-	if src.EnabledSet {
-		dst.Enabled = src.Enabled
-		dst.EnabledSet = true
-	}
-	if src.CakeCompactBin != "" {
-		dst.CakeCompactBin = src.CakeCompactBin
-	}
-	if src.MaxContextTokens != 0 {
-		dst.MaxContextTokens = src.MaxContextTokens
-	}
-	if src.TriggerTokens != 0 {
-		dst.TriggerTokens = src.TriggerTokens
-	}
-	if src.ThresholdPercent != 0 {
-		dst.ThresholdPercent = src.ThresholdPercent
-	}
-	if src.KeepTokens != 0 {
-		dst.KeepTokens = src.KeepTokens
-	}
-	if src.Model != "" {
-		dst.Model = src.Model
-	}
-	if src.Profile != "" {
-		dst.Profile = src.Profile
-	}
-	if src.ReasoningEffort != "" {
-		dst.ReasoningEffort = src.ReasoningEffort
-	}
-}
-
-func MergeCompaction(base Compaction, file *Config) Compaction {
-	if file != nil {
-		mergeCompaction(&base, file.Compaction)
-	}
-	return base
 }
 
 func mergeSuggestions(dst *Suggestions, src Suggestions) {

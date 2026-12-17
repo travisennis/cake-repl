@@ -1,19 +1,16 @@
 # Features
 
-Between-turn context compaction, prompt suggestions, and path watches are
-experimental and off by default. Cake's native in-run compaction is independent
-and enabled by cake.
-
-The project-local `.cake-repl.toml` layer may only disable between-turn
-compaction, suggestions, and watches. It cannot select executables or enable or
-tune them; see
-[trusted vs project-local](config.md#trusted-vs-project-local).
+Cake manages context compaction inside each run. Prompt suggestions and path
+watches are experimental and off by default. The project-local
+`.cake-repl.toml` layer may only disable suggestions and watches; compaction is
+configured in Cake's own settings.
 
 ## Native compaction
 
-Cake compacts context inside a run, before a provider request, independently of
-the external between-turn compactor. cake-repl renders that lifecycle from the
-stream:
+Cake compacts context inside a run, before a provider request or after the
+final answer, using its adaptive scheduler. cake-repl renders that lifecycle
+from the stream and never launches an external compactor or reads session
+files:
 
 - `compaction_start` adds one info row naming the trigger and the estimated
   before size, for example `context compaction started · threshold, 118k before`.
@@ -31,143 +28,78 @@ stream:
 - Replay ignores `compaction_start`, keeps the `compaction` checkpoint as the one
   marker and estimate seed, and adds nothing for a committed end. A non-committed
   replay outcome is still rendered. Older Cake streams with only a bare
-  checkpoint keep the previous marker behavior.
+  checkpoint keep the marker and estimate-seed behavior.
+- Native compaction happens inside the run, so task progress, input gating, and
+  cancellation through `task_complete` remain those of the task: prompt
+  submission and session retargeting stay blocked while Cake is working,
+  `Ctrl+C` cancels the task, and there is no separate compaction control.
 
-## Between-turn compaction
+### Configuration
 
-cake-repl can compact context between prompts. After a successful turn whose
-newest context measurement reaches the configured trigger, it runs the external
-`cake-compact` binary, which summarizes retired history and appends an in-place
-checkpoint to the same cake session. The session id does not change, so the next
-prompt resumes the same session; replay still shows the raw transcript plus one
-`context compacted …` marker.
-
-The feature is opt-in, off by default, and experimental: summary quality has not
-been qualified. This between-turn path is separate from Cake's native in-run
-compaction. A single invocation can still grow past the configured lines before
-cake-repl gets control back; the next prompt is the first opportunity to
-compact.
-
-`max-context-tokens` and `trigger-tokens` are **between-prompt targets, not
-in-invocation caps**. The REPL checks them only after a completed turn, from the
-newest complete `turn_usage` measurement. A single invocation can keep growing
-past both lines before Cake returns; the next boundary then compacts from that
-larger measurement. The measured gap is in
-[compaction overshoot](compaction-overshoot.md).
-
-### Absolute mode
+Native compaction is configured in Cake, not cake-repl. Use Cake's global
+`$XDG_CONFIG_HOME/cake/settings.toml` (default
+`~/.config/cake/settings.toml`), a project `.cake/settings.toml`, or a Cake
+profile `[compaction]` table. Old cake-repl `[compaction]` settings are no
+longer supported; if present in the XDG config, an explicit `-config`, or
+`.cake-repl.toml`, they are ignored at startup with a warning naming the file
+and migration target.
 
 ```toml
-# Absolute mode: a quality ceiling and the line where compaction fires. Both
-# must be set together, both positive, and trigger-tokens < max-context-tokens.
-# These are between-turn targets, not live caps: a long tool loop can grow past
-# them before the REPL gets control back. 400000/350000 are recommended starting
-# values, not built-in defaults.
 [compaction]
 enabled = true
-cake-compact-bin = "cake-compact"
-max-context-tokens = 400000
-trigger-tokens = 350000
-keep-tokens = 20000
+strategy = "auto"
+soft_tokens = 80000
+mid_task_tokens = 160000
+keep_recent_tokens = 20000
+summary_tokens = 4096
+summary_timeout_secs = 180
 ```
 
-- The REPL fires when the newest complete `turn_usage` input figure reaches
-  `trigger-tokens`. It does not subtract a percentage headroom. This check runs
-  only after a completed turn; it is not a live cap during one invocation.
-- `cake-compact` receives that same effective line as `-threshold-tokens`; the
-  ceiling itself is never passed. The compactor re-checks the session and
-  compacts only when it agrees.
-- A no-op resolves the start notice with an explicit
-  `context compaction skipped: …` row instead of staying silent.
-- If the model's context window is smaller than `max-context-tokens`, the
-  effective trigger is the smaller of `trigger-tokens` and 75% of the window.
-  The 75% cap matches the default percent mode's effective line (80 − 5) and
-  never puts the trigger above the window.
-- When either absolute field is set, both must be positive and
-  `trigger-tokens` must be below `max-context-tokens`; otherwise startup fails
-  with a config error naming the field. Setting only one is also an error.
+Cake currently ships `[compaction] enabled = false`, so native compaction is a
+development opt-in; the shipping default-on release enables adaptive
+compaction without a config change. Explicit `enabled = false` is always
+honored: it prevents new checkpoints while existing checkpoints remain
+restorable. `strategy = "auto"` uses same-session continuation when compatible
+and falls back to a bounded transcript summary when a separate summarizer is
+configured or the full prefix cannot fit. `soft_tokens` (or `soft_percent`)
+sets the after-answer line, `mid_task_tokens` (or `mid_task_percent`) sets the
+best-effort pre-request line, and Cake derives the safety line from the model's
+context window.
 
-### Percent fallback
+Minimum Cake version: 0.2.0 provides the native compaction lifecycle records
+and checkpoint replay that cake-repl renders. The adaptive scheduler keys
+(`strategy`, `soft_tokens`, `mid_task_tokens`, `soft_percent`,
+`mid_task_percent`) require a Cake build that includes adaptive scheduling (the
+changes after 0.2.0); Cake 0.2.0 accepts its earlier `[compaction]` keys
+(`trigger_tokens`, `threshold_percent`, `keep_recent_tokens`, `summary_tokens`,
+`summary_timeout_secs`, `model`, `profile`, `reasoning_effort`). Adaptive Cake
+builds accept `trigger_tokens` and `threshold_percent` as soft aliases and
+`hard_tokens`, `hard_percent`, `hard_limit_tokens`, and `hard_limit_percent` as
+mid-task aliases; prefer the canonical `soft_*` and `mid_task_*` keys.
 
-Without the two absolute fields, the percent fallback applies: the REPL fires
-five percentage points below `threshold-percent`, and `cake-compact` receives
-`-threshold-percent`. Existing configs keep their behavior.
+### Migrating from cake-repl compaction
 
-```toml
-# Percent fallback, used only when max-context-tokens and trigger-tokens are
-# both unset. The REPL fires five points below threshold-percent.
-[compaction]
-enabled = true
-threshold-percent = 80
-keep-tokens = 20000
-```
+Older cake-repl releases ran the external `cake-compact` wrapper between turns.
+Remove the `[compaction]` table and any `cake-compact-bin` from cake-repl's
+config and configure Cake instead:
 
-### Timeline
+| Old cake-repl `[compaction]` | Cake `[compaction]` |
+| --- | --- |
+| `enabled` | `enabled` |
+| `trigger-tokens` | `soft_tokens` (or legacy `trigger_tokens`) |
+| `threshold-percent` | `soft_percent` (or legacy `threshold_percent`) |
+| `keep-tokens` | `keep_recent_tokens` |
+| `model`, `profile` | `model`, `profile` |
+| `reasoning-effort` | `reasoning_effort` |
+| `max-context-tokens` | remove; Cake derives the safety line from the model window |
+| `cake-compact-bin` | remove; no external compactor is run |
 
-A compaction announces itself as soon as it starts: the timeline gains a
-`context compaction started · Ctrl+C cancels` row, the composer
-reads `compacting <elapsed>` with whole seconds, the composer footer names
-`Ctrl+C cancel · Ctrl+N new session`, and the terminal title carries the
-`[compacting]` prefix.
-
-Prompt submission is rejected, and `/new`, `/resume`, and `/sessions` are
-refused until the child is reaped. `Ctrl+C` cancels the child; `/exit` cancels
-and then exits; `Ctrl+N` cancels and starts a new session. The elapsed display is
-driven by the spinner the REPL already runs, so it adds no second timer and
-stops when the operation ends.
-
-When the result arrives, the start row is resolved into exactly one outcome row
-at the end of the timeline (`Ctrl+N` instead clears the timeline and discards
-the old result):
-
-- On success the status context becomes the compactor's estimate (`~24k/200k`)
-  until a newer complete measurement replaces it, and the row reads
-  `context compacted 118k -> 24k, 4 records retained`.
-- A failure, cancellation, or non-in-place result keeps the current session and
-  context figure and shows one warning.
-- A no-op shows the explicit skip row unless the start row is already gone
-  (`Ctrl+N`, `/clear`, or the `-max-timeline-items` cap).
-
-The REPL never reads or writes cake session files. `after_tokens` is an estimate
-that excludes fixed request overhead, so the first post-compaction status can
-read lower than the next provider input; a later complete `turn_usage` replaces
-it.
-
-### Requirements and scope
-
-- `-no-session` disables compaction with a startup warning. The project-local
-  layer may only disable it; see
-  [trusted vs project-local](config.md#trusted-vs-project-local).
-- `cake-compact` must be installed, must support `-threshold-tokens` for
-  absolute mode, and the configured `cake` must support
-  `cake sessions checkpoint`. The compactor inherits the REPL's environment and
-  runs in the same `-cwd`, so `CAKE_DATA_DIR` selects the same root and a
-  relative `-cake-bin` resolves in that directory. A missing binary or verb is a
-  visible warning, and there is no fallback to writing session files.
-- Compaction only happens between prompts in this external path. A single long
-  tool loop can grow past `trigger-tokens` and `max-context-tokens` before Cake
-  returns; the next prompt is the first opportunity for this path to compact,
-  and the next boundary uses the larger measurement. Cake's native in-run
-  compaction is independent and may fire earlier.
-
-### Summarizer selection
-
-The summary is a separate metered call, so it can use a different model,
-profile, or reasoning effort from the coding turn:
-
-```toml
-[compaction]
-model = "deepseek-flash-max"
-profile = "summary"
-reasoning-effort = "low"
-```
-
-Each key is independent. An unset `model` or `profile` in `[compaction]` falls
-back to the REPL's `-model` or `-profile`; an unset `reasoning-effort` leaves
-cake's own reasoning default in effect. These keys are trusted-only; see
-[trusted vs project-local](config.md#trusted-vs-project-local).
-`reasoning-effort` requires a `cake-compact` build that supports
-`-summarizer-reasoning-effort`.
+Start from Cake's adaptive defaults (`soft_tokens = 80000`,
+`mid_task_tokens = 160000`) when moving from the old absolute pair; the old
+between-turn ceiling is not a Cake setting. The external `cake-compact` wrapper
+is no longer discovered or invoked, and never enable it at the same time as
+Cake's native compaction. `-no-session` disables persisted-session creation, so
+Cake creates no checkpoints for that run.
 
 ## Prompt suggestions
 
@@ -226,7 +158,6 @@ draining.
 ### Indicator
 
 While the request runs, the footer shows its age, for example `suggesting 3s`.
-When automatic compaction overlaps, the composer also shows `compacting 4s`.
 The request never changes the composer state or gates input, and the
 indicator disappears when the result lands, a draft cancels the request, or the
 child is reaped.
@@ -250,7 +181,7 @@ navigation while the composer has text and returns when the composer is empty
 again, including after walking back to the saved draft; explicit draft or
 session actions discard it.
 
-### Startup and compaction overlap
+### Startup
 
 A clean startup `-resume <uuid>` replay that ends at a completed, non-errored
 turn starts one suggestion after hydration settles. A failed, canceled,
@@ -258,18 +189,8 @@ incomplete, or warned replay does not. An unavailable replayed working directory
 marks the replay warned, so the launch project cannot trigger an automatic
 suggestion. A bare `-resume` picker hydrates nothing and keeps the
 no-suggestion-until-first-turn behavior. Reloaded project helper settings are
-validated before either helper is enabled; invalid thresholds or reasoning
-effort disable both with one warning.
-
-A suggestion starts alongside an automatic context compaction from the same turn
-instead of waiting for the compactor. Cake replay is read-only and tolerates a
-trailing partial record, so the suggester safely reads the pre-checkpoint
-transcript or a compacted prefix. A result that arrives while compaction still
-gates the composer is held and applied once the compactor settles, only if the
-composer is still empty and the session pin matches. The REPL does not start a
-second suggestion after compaction. `Ctrl+C` while compaction runs cancels only
-the compactor; the held suggestion can still appear after the canceled
-compaction settles.
+validated before the helpers are enabled; invalid settings disable automatic
+suggestions with one warning.
 
 ### Requirements and scope
 

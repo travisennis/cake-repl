@@ -30,20 +30,13 @@ const (
 	suggestionIdle
 	suggestionInFlight
 	suggestionDraining
-	suggestionHeld
 	suggestionShown
 )
-
-type suggestionHold struct {
-	text string
-	key  operationKey
-}
 
 type suggestionState struct {
 	request    pendingOperation
 	seq        uint64
 	ghost      string
-	held       suggestionHold
 	start      time.Time
 	elapsed    time.Duration
 	filledText string
@@ -60,8 +53,6 @@ func (s suggestionState) phase(enabled bool) suggestionPhase {
 		return suggestionInFlight
 	case s.request.draining():
 		return suggestionDraining
-	case s.held.text != "":
-		return suggestionHeld
 	case s.ghost != "":
 		return suggestionShown
 	default:
@@ -93,20 +84,6 @@ func (s *suggestionState) invalidate() {
 
 func (s *suggestionState) doneChannel() <-chan struct{} {
 	return s.request.doneChannel()
-}
-
-func (s *suggestionState) hold(text string, key operationKey) {
-	s.held = suggestionHold{text: text, key: key}
-}
-
-func (s *suggestionState) takeHeld() suggestionHold {
-	hold := s.held
-	s.held = suggestionHold{}
-	return hold
-}
-
-func (s *suggestionState) dropHeld() {
-	s.held = suggestionHold{}
 }
 
 func (m Model) suggestionPhase() suggestionPhase {
@@ -212,17 +189,11 @@ func (m Model) finishSuggestion(msg suggestionDoneMsg) Model {
 		m.logDebug("suggestion: session pin changed")
 		return m
 	}
-	if m.compactionBusy() {
-		m.suggestion.hold(text, msg.key)
-		return m
-	}
-
 	m.showSuggestion(text)
 	return m
 }
 
 func (m *Model) showSuggestion(text string) {
-	m.suggestion.dropHeld()
 	m.writeSuggestionGhost(text)
 }
 
@@ -236,25 +207,6 @@ func (m *Model) writeSuggestionGhost(text string) {
 		m.input.Placeholder = placeholder
 		m.layout()
 	}
-}
-
-func (m *Model) applyPendingSuggestion() {
-	hold := m.suggestion.takeHeld()
-	if hold.text == "" {
-		return
-	}
-	if hold.key.generation != m.session.Generation() {
-		m.logDebug("suggestion: held generation changed")
-		return
-	}
-	if _, pinned := m.session.RunOptions(); pinned != hold.key.sessionID {
-		m.logDebug("suggestion: held session pin changed")
-		return
-	}
-	if !m.canSuggest() {
-		return
-	}
-	m.showSuggestion(hold.text)
 }
 
 func (m *Model) refreshSuggestionElapsed(now time.Time) {
@@ -277,7 +229,6 @@ func (m *Model) warnSuggestion(text string) {
 }
 
 func (m *Model) clearSuggestion() {
-	m.suggestion.dropHeld()
 	m.suggestion.filledText = ""
 	m.suggestion.hydrated = false
 	m.cancelSuggestion()
@@ -347,4 +298,13 @@ func suggestionFailureText(res suggest.Result, outputLimit int) string {
 		text += fmt.Sprintf(" (exit code %d)", res.ExitCode)
 	}
 	return text
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }

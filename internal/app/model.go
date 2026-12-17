@@ -54,7 +54,6 @@ type Config struct {
 	MaxTimelineItems     int
 	ToolColor            bool
 	Inline               bool
-	Compaction           CompactionConfig
 	Suggestions          SuggestionConfig
 	Watch                WatchConfig
 }
@@ -67,21 +66,8 @@ type turnSelection struct {
 }
 
 type ProjectHelpers struct {
-	CompactionEnabled  bool
 	SuggestionsEnabled bool
 	WatchEnabled       bool
-}
-
-type CompactionConfig struct {
-	Enabled          bool
-	Bin              string
-	MaxContextTokens int
-	TriggerTokens    int
-	ThresholdPercent int
-	KeepTokens       int
-	Model            string
-	Profile          string
-	ReasoningEffort  string
 }
 
 type SuggestionConfig struct {
@@ -155,15 +141,10 @@ type Model struct {
 	runOutcome    outcome
 	runGeneration sessionGeneration
 
-	exitPhase         phase
-	compaction        pendingOperation
-	compactionStart   time.Time
-	compactionElapsed time.Duration
-	compactionNotice  noticeID
-	compactionSeq     uint64
-	native            nativeCompactionState
-	suggestion        suggestionState
-	watch             watchState
+	exitPhase  phase
+	native     nativeCompactionState
+	suggestion suggestionState
+	watch      watchState
 
 	session        sessionState
 	turn           turnSelection
@@ -340,10 +321,6 @@ func (m Model) CancelRunning() error {
 
 func (m *Model) cancelReplay() {
 	m.replay.cancel()
-}
-
-func (m *Model) cancelCompaction() {
-	m.compaction.cancel()
 }
 
 func (m *Model) cancelRun() {

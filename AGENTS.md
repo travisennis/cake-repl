@@ -23,15 +23,15 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   retry. The startup trust probe is advisory: it decodes only cake's versioned
   diagnostic document, never writes a trust record, and is silent on any
   failure.
-- **compaction contract**: the opt-in between-turn compactor is run only through
-  `internal/compact` as `cake-compact compact -json -threshold … <session-id>`,
-  with exactly one threshold mode: `-threshold-tokens` for the absolute
-  `max-context-tokens`/`trigger-tokens` policy or `-threshold-percent` for the
-  legacy fallback. The ceiling is never passed as the trigger, and the
-  compactor is never run with `-fork`; only its one JSON document is decoded. The
-  session id stays pinned; an `in_place:false` or mismatched result is rejected.
-  Only trusted config (XDG or an explicit `-config`) may enable or tune it; the
-  automatic project-local layer may only disable it.
+- **compaction contract**: context compaction is Cake's in-run responsibility.
+  The REPL never discovers, configures, or runs `cake-compact` and has no
+  `[compaction]` config keys; old `[compaction]` settings in XDG, explicit, or
+  project-local cake-repl config are ignored with a warning pointing to Cake's
+  settings. Decode `compaction`, `compaction_start`, and `compaction_end`
+  forward-compatibly and render the native lifecycle without reading session
+  files; task progress, input gating, and cancellation stay tied to the task
+  through `task_complete`. Explicit Cake `[compaction] enabled = false` is
+  honored because the REPL never initiates compaction.
 - **suggestion contract**: the opt-in after-turn suggester is run only through
   `internal/suggest` as
   `cake-suggest suggest -json [-cake-bin …] [-model …] [-profile …]
@@ -40,11 +40,10 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   composer only while the request and session identities still match and the
   composer is empty. The resolved `[suggestions] model` / `profile` values are
   passed through, falling back independently to the turn selection;
-  `reasoning-effort` is passed only when set. The request starts alongside an
-  automatic compaction; a result that arrives while the compacting gate is
-  closed is held and applied after the compactor settles. While the request is
-  in flight, the footer shows `suggesting <n>s` on the existing spinner tick.
-  The composer stays available. `Ctrl+S` inserts the
+  `reasoning-effort` is passed only when set. The request starts after a
+  completed turn, after native compaction has finished before `task_complete`.
+  While the request is in flight, the footer shows `suggesting <n>s` on the
+  existing spinner tick. The composer stays available. `Ctrl+S` inserts the
   ghost into the composer and never submits it; a second `Ctrl+S` submits the
   filled text, which bypasses slash-command parsing only while the text remains
   in the composer unedited. Typing and history recall hide the ghost and
@@ -107,15 +106,14 @@ Report the exact commands you ran and anything you could not run, and why.
 
 ### cake Integration And Stream-JSON
 
-Use for `internal/cake/`, `internal/compact/`, `internal/suggest/`, cake CLI
-arguments, the external compactor and suggester contracts, or event
-consumption.
+Use for `internal/cake/`, `internal/suggest/`, cake CLI arguments, the external
+suggester contract, native compaction events, or event consumption.
 
 Consult:
 
 - [cake integration and stream-json](docs/guardrails/cake-integration-and-stream-json.md),
-  for the engine, compactor, and suggester contracts and the decoding rules —
-  this is the core external contract.
+  for the engine, stream, native compaction, and suggester contracts and the
+  decoding rules — this is the core external contract.
 - [`ARCHITECTURE.md`](ARCHITECTURE.md), for engine isolation, replay hydration,
   and the module map.
 
@@ -135,8 +133,8 @@ Keep `-no-color` usable.
 
 ### Sessions, Security, And Subprocess Lifecycle
 
-Use for the run-mode state machine, subprocess lifecycle, compaction gating and
-cancellation, or the debug log.
+Use for the run-mode state machine, subprocess lifecycle, native compaction
+lifecycle and cancellation, or the debug log.
 
 Consult:
 

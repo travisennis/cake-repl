@@ -51,29 +51,22 @@ commands or help text (`internal/app/commands.go`), key bindings
   changes no behavior until edited.
 - **Config file shape.** TOML config supports only stable REPL defaults:
   `cake-bin`, `model`, `profile`, `output-limit`, `max-timeline-items`,
-  `tool-color`, the opt-in `[compaction]` policy table (`enabled`,
-  `cake-compact-bin`, `max-context-tokens`, `trigger-tokens`,
-  `threshold-percent`, `keep-tokens`, and the summary's `model`, `profile`,
-  `reasoning-effort`), the opt-in `[suggestions]` table (`enabled`,
+  `tool-color`, the opt-in `[suggestions]` table (`enabled`,
   `cake-suggest-bin`, `model`, `profile`, `reasoning-effort`), and the opt-in
   `[watch]` table (`enabled`, `interval`, and `sources[]` with `name`, `path`,
-  `pattern`, `prompt`). The absolute
-  trigger values are
-  between-turn targets, not live caps: the REPL checks them only after a
-  completed turn, from the newest complete `turn_usage`, so a long invocation
-  can pass both before the next prompt. Merge order is
-  hardcoded defaults < XDG config < project-local config < CLI flags, except
-  `cake-bin`: the automatically loaded `.cake-repl.toml` key is ignored with a
-  plain startup warning naming the file and key, even with `-no-color`.
-  Executable precedence is hardcoded `cake` < XDG/explicit `-config` <
-  `-cake-bin` (including trusted relative paths). The same untrusted layer cannot
-  enable compaction (`enabled = true`), set `compaction.cake-compact-bin`, tune
-  `threshold-percent`/`keep-tokens`/`max-context-tokens`/`trigger-tokens`,
-  select `compaction.model`/`compaction.profile`/`compaction.reasoning-effort`,
-  enable suggestions, set `suggestions.cake-suggest-bin`, or select
+  `pattern`, `prompt`). Cake's native compaction is not configured in
+  cake-repl: old `[compaction]` tables in XDG config, an explicit `-config`, or
+  `.cake-repl.toml` are ignored with a startup warning pointing to Cake's
+  settings. Merge order is hardcoded defaults < XDG config < project-local
+  config < CLI flags, except `cake-bin`: the automatically loaded
+  `.cake-repl.toml` key is ignored with a plain startup warning naming the file
+  and key, even with `-no-color`. Executable precedence is hardcoded `cake` <
+  XDG/explicit `-config` < `-cake-bin` (including trusted relative paths). The
+  same untrusted layer cannot enable suggestions, set
+  `suggestions.cake-suggest-bin`, or select
   `suggestions.model`/`suggestions.profile`/`suggestions.reasoning-effort`;
-  each is ignored with a warning, while `enabled = false` still applies.
-  The same rule covers `watch.enabled = true`, `watch.interval`, and
+  each is ignored with a warning, while `enabled = false` still applies. The
+  same rule covers `watch.enabled = true`, `watch.interval`, and
   `[[watch.sources]]`; the automatic project-local layer may only disable
   watches. A watch source requires `path` and `prompt`; `pattern` defaults to
   `*`; `interval` is a duration between 250ms and 1h and defaults to `1s`.
@@ -81,25 +74,18 @@ commands or help text (`internal/app/commands.go`), key bindings
   a missing environment variable leaves that source inactive. The first scan
   of an active source records existing entries as seen. Only XDG config or an
   explicit `-config` may define sources, enable watches, or tune the interval.
-  Explicit `-config` may
-  select the project file; `-no-config` skips file values and warnings. Other
-  project-local keys retain their existing behavior.
-  narrowed by
-   and extended
-  to the absolute trigger by
-
-  and to summarizer selection by.
-  Suggestions use the same provenance rule;
-  Session-specific values, including `/model`/`/profile` selections, must stay out
-  of config. The `init` template lists every key commented out and is
+  Explicit `-config` may select the project file; `-no-config` skips file
+  values and warnings. Suggestions use the same provenance rule;
+  Session-specific values, including `/model`/`/profile` selections, must stay
+  out of config. The `init` template lists every key commented out and is
   behavior-preserving.
 - **Slash commands.** `/help`, `/exit` `/quit` `/q`, `/new`, `/resume <uuid>`,
   `/sessions`, `/session [copy]`, `/model [<name>|default]`,
   `/profile [<name>|default]`, `/clear`. Keep parsing, behavior, and names
   stable. `/new`, `/resume`, `/sessions`, `/model`, and `/profile` require an
-  idle REPL (no live or draining run, replay, or compaction); `Ctrl+N` remains
-  the cancel-and-reset operation during an active run, hydration, or compaction,
-  and `/exit` cancels any of them before exiting. `/model` and `/profile` omit
+  idle REPL (no live or draining run or replay); `Ctrl+N` remains the
+  cancel-and-reset operation during an active run or hydration, and `/exit`
+  cancels either before exiting. `/model` and `/profile` omit
   the argument to show the current value, take one name to set it for the next
   prompt, and take `default` to clear it; an empty quoted argument is invalid.
   A canceled child still gates prompt submission and session retargeting until
@@ -110,9 +96,9 @@ commands or help text (`internal/app/commands.go`), key bindings
   tool detail through intent only, arguments, truncated output, and full output,
   starting from intent only), `Ctrl+Y` (copy the last assistant response's raw markdown to the system clipboard), `Up`/`Down` (history), `PgUp`/`PgDn`
   (scroll). The mouse wheel scrolls the timeline, or the composer when the
-  pointer is over it in the alternate screen. `Ctrl+C` cancels a running task
-  or compaction, cancels hydration and exits, and quits only when idle;
-  `Ctrl+N` cancels a run, hydration, or compaction and starts a new session. A canceled run remains
+  pointer is over it in the alternate screen. `Ctrl+C` cancels a running task,
+  cancels hydration and exits, and quits only when idle; `Ctrl+N` cancels a run
+  or hydration and starts a new session. A canceled run remains
   resource-busy until its result is settled. While the `/sessions` browser is open its keys are modal:
   `Up`/`Down`, `PgUp`/`PgDn`, and `Home`/`End` move the selection, `Enter`
   resumes the highlighted session, and `Esc`, `q`, or `Ctrl+C` close it.
@@ -156,15 +142,15 @@ renders it in plain text like every other surface.
   until a replay reports a stored `run_config`; an older cake binary keeps the
   same sandbox and profile instead of falling back to config. Restoring the
   directory also reloads and validates its safe `.cake-repl.toml` helper
-  opt-outs before the replay can start a suggestion or the next turn can start
-  compaction. An unavailable replayed working directory marks the hydration
-  warned and suppresses an automatic suggestion. A relative `CAKE_DATA_DIR` is
+  opt-outs before the replay can start a suggestion or an automatic watch turn.
+  An unavailable replayed working directory marks the hydration warned and
+  suppresses an automatic suggestion. A relative `CAKE_DATA_DIR` is
   resolved against the startup run directory before replay, so replay and the
   live turn use the same store after cwd restoration. Empty pass-through values
   are omitted and behave as unset, so they cannot clear a stored choice; start
-  a new session to change it permanently. Suggestions and compaction use the
-  same effective model/profile as the resumed turn, not config defaults. A
-  stored `run_config` with no profile is a known empty selection, not a reason
+  a new session to change it permanently. Suggestions use the same effective
+  model/profile as the resumed turn, not config defaults. A stored
+  `run_config` with no profile is a known empty selection, not a reason
   to fall back to the config profile. The command `main` prints on exit echoes only the
   front-end controls needed to reproduce the REPL (`-config <path>` or
   `-no-config`, `-cake-bin` when it was explicit, and `-cwd` when it was
@@ -221,30 +207,30 @@ renders it in plain text like every other surface.
   records are ignored, the field is omitted when no complete measurement or
   checkpoint estimate exists, and a new session, resume switch, or
   `/model`/`/profile` change clears it so a stale figure never crosses into
-  another session's or model's status line. A replayed
-  `compaction` record seeds the field from its `estimated_input.after_tokens`,
-  and a live compactor success seeds it from the result's `after_tokens`;
-  either is prefixed with `~` (for example `~24k/200k`) because it is an estimate
-  rather than a provider measurement, and it excludes fixed request overhead, so
-  the first post-compaction status can read lower than the next provider input.
-  A newer complete `turn_usage`,
-  replayed after the checkpoint or reported by a live turn, replaces it. Each
-  checkpoint also adds exactly one `i` info marker at its physical timeline
-  position, for example `context compacted 118k -> 24k, 4 records retained`, and
-  never expands the checkpoint's retained tail into duplicate conversation or
-  tool items. Replay and the live result share one formatter and wording; the
-  live path appends its own marker at the end of the compacted turn. A live
-  compaction first shows one `context compaction started · Ctrl+C cancels`
-  notice, synced in the same update that starts the child, and resolves that
-  notice into the one outcome row (success marker, warning, or an explicit
-  `context compaction skipped: …` row for a no-op) when the result is reaped.
-  No start notice may outlive the operation.
+  another session's or model's status line. A replayed `compaction` record and
+  a live committed native checkpoint or `compaction_end` seed the field from
+  the after figure (a bare live checkpoint uses its `after_tokens`); either is
+  prefixed with `~` (for example `~24k/200k`) because it is an estimate rather
+  than a provider measurement, and it excludes fixed request overhead, so the
+  first post-compaction status can read lower than the next provider input. A
+  newer complete `turn_usage`, replayed after the checkpoint or reported by a
+  live turn, replaces it. Each checkpoint also adds exactly one `i` info marker
+  at its physical timeline position, for example
+  `context compacted 118k -> 24k, 4 records retained`, and never expands the
+  checkpoint's retained tail into duplicate conversation or tool items. A live
+  native compaction first shows one
+  `context compaction started · <trigger>, <before> before` notice; a
+  checkpoint under that notice adds no second row, and a `committed`,
+  `no_op`/`no_fit`, or `failed` end resolves it into one outcome row (the
+  marker above, an explicit `context compaction skipped: …` row, or a
+  warning). A start interrupted before its end becomes a canceled or incomplete
+  warning. No start notice may outlive its operation.
 
   A single divider separates the conversation from the input. One blank row
   separates the input from the status line. The composer
   grows from one to eight display rows as the draft wraps. Activity replaces
   the empty input while busy and moves onto the divider when a draft is
-  visible. Running tasks and compaction show whole seconds on spinner ticks.
+  visible. Running tasks show whole seconds on spinner ticks.
   When a prompt suggestion is showing, the empty composer renders it as dim
   placeholder ghost text and the footer reads
   `Ctrl+S insert suggestion · type to hide`; the textarea value stays empty,
@@ -257,17 +243,17 @@ renders it in plain text like every other surface.
   slash-command parsing, and editing it restores normal command parsing. The
   ghost itself is never parsed as a slash command. The footer advertises only
   actions the current gate accepts: send and newline while idle;
-  `Ctrl+C cancel · Ctrl+N new session` while a task or compaction is in flight;
+  `Ctrl+C cancel · Ctrl+N new session` while a task is in flight;
   `Ctrl+N new session` while one drains;
   `Ctrl+C exit · Ctrl+N new session` during history hydration; the browser's
   move, resume, and close keys while it is open; and a wait notice while
   exiting. While the TUI is running, the terminal
   title is `cake-repl: <absolute working directory>`, using the directory
   selected by `-cwd` or the startup directory by default.
-  The title carries `[working]` while a task is in flight, `[compacting]` while
-  the compactor runs, `[loading]` while history hydrates, `[stopping]` while a
-  canceled run, replay, or compaction drains, `[browsing]` while the session
-  browser is open, and `[exiting]` while the REPL waits for children to exit;
+  The title carries `[working]` while a task is in flight, `[loading]` while
+  history hydrates, `[stopping]` while a canceled run or replay drains,
+  `[browsing]` while the session browser is open, and `[exiting]` while the
+  REPL waits for children to exit;
   idle has no marker. The title never
   names a state the REPL has left: the model re-sets it on every presentation
   transition, and `main` writes the idle title sequence once the program
@@ -417,10 +403,9 @@ renders it in plain text like every other surface.
   configured source, not a hard dependency. Start the configured turn and let
   the tool or its hook deliver.
 - **Starting a watch turn over user input.** Start only while idle, with an
-  empty composer and no live or draining run, replay, or compaction. Queue a
-  busy arrival and never interrupt the running turn; a draft holds the
-  automatic turn. Skipping these gates spends quota and takes control away
-  from the user.
+  empty composer and no live or draining run or replay. Queue a busy arrival
+  and never interrupt the running turn; a draft holds the automatic turn.
+  Skipping these gates spends quota and takes control away from the user.
 - **Color assumptions.** Don't hardcode escape codes; go through `internal/ui`
   theme/lipgloss so `-no-color` (termenv `Ascii`) still works.
 - **Width/layout regressions.** The timeline owner keeps the items and their

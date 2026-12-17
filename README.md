@@ -4,8 +4,8 @@ A terminal REPL for the [`cake`](https://github.com/travisennis/cake) CLI. Each
 prompt runs one `cake --output-format stream-json` process and renders its
 events live.
 
-> **Status:** Active. Between-turn context compaction, prompt suggestions, and
-> path watches are experimental and off by default.
+> **Status:** Active. Native context compaction runs inside Cake; prompt
+> suggestions and path watches are experimental and off by default.
 
 ```sh
 brew install travisennis/tap/cake-repl
@@ -32,9 +32,12 @@ cake-repl
 - Go 1.27.3+ to build from source.
 - [mise](https://mise.jdx.dev) for the pinned Go and lint/vuln/release toolchain
   used by `just ci`.
-- `cake` on `PATH`, or `-cake-bin <path>`. Replay, the picker, and the startup
-  trust warning need optional cake commands; older builds warn and remain
-  usable. See [sessions](docs/sessions.md#startup-modes).
+- `cake` on `PATH`, or `-cake-bin <path>`. Native compaction lifecycle
+  rendering needs Cake 0.2.0 or newer; adaptive scheduling needs a Cake build
+  that includes it. Replay, the picker, and the startup trust warning need
+  optional cake commands; older builds warn and remain usable. See
+  [sessions](docs/sessions.md#startup-modes) and
+  [compaction](docs/features.md#native-compaction).
 - `cake-suggest` on `PATH` only when prompt suggestions are enabled.
 
 ## Install
@@ -80,7 +83,7 @@ sessions. Terminal markers and suspend recovery:
 Each prompt spawns cake with `--output-format stream-json` and decodes the
 NDJSON stream. Assistant deltas append to one timeline item; a completed message
 reconciles it. Tool calls group with their outputs; hook denials, completion
-stats, and compaction boundaries become compact rows.
+stats, and Cake's native compaction lifecycle become compact rows.
 
 Once cake reports a session id, later prompts pass `--resume <id>`, so a newer
 session in the same directory cannot hijack the conversation. `-resume` and
@@ -92,9 +95,7 @@ before the first prompt. Full behavior: [sessions](docs/sessions.md).
 | Feature | Default | Effect | Detail |
 | --- | --- | --- | --- |
 | Sessions (`-resume`, `-fork`, `/sessions`) | fresh session | replay visible history, then resume or fork | [Sessions](docs/sessions.md) |
-| Cake native compaction | on in cake | compacts inside a run at provider boundaries | [Native compaction](docs/features.md#native-compaction) |
-| Between-turn compaction | off | runs `cake-compact` after a turn reaches the trigger | [Compaction](docs/features.md#between-turn-compaction) |
-| Summarizer selection | turn model | separate model, profile, or effort for summaries | [Summarizer](docs/features.md#summarizer-selection) |
+| Cake native compaction | configured in Cake | compacts inside a run, including adaptive soft and mid-task scheduling | [Native compaction](docs/features.md#native-compaction) |
 | Prompt suggestions | off | offers `cake-suggest` output as ghost text | [Suggestions](docs/features.md#prompt-suggestions) |
 | Path watches | off | starts a turn when a file appears | [Watches](docs/features.md#path-watches) |
 
@@ -112,11 +113,6 @@ profile = "fast"
 output-limit = 2000
 tool-color = false
 
-[compaction]
-enabled = false
-threshold-percent = 80
-keep-tokens = 20000
-
 [suggestions]
 enabled = false
 
@@ -124,11 +120,12 @@ enabled = false
 enabled = false
 ```
 
-Precedence: hardcoded defaults < XDG config < `.cake-repl.toml` < CLI flags.
-The automatically loaded project-local layer may only disable compaction,
-suggestions, and watches; it cannot select executables or enable or tune them.
-Full keys, init behavior, and the exact trusted rule:
-[configuration](docs/config.md).
+Context compaction is configured in Cake's `settings.toml`, not cake-repl; old
+cake-repl `[compaction]` settings are ignored with a warning. Precedence:
+hardcoded defaults < XDG config < `.cake-repl.toml` < CLI flags. The
+automatically loaded project-local layer may only disable suggestions and
+watches; it cannot select executables or enable or tune them. Full keys, init
+behavior, and the exact trusted rule: [configuration](docs/config.md).
 
 ## Reference
 
@@ -172,8 +169,8 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `Enter` | insert newline |
 | `Tab` | complete slash commands |
 | `Ctrl+S` | insert a shown suggestion when the input is empty; otherwise submit the prompt |
-| `Ctrl+C` | cancel a running task or compaction; cancel hydration and exit; quit when idle |
-| `Ctrl+N` | start a new session (cancels a running task, hydration, or compaction) |
+| `Ctrl+C` | cancel a running task; cancel hydration and exit; quit when idle |
+| `Ctrl+N` | start a new session (cancels a running task or hydration) |
 | `Ctrl+U` | clear input |
 | `Ctrl+O` | cycle tool detail (starts intent only): arguments / truncated output / full output |
 | `Ctrl+Y` | copy the last assistant response (markdown) to the clipboard |
@@ -186,7 +183,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | Command | Action |
 | --- | --- |
 | `/help` | show commands and keybindings |
-| `/exit` `/quit` `/q` | exit (cancels a running task, hydration, or compaction first) |
+| `/exit` `/quit` `/q` | exit (cancels a running task or hydration first) |
 | `/new` | next prompt starts a fresh cake session |
 | `/resume <uuid>` | next prompt uses `cake --resume <uuid>` |
 | `/sessions` | browse this directory's past sessions and resume one |
@@ -209,10 +206,9 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
   assistant `http(s)` URLs may use generated OSC 8 hyperlinks.
 - One prompt at a time. Detached runs make `/dev/tty` tools (`sudo`, SSH
   passphrases, `gh auth login`, terminal editors) fail; Windows has no isolation.
-- Between-turn compaction is best-effort and between prompts only. The trigger
-  is a target, not an invocation cap; cancellation or failure after an append
-  may change the session. [Measurements](docs/compaction-overshoot.md). Full
-  list: [limitations](docs/limitations.md).
+- Context compaction runs inside Cake and is configured in Cake's settings.
+  Cake 0.2.0+ renders the native lifecycle; adaptive scheduling needs a newer
+  Cake build. Full list: [limitations](docs/limitations.md).
 
 ## Development
 

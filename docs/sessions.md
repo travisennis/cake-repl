@@ -199,9 +199,9 @@ path above, and `-fork` stays mutually exclusive with `-resume` in both forms.
 ### Active-run restriction
 
 `/new`, `/resume`, `/sessions`, `/model`, and `/profile` are rejected while a
-task, startup replay, or context compaction is running or draining. Finish or
-cancel it first (Ctrl+C), or use `Ctrl+N` to cancel and start a new session in
-one action; the retarget stays refused until the canceled child has been reaped.
+task or startup replay is running or draining. Finish or cancel it first
+(Ctrl+C), or use `Ctrl+N` to cancel and start a new session in one action; the
+retarget stays refused until the canceled child has been reaped.
 
 ## Project trust
 
@@ -232,9 +232,9 @@ profile, sandbox policy, resolved `--add-dir`/`--toolbox`/`--mcp-config` paths,
 working directory.
 
 Restoring that directory also reloads its safe `.cake-repl.toml` helper
-opt-outs before suggestions or compaction can start. A relative `CAKE_DATA_DIR`
-is frozen against the startup run directory before replay, so the replay and the
-live prompt use the same store.
+opt-outs before automatic suggestions or watches can start. A relative
+`CAKE_DATA_DIR` is frozen against the startup run directory before replay, so
+the replay and the live prompt use the same store.
 
 The hint therefore echoes only the front-end controls needed to reproduce the
 REPL (`-config <path>` or `-no-config`, `-cake-bin` when it was explicit, and
@@ -247,12 +247,12 @@ that follows them.
 Config-derived model and profile defaults are not echoed and are ignored on
 resume unless set explicitly. Empty pass-through values are omitted, so
 `-tools ''` and `-system-prompt ''` behave as unset and cannot clear a stored
-choice; start a new session to change it permanently. Suggestions and
-compaction use the same effective model/profile as the resumed turn, not config
-defaults. A resumed session whose stored `run_config` has no profile keeps no
-profile; the config profile is not a fallback there, and `/profile` reports
-cake's default. The hint reflects the startup controls; a later `/model` or
-`/profile` change is not reflected.
+choice; start a new session to change it permanently. Suggestions use the same
+effective model/profile as the resumed turn, not config defaults. A resumed
+session whose stored `run_config` has no profile keeps no profile; the config
+profile is not a fallback there, and `/profile` reports cake's default. The
+hint reflects the startup controls; a later `/model` or `/profile` change is
+not reflected.
 
 ## Clipboard
 
@@ -275,7 +275,6 @@ While running, cake-repl sets the terminal title to
 operation is active:
 
 - `[working]` for a task.
-- `[compacting]` for context compaction.
 - `[loading]` for history hydration.
 - `[stopping]` for a canceled child that is still draining.
 - `[browsing]` for the session browser.

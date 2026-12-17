@@ -9,7 +9,7 @@ workflow changes require documentation updates.
 - **User reference.** `README.md` is the front door: what, status, install,
   run, flags, key bindings, slash commands, a compact config example, six
   limitations, and links. Detailed session behavior is owned by
-  `docs/sessions.md`; compaction, suggestions, and watches by
+  `docs/sessions.md`; native compaction, suggestions, and watches by
   `docs/features.md`; config paths, shape, and precedence by `docs/config.md`;
   the full limitation list by `docs/limitations.md`. The canonical
   development-command catalog is owned by `CONTRIBUTING.md`; `README.md`
@@ -93,7 +93,8 @@ For `area:config`, persisted behavior, security/session, or CLI changes, the
 
 - [`../../README.md`](../../README.md) - front door and compatibility tables.
 - [`../sessions.md`](../sessions.md) - resume, fork, picker, and lifecycle.
-- [`../features.md`](../features.md) - compaction, suggestions, and watches.
+- [`../features.md`](../features.md) - native compaction, suggestions, and
+  watches.
 - [`../config.md`](../config.md) - config paths, shape, and precedence.
 - [`../limitations.md`](../limitations.md) - full user-impacting limits.
 - [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md) - module map and invariants.

@@ -285,26 +285,6 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, warnings io.Writ
 	}
 	applyConfigFile(&cfg, cfgFile, explicit)
 
-	compaction := config.MergeCompaction(config.DefaultCompaction(), cfgFile)
-	if validateErr := compaction.Validate(); validateErr != nil {
-		return app.Config{}, validateErr
-	}
-	if *f.noSession && compaction.Enabled {
-		fmt.Fprintf(warnings, "cake-repl: warning: context compaction is disabled by -no-session\n")
-		compaction.Enabled = false
-	}
-	cfg.Compaction = app.CompactionConfig{
-		Enabled:          compaction.Enabled,
-		Bin:              compaction.CakeCompactBin,
-		MaxContextTokens: compaction.MaxContextTokens,
-		TriggerTokens:    compaction.TriggerTokens,
-		ThresholdPercent: compaction.ThresholdPercent,
-		KeepTokens:       compaction.KeepTokens,
-		Model:            compaction.Model,
-		Profile:          compaction.Profile,
-		ReasoningEffort:  compaction.ReasoningEffort,
-	}
-
 	suggestions := config.MergeSuggestions(config.DefaultSuggestions(), cfgFile)
 	if validateErr := suggestions.Validate(); validateErr != nil {
 		return app.Config{}, validateErr
@@ -349,7 +329,6 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, warnings io.Writ
 	}
 
 	cfg.CakeBin = resolveExecutablePath(cfg.CakeBin, dir)
-	cfg.Compaction.Bin = resolveExecutablePath(cfg.Compaction.Bin, dir)
 	cfg.Suggestions.Bin = resolveExecutablePath(cfg.Suggestions.Bin, dir)
 
 	if f.resume.set {
@@ -524,7 +503,7 @@ func freezeRelativeDataDir(cwd string) error {
 
 func projectHelpers(cwd string) (app.ProjectHelpers, error) {
 	xdgPath, _ := config.DefaultPaths()
-	xdgCfg, err := config.Load(xdgPath)
+	xdgCfg, _, err := config.Load(xdgPath)
 	if err != nil {
 		return app.ProjectHelpers{}, fmt.Errorf("loading XDG config %s: %w", xdgPath, err)
 	}
@@ -533,13 +512,9 @@ func projectHelpers(cwd string) (app.ProjectHelpers, error) {
 		return app.ProjectHelpers{}, fmt.Errorf("loading project-local config: %w", err)
 	}
 	merged := config.Merge(xdgCfg, localCfg)
-	compaction := config.MergeCompaction(config.DefaultCompaction(), merged)
 	suggestions := config.MergeSuggestions(config.DefaultSuggestions(), merged)
 	watches := config.MergeWatch(config.DefaultWatch(), merged)
 	var validationErrors []error
-	if err := compaction.Validate(); err != nil {
-		validationErrors = append(validationErrors, fmt.Errorf("compaction: %w", err))
-	}
 	if err := suggestions.Validate(); err != nil {
 		validationErrors = append(validationErrors, fmt.Errorf("suggestions: %w", err))
 	}
@@ -550,7 +525,6 @@ func projectHelpers(cwd string) (app.ProjectHelpers, error) {
 		return app.ProjectHelpers{}, fmt.Errorf("validating project helper settings: %w", err)
 	}
 	return app.ProjectHelpers{
-		CompactionEnabled:  compaction.Enabled,
 		SuggestionsEnabled: suggestions.Enabled,
 		WatchEnabled:       watches.Enabled,
 	}, nil
@@ -559,36 +533,56 @@ func projectHelpers(cwd string) (app.ProjectHelpers, error) {
 func loadStartupConfig(configPath string, explicitConfig, noConfig bool, warnings io.Writer) (*config.Config, error) {
 	switch {
 	case explicitConfig:
-		cfg, err := config.Load(configPath)
+		cfg, ignored, err := config.Load(configPath)
 		if err != nil {
 			return nil, fmt.Errorf("loading config: %w", err)
 		}
+		writeConfigWarnings(warnings, ignored, configPath, false)
 		return cfg, nil
 	case noConfig:
 		return nil, nil
 	default:
 		xdgPath, localPath := config.DefaultPaths()
-		xdgCfg, err := config.Load(xdgPath)
+		xdgCfg, ignored, err := config.Load(xdgPath)
 		if err != nil {
 			return nil, fmt.Errorf("loading XDG config %s: %w", xdgPath, err)
 		}
+		writeConfigWarnings(warnings, ignored, xdgPath, false)
 		localCfg, ignored, err := config.LoadProject(localPath)
 		if err != nil {
 			return nil, fmt.Errorf("loading project-local config %s: %w", localPath, err)
 		}
-		for _, key := range ignored {
-			fmt.Fprintln(warnings, projectConfigWarning(key, localPath))
-		}
+		writeConfigWarnings(warnings, ignored, localPath, true)
 		return config.Merge(xdgCfg, localCfg), nil
 	}
+}
+
+func writeConfigWarnings(warnings io.Writer, keys []string, path string, project bool) {
+	legacyCompaction := false
+	for _, key := range keys {
+		if key == "compaction" || strings.HasPrefix(key, "compaction.") {
+			legacyCompaction = true
+			continue
+		}
+		fmt.Fprintln(warnings, projectConfigWarning(key, path))
+	}
+	if legacyCompaction {
+		fmt.Fprintln(warnings, compactionConfigWarning(path, project))
+	}
+}
+
+func compactionConfigWarning(path string, project bool) string {
+	scope := "config"
+	if project {
+		scope = "project-local config"
+	}
+	return fmt.Sprintf("cake-repl: warning: ignoring [compaction] settings in %s %q; cake-repl no longer runs cake-compact. Configure native compaction in Cake settings, and set [compaction] enabled = false there to disable it.", scope, path)
 }
 
 func projectConfigWarning(key, path string) string {
 	switch key {
 	case "cake-bin":
 		return fmt.Sprintf("cake-repl: warning: ignoring cake-bin in project-local config %q; use XDG config, -config, or -cake-bin to select the executable", path)
-	case "compaction.cake-compact-bin":
-		return fmt.Sprintf("cake-repl: warning: ignoring compaction.cake-compact-bin in project-local config %q; use XDG config or -config to select the compactor", path)
 	case "suggestions.cake-suggest-bin":
 		return fmt.Sprintf("cake-repl: warning: ignoring suggestions.cake-suggest-bin in project-local config %q; use XDG config or -config to select the suggester", path)
 	case "suggestions.model":
@@ -599,22 +593,6 @@ func projectConfigWarning(key, path string) string {
 		return fmt.Sprintf("cake-repl: warning: ignoring suggestions.reasoning-effort in project-local config %q; tune suggestions in XDG config or an explicit -config", path)
 	case "suggestions.enabled":
 		return fmt.Sprintf("cake-repl: warning: ignoring suggestions.enabled = true in project-local config %q; enable suggestions in XDG config or an explicit -config", path)
-	case "compaction.enabled":
-		return fmt.Sprintf("cake-repl: warning: ignoring compaction.enabled = true in project-local config %q; enable compaction in XDG config or an explicit -config", path)
-	case "compaction.max-context-tokens":
-		return fmt.Sprintf("cake-repl: warning: ignoring compaction.max-context-tokens in project-local config %q; tune compaction in XDG config or an explicit -config", path)
-	case "compaction.trigger-tokens":
-		return fmt.Sprintf("cake-repl: warning: ignoring compaction.trigger-tokens in project-local config %q; tune compaction in XDG config or an explicit -config", path)
-	case "compaction.threshold-percent":
-		return fmt.Sprintf("cake-repl: warning: ignoring compaction.threshold-percent in project-local config %q; tune compaction in XDG config or an explicit -config", path)
-	case "compaction.keep-tokens":
-		return fmt.Sprintf("cake-repl: warning: ignoring compaction.keep-tokens in project-local config %q; tune compaction in XDG config or an explicit -config", path)
-	case "compaction.model":
-		return fmt.Sprintf("cake-repl: warning: ignoring compaction.model in project-local config %q; tune compaction in XDG config or an explicit -config", path)
-	case "compaction.profile":
-		return fmt.Sprintf("cake-repl: warning: ignoring compaction.profile in project-local config %q; tune compaction in XDG config or an explicit -config", path)
-	case "compaction.reasoning-effort":
-		return fmt.Sprintf("cake-repl: warning: ignoring compaction.reasoning-effort in project-local config %q; tune compaction in XDG config or an explicit -config", path)
 	case "watch.enabled":
 		return fmt.Sprintf("cake-repl: warning: ignoring watch.enabled = true in project-local config %q; enable path watches in XDG config or an explicit -config", path)
 	case "watch.interval":

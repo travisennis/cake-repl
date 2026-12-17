@@ -97,43 +97,37 @@ consumes cake events. This is the project's core external contract.
   malformed optional field keeps the record and the rest of its marker instead
   of breaking the stream. The app appends exactly one `KindInfo` marker such as
   `context compacted 118k -> 24k, 4 records retained`. Replay seeds the status
-  context from `estimated_input.after_tokens`, and the live compaction result
-  seeds the same `ContextUsage` figure. Either way it is visibly marked
-  estimated, and a newer complete `turn_usage`, replayed after the checkpoint or
-  reported by a live turn, replaces it. A live `compaction` stream record never
-  seeds the estimate. See
-  [cli-and-user-output.md](cli-and-user-output.md) for the rendered forms.
-- **External compactor (`internal/compact`).** The only non-cake executable the
-  REPL runs. `cake-compact compact -json -threshold` is invoked with exactly one
-  threshold mode: `-threshold-tokens` carrying the effective absolute line in
-  absolute mode, or `-threshold-percent` in the legacy fallback. It also gets
-  `-keep-tokens`, `-cake-bin` when cake-repl has one, `-summarizer-model`,
-  `-summarizer-profile`, and `-summarizer-reasoning-effort`, and
-  `-- <session-id>`. The model and profile come from `[compaction] model` and
-  `profile` when set and otherwise from the REPL's turn `-model`/`-profile`;
-  each is omitted when unset. Reasoning effort comes from
-  `[compaction] reasoning-effort` and is passed only when set, so cake's own
-  default otherwise. All three selection keys are trusted-config only. The
-  absolute quality ceiling is never passed as the trigger. The trigger is a
-  between-turn target, not a live cap: the REPL evaluates it after a completed
-  turn, so one invocation can grow past it before the compactor runs. Never
-  pass `-fork` or `-force`: the
-  integration is in place and threshold-gated only. The one JSON document is
-  decoded field by field (`Document`) with unknown fields ignored; `in_place` is
-  read rather than assumed. Exit 0 with a document is success or a no-op
-  (`compacted:false`); the no-op still resolves the live start notice with a
-  skip row in the timeline. A nonzero exit is a failure whose bounded stderr
-  tail is shown; cancellation is a warning. The process is the same subprocess
-  discipline as a cake run: model-owned context, SIGTERM then `WaitDelay`, bounded
-  stdout/stderr, no session-file reads by the REPL, and a content-free debug log
-  line. It also starts on the same POSIX session boundary as a cake run
-  (`internal/childproc`), so neither it nor its descendants can reach the REPL's
-  controlling terminal. The child inherits the REPL's environment and runs in
-  the same `-cwd`, so `CAKE_DATA_DIR` selects the same root and a relative
-  `-cake-bin` resolves in that directory; the REPL does not reimplement Cake's
-  data-directory layout. A relative `CAKE_DATA_DIR` is resolved against the
-  startup run directory before replay starts, so a later cwd restoration cannot
-  make replay and the live turn read different stores.
+  context from `estimated_input.after_tokens`, and a live committed checkpoint
+  or `compaction_end` seeds the same `ContextUsage` figure. A bare live
+  `compaction` record without a start also seeds it. Either way it is visibly
+  marked estimated, and a newer complete `turn_usage`, replayed after the
+  checkpoint or reported by a live turn, replaces it.
+- **Native compaction lifecycle (`compaction_start`, `compaction_end`).** Cake
+  runs compaction inside the one-shot process; the REPL only renders the
+  stream records. Decode both field by field with unknown fields ignored. A
+  live `compaction_start` adds one info row naming the trigger and estimated
+  before size; a checkpoint under that start adds no second row; a
+  `committed`, `no_op`, `no_fit`, or `failed` end resolves it into exactly one
+  outcome row, and a live bare checkpoint keeps the marker/estimate behavior.
+  Replay ignores `compaction_start`, keeps the checkpoint as the single marker
+  and estimate seed, and adds nothing for a committed end. Native compaction
+  happens during the task, so run progress, input gating, and cancellation stay
+  tied to the task through `task_complete`; the REPL never starts, pauses, or
+  resumes compaction, never launches an external writer, and never reads or
+  writes session files. See [cli-and-user-output.md](cli-and-user-output.md)
+  and [features.md](../features.md#native-compaction) for rendered forms and
+  configuration.
+- **Compaction configuration and version.** cake-repl has no compaction config
+  keys and does not discover or invoke `cake-compact`. Native compaction is
+  configured in Cake's `[compaction]` settings; old cake-repl `[compaction]`
+  settings are ignored with a startup warning pointing to Cake's settings.
+  Explicit Cake `[compaction] enabled = false` is honored (no new checkpoints,
+  existing checkpoints restorable). The REPL renders native lifecycle records
+  on Cake 0.2.0 or newer; adaptive scheduling keys require a Cake build with
+  adaptive scheduling. Never enable an external compactor and native compaction
+  for one session. A relative `CAKE_DATA_DIR` is resolved against the startup
+  run directory before replay starts, so a later cwd restoration cannot make
+  replay and the live turn read different stores.
 - **External suggester (`internal/suggest`).** The opt-in prompt suggester is
   invoked only as
   `cake-suggest suggest -json [-cake-bin <path>] [-model <name>] [-profile <name>]
@@ -148,12 +142,10 @@ consumes cake events. This is the project's core external contract.
   request identity is current, the session pin is unchanged, the REPL is idle,
   and the composer is empty. A shown ghost survives typing and returns when the
   composer is empty again; explicit draft or session actions discard it. A
-  request starts alongside an automatic
-  compaction; because Cake replay is read-only and skips a trailing partial
-  record, the concurrent checkpoint append is safe. A result that arrives while
-  compaction gates the composer is held and applied after the compactor
-  settles. The text is sanitized, whitespace-collapsed to one line, and bounded
-  before it becomes placeholder ghost text. `Ctrl+S` fills the composer with
+  request starts after a completed turn (native compaction for that turn has
+  already finished before `task_complete`). The text is sanitized,
+  whitespace-collapsed to one line, and bounded before it becomes placeholder
+  ghost text. `Ctrl+S` fills the composer with
   that text without submitting; a second `Ctrl+S` submits it. While the filled
   text is unchanged, submit bypasses slash-command parsing; editing it restores
   normal parsing. A clean startup `-resume <uuid>` hydration ending at a
@@ -220,15 +212,16 @@ consumes cake events. This is the project's core external contract.
 - The parser and runner encode cake's stream contract. Verify a change by
   driving the REPL against a real `cake` and, when the stream shape changed,
   exercising the affected commands by hand (`replay <uuid>`,
-  `sessions list --json`, `trust --status --json`, an external `cake-compact`,
-  or an external `cake-suggest`).
+  `sessions list --json`, `trust --status --json`, or an external
+  `cake-suggest`).
 - There is no fixture harness. When a failure mode needs a fake engine, write a
   temporary script outside the repository and do not commit it.
 - For the trust preflight, confirm startup stays silent on a probe failure and
   warns only for a successful document with an attention state.
-- For the external compactor and suggester, confirm each failure class is
-  contained and no request needs a model call unless you are explicitly testing
-  a live call.
+- For native compaction, verify success, failure, cancellation, and resume with
+  offline streams and confirm no external compactor is invoked. For the
+  suggester, confirm each failure class is contained and no request needs a
+  model call unless you are explicitly testing a live call.
 - When a change touches decoding, say in the handoff whether a real-cake round
   trip was run or the coverage is unknown.
 
@@ -275,17 +268,15 @@ consumes cake events. This is the project's core external contract.
   task, so its input count grows past any single context window. The status
   context segment reads only the newest complete `turn_usage` record's input
   tokens; never derive it from the completion aggregate.
-- **Treating a compactor result as authoritative about the session id.** Accept
-  a live compaction only when the document says `compacted:true` and
-  `in_place:true` and its `session_id` is the pinned one. A minimal-fork result
-  has a different id; retargeting to it silently abandons the session the user
-  is in. The REPL keeps its pin and warns instead.
-- **Reading session files to decide when to compact.** The trigger uses the
-  stream's `turn_usage`; in absolute mode the line is `trigger-tokens`, capped at
-  75% of the model window when the window is below the ceiling, and in percent
-  mode it is five points below `threshold-percent`. The compactor re-checks the
-  session. A REPL-side session reader would cross the engine boundary and
-  duplicate Cake's projection rules.
+- **Reintroducing an external compactor or a second writer.** cake-repl must
+  not discover, invoke, or configure `cake-compact`; Cake owns compaction inside
+  the run. Old cake-repl `[compaction]` settings must be ignored with a clear
+  warning, and the REPL must not read session files or decide compaction
+  triggers.
+- **Duplicating or leaving pending a native compaction row.** A start resolves
+  into exactly one outcome row when its end arrives; a committed live
+  checkpoint adds no second row under an active start, and a start that is
+  interrupted before its end becomes a canceled or incomplete warning.
 - **Treating a suggestion as user input.** A suggestion is model output derived
   from session content. Submit it as an ordinary prompt, never through
   `ParseCommand`, or a transcript can execute a slash command. Apply it only

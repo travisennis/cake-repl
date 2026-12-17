@@ -111,7 +111,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleWatchTick()
 
 	case spinner.TickMsg:
-		if !m.runBusy() && !m.compactionBusy() && !m.suggestionInFlight() {
+		if !m.runBusy() && !m.suggestionInFlight() {
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -120,16 +120,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if now.IsZero() {
 			now = time.Now()
 		}
-		if m.compactionBusy() {
-			m.refreshCompactionElapsed(now)
-		}
 		if m.suggestionInFlight() {
 			m.refreshSuggestionElapsed(now)
 		}
 		return m, cmd
-
-	case compactionDoneMsg:
-		return m.finishCompaction(msg)
 
 	case suggestionDoneMsg:
 		next := m.finishSuggestion(msg)
@@ -251,7 +245,6 @@ func (m Model) quit() (Model, tea.Cmd) {
 	}
 	m.cancelRun()
 	m.cancelReplay()
-	m.cancelCompaction()
 	m.cancelSuggestion()
 	m.cancelSessionList()
 	m.syncViewport()
@@ -270,8 +263,8 @@ func (m Model) maybeQuit() (Model, tea.Cmd) {
 	if !m.exiting() {
 		return m, nil
 	}
-	if m.runBusy() || m.replayBusy() || m.compactionBusy() ||
-		m.suggestionBusy() || len(m.sessionListDone) > 0 {
+	if m.runBusy() || m.replayBusy() || m.suggestionBusy() ||
+		len(m.sessionListDone) > 0 {
 		return m, nil
 	}
 	return m, tea.Quit
@@ -288,10 +281,6 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.CancelQuit):
 		if m.runBusy() {
 			m.cancelRun()
-			return m, m.titleCmd()
-		}
-		if m.compactionBusy() {
-			m.cancelCompaction()
 			return m, m.titleCmd()
 		}
 		return m.quit()
@@ -444,14 +433,11 @@ func (m Model) handleBrowserKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) startNewSession() (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
-	busy := m.runBusy() || m.replayBusy() || m.compactionBusy()
+	busy := m.runBusy() || m.replayBusy()
 	m.session.Reset()
 	m.watch.queue = nil
 	if m.runBusy() {
 		m.cancelRun()
-	}
-	if m.compactionBusy() {
-		m.cancelCompaction()
 	}
 	if m.replayBusy() {
 		m.cancelReplay()
@@ -632,8 +618,6 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 		switch {
 		case m.runBusy():
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "canceling task, then exiting…"})
-		case m.compactionBusy():
-			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "canceling context compaction, then exiting…"})
 		case m.replayBusy():
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "canceling session history load, then exiting…"})
 		}
@@ -814,7 +798,7 @@ func (m Model) runOptionsFor(mode cake.RunMode, resumeID, prompt string) cake.Op
 }
 
 func (m Model) startRun(prompt string) (Model, tea.Cmd) {
-	if m.exiting() || m.runBusy() || m.compactionBusy() {
+	if m.exiting() || m.runBusy() {
 		return m, nil
 	}
 	return m.startRunCmd(prompt, m.runOptions(prompt), true)
@@ -1088,7 +1072,6 @@ func (m *Model) applyRestoredProjectHelpers(cwd string) {
 	}
 	helpers, err := m.cfg.ReloadProjectHelpers(cwd)
 	if err != nil {
-		m.cfg.Compaction.Enabled = false
 		m.cfg.Suggestions.Enabled = false
 		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "project config: " + err.Error()})
 		return
@@ -1096,7 +1079,6 @@ func (m *Model) applyRestoredProjectHelpers(cwd string) {
 	if m.cfg.NoSession {
 		return
 	}
-	m.cfg.Compaction.Enabled = helpers.CompactionEnabled
 	m.cfg.Suggestions.Enabled = helpers.SuggestionsEnabled
 	m.cfg.Watch.Enabled = helpers.WatchEnabled
 	if !m.cfg.Watch.Enabled {
@@ -1198,14 +1180,7 @@ func (m Model) finishRunKey(key operationKey, res cake.Result) (tea.Model, tea.C
 			cmds = append(cmds, cmd)
 		}
 	}
-	if m.shouldCompactAfter() {
-		next, cmd := m.startCompaction()
-		m = next
-		if cmd != nil {
-			cmds = append(cmds, cmd)
-		}
-	}
-	if !m.compactionBusy() && !m.exiting() {
+	if !m.exiting() {
 		next, cmd := m.maybeStartWatchTurn()
 		m = next
 		if cmd != nil {

@@ -22,11 +22,10 @@ func (m Model) cancelRunning(timeout time.Duration) error {
 	}
 	m.cancelRun()
 	m.cancelReplay()
-	m.cancelCompaction()
 	m.cancelSuggestion()
 	m.cancelSessionList()
 
-	ops := make([]childproc.Operation, 0, 5+len(m.sessionListDone))
+	ops := make([]childproc.Operation, 0, 4+len(m.sessionListDone))
 	if done := m.runOp.doneChannel(); done != nil {
 		ops = append(ops, childproc.Operation{Name: "run", Done: done})
 	} else if m.run != nil {
@@ -34,9 +33,6 @@ func (m Model) cancelRunning(timeout time.Duration) error {
 	}
 	if done := m.replay.doneChannel(); done != nil {
 		ops = append(ops, childproc.Operation{Name: "replay", Done: done})
-	}
-	if done := m.compaction.doneChannel(); done != nil {
-		ops = append(ops, childproc.Operation{Name: "compaction", Done: done})
 	}
 	if done := m.suggestion.doneChannel(); done != nil {
 		ops = append(ops, childproc.Operation{Name: "suggestion", Done: done})

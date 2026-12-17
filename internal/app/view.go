@@ -19,7 +19,7 @@ func (m Model) View() string {
 		body = m.browserView()
 	}
 	activity := p.label
-	if p.activity == activityRunning || p.activity == activityCompacting {
+	if p.activity == activityRunning {
 		activity = m.spin.View() + " " + activity
 	}
 	composer := ui.PromptComposer(m.theme, m.composerView(), activity, m.frameWidth(), m.input.Value() != "")

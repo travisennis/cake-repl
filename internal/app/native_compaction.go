@@ -50,6 +50,7 @@ func (m *Model) nativeCompactionCheckpoint(e cake.Compaction) {
 	if m.native.pending {
 		return
 	}
+	m.session.OnCompactionEstimate(e.EstimatedInput.AfterTokens, 0)
 	m.appendItem(ui.Item{
 		Kind: ui.KindInfo,
 		Text: compactionMarker(e.EstimatedInput.BeforeTokens, e.EstimatedInput.AfterTokens, e.RetainedCount),
@@ -137,6 +138,14 @@ func (m *Model) removeNativeNotice() {
 
 func nativeCompactionFailedText(reason string, outputLimit int) string {
 	text := "context compaction failed"
+	if reason = strings.TrimSpace(reason); reason != "" {
+		text += ": " + ui.TrimForDisplay(reason, outputLimit)
+	}
+	return text
+}
+
+func compactionSkippedText(reason string, outputLimit int) string {
+	text := "context compaction skipped"
 	if reason = strings.TrimSpace(reason); reason != "" {
 		text += ": " + ui.TrimForDisplay(reason, outputLimit)
 	}

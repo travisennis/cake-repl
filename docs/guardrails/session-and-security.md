@@ -68,10 +68,10 @@ owns the invariants that walkthrough must not contradict.
   `--resume <uuid>` pin unchanged so the user can continue. When the replay
   restores the session's working directory, the safe helper opt-outs in that
   directory's `.cake-repl.toml` are loaded and validated before a suggestion or
-  compaction can start. A malformed or invalid restored project file disables
-  both helpers and adds one warning; it never aborts the resume. An unavailable
-  stored working directory marks hydration warned, so the launch project cannot
-  start an automatic suggestion in its place.
+  automatic watch turn can start. A malformed or invalid restored project file
+  disables automatic suggestions and adds one warning; it never aborts the
+  resume. An unavailable stored working directory marks hydration warned, so
+  the launch project cannot start an automatic suggestion in its place.
 - **Fork-source hydration is display-only.** `-fork [<uuid>]` replays the
   session that will be forked so its transcript is visible, but nothing from
   that session becomes current state: the source session and task ids, model,
@@ -105,83 +105,58 @@ owns the invariants that walkthrough must not contradict.
   independent of the project's persistent trust record. The command uses the
   shared child boundary, a 10-second
   context deadline, group cancellation, and the process-level registry.
-- **Between-turn compaction is an opt-in external operation.** The `[compaction]`
-  table (disabled by default) enables `cake-compact compact -json -threshold`
-  after a successfully completed turn whose newest complete `turn_usage` figure
-  reaches the configured trigger. The trigger and ceiling are between-turn
-  targets, not in-invocation caps: a long tool loop can pass both before the
-  REPL regains control, and the next completed turn is the first opportunity to
-  compact. In absolute mode (`max-context-tokens` and
-  `trigger-tokens` both set) the REPL fires at the trigger line, capped at 75%
-  of the model window when the window is below the ceiling; the ceiling itself
-  is policy and is never passed. Without the absolute fields the legacy
-  `threshold-percent` trigger keeps its five-point headroom. Exactly one
-  threshold flag reaches the compactor: `-threshold-tokens` with the effective
-  absolute line, or `-threshold-percent`. The compactor re-checks the session
-  and appends an in-place checkpoint; the REPL never reads or writes the session
-  file and never passes `-fork` or `-force`. At most one compaction runs, and
-  prompt submission plus `/new`, `/resume`, and `/sessions` are refused until
-  its child has exited and been reaped. A start appends one timeline notice and
-  syncs the viewport in the same update, so a long child is visible from the
-  moment it starts; the composer shows its whole-second elapsed
-  age from the existing spinner tick, and the composer footer names Ctrl+C.
-  Ctrl+C and quitting cancel it, `/exit` cancels and then exits, and Ctrl+N
-  cancels and starts a new session. Only a completed turn triggers it (a
-  canceled or failed run does not), `-no-session` disables it at startup with a
-  warning, and success keeps `ResumeID` unchanged with an estimated status
-  figure. Except after Ctrl+N, which clears the timeline and discards the old
-  result, every path ends with the start notice gone: success, failure, and
-  cancellation append one outcome row even when `/clear` already removed the
-  notice, while a no-op appends its explicit `compacted:false` skip row only
-  when the start row is still there. `/clear` or the timeline cap can remove
-  that row first. A failure, cancellation, or non-in-place result keeps the
-  session and figure and warns. The automatically loaded project-local
-  `.cake-repl.toml` cannot enable
-  compaction, select its executable, tune any threshold, including
-  `max-context-tokens` and `trigger-tokens`, or select the summary with
-  `compaction.model`, `compaction.profile`, or `compaction.reasoning-effort`;
-  it may only disable compaction. If two REPLs race, Cake's append lock
-  serializes writers and the loser warns. See
-  [cake-integration-and-stream-json.md](cake-integration-and-stream-json.md) for
-  the subprocess contract.
+- **Native compaction is Cake-owned and in-run.** Cake's `[compaction]` settings
+  control adaptive compaction; cake-repl has no compaction table and never
+  discovers or invokes `cake-compact`. Old `[compaction]` keys in XDG config, an
+  explicit `-config`, or `.cake-repl.toml` are ignored at startup with a
+  warning naming the migration target. Cake's explicit
+  `[compaction] enabled = false` is honored (no new checkpoints, existing
+  checkpoints restorable). The REPL renders `compaction_start`,
+  `compaction_end`, and `compaction` checkpoints: a start adds one info row, a
+  checkpoint under it adds no second row, and the end resolves it into exactly
+  one outcome or marker. A live committed checkpoint or end seeds the
+  estimated status context; a replayed checkpoint does the same. Native
+  compaction runs inside the one-shot process, so task progress, input gating,
+  and cancellation stay tied to the task through `task_complete`: prompt
+  submission and retargeting remain refused while the run is active, Ctrl+C
+  cancels the run, and there is no separate compaction gate or manual
+  compaction control. If a run ends before the end record arrives, the start
+  becomes a canceled or incomplete warning. Never enable an external compactor
+  and native compaction for one session. See
+  [cake-integration-and-stream-json.md](cake-integration-and-stream-json.md)
+  for the stream and configuration contract.
 - **Prompt suggestions are an opt-in read-only external operation.** The
   `[suggestions]` table (disabled by default) lets a completed, clean turn ask
   `cake-suggest suggest -json … -- <session-id>` for the next user prompt. The
-  request starts alongside an automatic compaction from the same turn; the
-  suggester reads through Cake's read-only replay stream, which opens no lock
-  and skips a trailing partial record, so the concurrent checkpoint append
-  cannot corrupt the read. The request is model-owned, bounded by a 60-second
-  context timeout, and never gates prompt submission. While it runs, the status
-  line appends a background indicator with its whole-second age (for example
-  `suggesting 3s`); the indicator never changes the composer state, and
-  it disappears when the result is reaped or a draft cancels the request. Its
-  `-model`/`-profile`
-  resolve from `[suggestions]` first and then independently from the turn
-  selection; its `-reasoning-effort` comes from `[suggestions]` when set and is
-  otherwise omitted. Its result is applied only while the request identity, session
-  pin, idle state, and empty composer all still match, and it is shown as dim
-  placeholder ghost text, not as the textarea value. A result that arrives while
-  compaction still gates the composer is held, then applied only if those
-  conditions still hold after the compactor settles; the REPL does not start a
-  second suggestion after compaction. `Ctrl+S` inserts the ghost into the
-  composer as editable text and never submits by itself; a second `Ctrl+S`
-  submits the filled text as an ordinary prompt with slash-command parsing
-  bypassed while it remains in the composer unchanged. Editing the filled text
-  restores normal parsing. Typing and history recall hide the ghost but keep
-  it, and clearing the composer (including `Ctrl+U`, a recalled entry, or
-  walking back to the saved draft) restores it; completion, submit, `Ctrl+N`,
-  `/new`, `/resume`, `/sessions`, quit, and an unobserved exit discard the ghost
-  or held result and cancel the request. A clean startup `-resume <uuid>`
-  hydration that ends at a completed, non-errored turn starts one suggestion
-  after the replay child is reaped; a failed, canceled, incomplete, or warned
-  replay does not. An in-flight child stays tracked after invalidation; only
-  one suggestion request runs at a time, and quit or an unobserved exit waits
-  for the canceled child to be reaped within the same bounded teardown before
-  the program returns. The exit is already in progress, so further keyboard
-  input is ignored while it drains. A signal-terminated cancellation and a
-  `suggested:false` result are silent; a child that exits non-zero on its own
-  after the cancel is a failure that shares the warning budget, as are a
-  missing binary, malformed document
+  request starts after a completed turn; native compaction for that turn has
+  already finished before `task_complete`. The request is model-owned, bounded
+  by a 60-second context timeout, and never gates prompt submission. While it
+  runs, the status line appends a background indicator with its whole-second
+  age (for example `suggesting 3s`); the indicator never changes the composer
+  state, and it disappears when the result is reaped or a draft cancels the
+  request. Its `-model`/`-profile` resolve from `[suggestions]` first and then
+  independently from the turn selection; its `-reasoning-effort` comes from
+  `[suggestions]` when set and is otherwise omitted. Its result is applied only
+  while the request identity, session pin, idle state, and empty composer all
+  still match, and it is shown as dim placeholder ghost text, not as the
+  textarea value. `Ctrl+S` inserts the ghost into the composer as editable text
+  and never submits by itself; a second `Ctrl+S` submits the filled text as an
+  ordinary prompt with slash-command parsing bypassed while it remains in the
+  composer unchanged. Editing the filled text restores normal parsing. Typing
+  and history recall hide the ghost but keep it, and clearing the composer
+  (including `Ctrl+U`, a recalled entry, or walking back to the saved draft)
+  restores it; completion, submit, `Ctrl+N`, `/new`, `/resume`, `/sessions`,
+  quit, and an unobserved exit discard the ghost and cancel the request. A
+  clean startup `-resume <uuid>` hydration that ends at a completed,
+  non-errored turn starts one suggestion after the replay child is reaped; a
+  failed, canceled, incomplete, or warned replay does not. An in-flight child
+  stays tracked after invalidation; only one suggestion request runs at a time,
+  and quit or an unobserved exit waits for the canceled child to be reaped
+  within the same bounded teardown before the program returns. The exit is
+  already in progress, so further keyboard input is ignored while it drains. A
+  signal-terminated cancellation and a `suggested:false` result are silent; a
+  child that exits non-zero on its own after the cancel is a failure that
+  shares the warning budget, as are a missing binary, malformed document
   (including a missing required `suggested` field), non-zero exit, and timeout.
   The suggester runs on the same child terminal boundary with the same SIGTERM
   and `WaitDelay` bound, a 64 KiB stdout cap, an 8 KiB stderr tail, and a
@@ -200,7 +175,7 @@ owns the invariants that walkthrough must not contradict.
   those; a source whose path contains `{session_id}` stays inactive until the
   session exists. At most 32 source events are coalesced in memory. An
   automatic turn starts only while idle with an empty composer and no live or
-  draining run, replay, or compaction; it never interrupts a turn, waits
+  draining run or replay; it never interrupts a turn, waits
   behind a submitted user turn, and is suppressed while a watch event is
   queued so a prompt suggestion cannot compete. The automatic prompt starts
   with the reserved `[cake-repl-watch]` marker and an untrusted-data suffix;
@@ -215,8 +190,8 @@ owns the invariants that walkthrough must not contradict.
   that tool or its hook still owns delivery.
 - **Unobserved-exit shutdown.** `main` owns a process-level
   `childproc.Registry`; the app registers the live run, a startup replay that may
-  still be starting, the project-trust probe, the compactor, the suggester, and
-  every session-listing helper as they start. `Model.CancelRunning` delegates to
+  still be starting, the project-trust probe, the suggester, and every
+  session-listing helper as they start. `Model.CancelRunning` delegates to
   that registry when it is wired, and `main` shuts it down after `p.Run` returns
   even when Bubble Tea returned no model after an Update or View panic. It
   cancels every child, then waits for each to be reaped under one five-second
@@ -272,9 +247,9 @@ owns the invariants that walkthrough must not contradict.
   `/resume`, is never written to config, and is idle-only under the active-run
   restriction above. On resume, a stored `run_config` is the session's
   selection. A stored profile that is absent is a known empty selection: the
-  config profile is not used by the live turn, `/profile`, suggestions, or
-  compaction. Changing the selection drops the reported session model and
-  context figure so the status line reflects the new selection until the next
+  config profile is not used by the live turn, `/profile`, or suggestions.
+  Changing the selection drops the reported session model and context figure so
+  the status line reflects the new selection until the next
   run reports its own. The status model uses cake's reported identity for the
   active turn, including the first fresh turn, rather than waiting for the
   session to switch to resume mode.
@@ -317,8 +292,8 @@ owns the invariants that walkthrough must not contradict.
   OSC 8 links are added after this scrub, so they cannot be confused with a
   decoded stream sequence.
 - **Child terminal boundary (POSIX).** Every live prompt, replay, session
-  listing, project-trust probe, opt-in compaction, and prompt suggestion starts
-  in its own session with no controlling terminal (`SysProcAttr{Setsid: true}`
+  listing, project-trust probe, and prompt suggestion starts in its own session
+  with no controlling terminal (`SysProcAttr{Setsid: true}`
   in `internal/childproc`), so a child that opens `/dev/tty` gets `ENXIO`
   instead of prompting over or changing the REPL. One helper serves every spawn
   site; `Replay` inherits it through `Start`. Windows is a no-op and claims no
@@ -345,15 +320,13 @@ owns the invariants that walkthrough must not contradict.
   The startup project-trust probe follows the same read-only pattern: it is
   registered with the process-level registry, kills its group on cancellation,
   has a 10-second context deadline, and bounds teardown with `WaitDelay`.
-  The external compactor follows the same model-owned lifecycle as a cake run:
-  SIGTERM then `WaitDelay`, a 1 MiB stdout cap, and a bounded stderr tail. The
-  prompt suggester uses the same lifecycle with a 64 KiB stdout cap and an
+  The prompt suggester uses the same lifecycle with a 64 KiB stdout cap and an
   8 KiB stderr tail; its cancellation is silent. The REPL drains an in-flight
   suggestion on quit and on the unobserved-exit teardown, so the canceled child
-  is reaped before the process returns. Both also share the session boundary,
-  so neither can reach the REPL's terminal.
-  Suspend coordination does not cover them: a suspend does not stop a running
-  compactor or suggester, which are bounded by their own cancellation paths.
+  is reaped before the process returns. It also shares the session boundary, so
+  it cannot reach the REPL's terminal. Suspend coordination does not cover it:
+  a suspend does not stop a running suggester, which is bounded by its own
+  cancellation path.
 - **Terminal ownership across a suspend (security boundary).** The REPL owns raw
   input, the cursor, mouse reporting, and (by default) the alternate screen, so
   it must never stop or exit without giving them back. An external, catchable
@@ -389,15 +362,16 @@ owns the invariants that walkthrough must not contradict.
 ## Verification focus
 
 - `just ci` for any change to the run-mode state machine, subprocess lifecycle,
-  compaction gating, or debug log.
+  native compaction rendering, or debug log.
 - Drive the REPL against a real `cake` and watch the transitions by hand: a
   live turn that succeeds and one that fails both pin the session to resume; a
   failure without a session id does not advance the target; `Ctrl+N` stops
   applying records and rejects a prompt or retarget until the drain settles.
-- For between-turn compaction, verify the config provenance and merge rules, the
-  absolute trigger line and its 75% window cap, the percent fallback headroom,
-  the gated state, in-place success and estimated context, a no-op, a non-zero
-  exit, a non-in-place document, and cancellation through Ctrl+C and Ctrl+N.
+- For native compaction, verify success, failure, cancellation, and resume with
+  offline streams, including start/end pairing, skipped/no-fit and failed
+  outcomes, an interrupted start warning, a bare checkpoint estimate, and a
+  replayed checkpoint marker. Confirm no external compactor is invoked and old
+  cake-repl `[compaction]` settings warn clearly.
 - `just vuln` (govulncheck) when changing dependencies that touch process or I/O.
 - Terminal behavior around a suspend needs a driven session in
   [cli-and-user-output.md](cli-and-user-output.md), in both render modes.
@@ -423,24 +397,19 @@ owns the invariants that walkthrough must not contradict.
 - **Presenting a compaction estimate as a measurement.** Rendering a
   checkpoint's `estimated_input.after_tokens` without the `~` qualifier, or
   keeping it after a newer complete `turn_usage` has replaced the context.
-- **Reopening the session-lock race.** Accepting a prompt, or retargeting
-  `/new`/`/resume`/`/sessions`, while the compactor still holds or is writing the
-  session. Keep the gate closed until the child is reaped, even after Ctrl+C.
-- **Leaving the compaction start notice pending.** Treating the start notice as
-  permanent history, or dropping it without reporting the outcome, leaves the
-  timeline claiming work is in progress after the child is gone. Resolve it on
-  every path except Ctrl+N, which clears the timeline; success, failure, and
-  cancellation still append their row after `/clear`, while a no-op may stay
-  silent only when its start row is already gone.
-- **Letting a project file turn on metered compaction.** The automatically
-  loaded `.cake-repl.toml` may only disable compaction; `enabled = true`,
-  `cake-compact-bin`, `threshold-percent`, `keep-tokens`, `max-context-tokens`,
-  `trigger-tokens`, `compaction.model`, `compaction.profile`, and
-  `compaction.reasoning-effort` must be ignored with a warning. Enabling or
-  tuning there would let a cloned repository spend the user's quota and mutate
-  the session without the user opting in. Key presence must be matched
-  case-insensitively, as TOML decoding does; a case-sensitive metadata lookup
-  misses `[Compaction] Enabled = true` and lets it through.
+- **Reintroducing a second writer or compaction gate.** Never discover or run
+  `cake-compact` and never hold a separate compaction operation: native
+  compaction runs inside Cake's one-shot run, and active-run gating covers it
+  through `task_complete`.
+- **Leaving a native compaction start unresolved.** A live start must resolve
+  into exactly one outcome or marker: a checkpoint under it adds no second row,
+  an end resolves it, and an interrupted start becomes a canceled or incomplete
+  warning. A committed replay checkpoint stays the single marker.
+- **Ignoring old compaction config silently.** Any `[compaction]` table in XDG
+  config, an explicit `-config`, or `.cake-repl.toml` must warn clearly and be
+  ignored; never map it into helper behavior or let a project file enable/tune
+  helpers. Key presence must be matched case-insensitively, as TOML decoding
+  does.
 - **Letting a project file start metered turns.** The automatically loaded
   `.cake-repl.toml` may only disable path watches. `watch.enabled = true`,
   `watch.interval`, and `[[watch.sources]]` must be ignored with warnings; a

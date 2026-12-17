@@ -1,15 +1,16 @@
 package app
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 type activity uint8
 
 const (
 	activityReady activity = iota
 	activityRunning
-	activityCompacting
 	activityStoppingTask
-	activityStoppingCompaction
 	activityLoadingHistory
 	activityStoppingHistory
 	activityBrowsing
@@ -89,20 +90,6 @@ func (m Model) basePresentation() presentation {
 			hint:        "Ctrl+C exit · Ctrl+N new session",
 			titleMarker: "[stopping]",
 		}
-	case m.compaction.active():
-		return presentation{
-			activity:    activityCompacting,
-			label:       m.compactionStateLabel(),
-			hint:        "Ctrl+C cancel · Ctrl+N new session",
-			titleMarker: "[compacting]",
-		}
-	case m.compaction.draining():
-		return presentation{
-			activity:    activityStoppingCompaction,
-			label:       "stopping compaction",
-			hint:        "Ctrl+N new session",
-			titleMarker: "[stopping]",
-		}
 	case m.suggestionActive():
 		return presentation{
 			activity: activityReady,
@@ -116,6 +103,17 @@ func (m Model) basePresentation() presentation {
 	}
 }
 
-func (m Model) compactionStateLabel() string {
-	return "compacting " + elapsedText(m.compactionElapsed)
+func elapsedText(d time.Duration) string {
+	secs := int64(d / time.Second)
+	if secs < 0 {
+		secs = 0
+	}
+	switch {
+	case secs < 60:
+		return fmt.Sprintf("%ds", secs)
+	case secs < 3600:
+		return fmt.Sprintf("%dm%02ds", secs/60, secs%60)
+	default:
+		return fmt.Sprintf("%dh%02dm%02ds", secs/3600, (secs/60)%60, secs%60)
+	}
 }

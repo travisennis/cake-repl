@@ -12,11 +12,10 @@ the first prompt; the fork form hydrates the source session for display only and
 never adopts or pins it. A bare `-resume` opens a picker of this directory's
 sessions instead, and hydrates nothing until one is chosen; a bare `-fork`
 resolves this directory's newest session with the read-only listing and forks
-that exact id. When opted in, a completed turn over its context
-threshold is followed by one external `cake-compact` run that appends an
-in-place checkpoint to the same session, and a completed turn may
-also ask the external `cake-suggest` binary for the next prompt and show it as
-ghost text in the composer.
+that exact id. Cake compacts context inside each run; cake-repl renders that
+native compaction lifecycle and checkpoint markers, and a completed turn may
+ask the external `cake-suggest` binary for the next prompt and show it as ghost
+text in the composer.
 
 ## System boundary: cake is an external process
 
@@ -52,16 +51,12 @@ The `--fork` path is also the one-shot fallback when a resumed run is refused
 by cake's exit-3 context-mismatch preflight, so the conversation continues
 under a new session id instead of stopping at the error.
 
-One non-cake executable is also part of the boundary: the opt-in
-`cake-compact compact -json -threshold … <session-id>` compactor. The REPL never
-passes `-fork`, never reads or writes the session file, and decodes only the
-one-document result.
-A second opt-in external executable is the prompt suggester:
+One non-cake executable is part of the boundary: the opt-in prompt suggester
 `cake-suggest suggest -json … -- <session-id>`. It is read-only and returns one
 suggestion document; the REPL never reads a session file and never parses the
-suggester's human output. It starts alongside an automatic compaction and reads
-through cake's read-only replay stream, which tolerates the compactor's
-concurrent append.
+suggester's human output. It starts after a completed turn, once native
+compaction inside that turn has finished before `task_complete`. cake-repl does
+not run or discover `cake-compact`; compaction is Cake's in-run responsibility.
 
 This boundary is the project's reason to exist. Changes that cross it are out of
 scope unless the cake contract itself has changed. See
@@ -83,8 +78,6 @@ internal/cake/           cake-as-engine: subprocess lifecycle + stream-json deco
   process_unix.go        Process-group signals and POSIX suspend hooks.
   process_windows.go     Windows process fallbacks.
   registry.go            Live/replay run registry for suspend coordination.
-internal/compact/        External compactor: one documented subprocess and its result document.
-  compact.go             Args, Compact: bounded subprocess lifecycle + document decoding.
 internal/suggest/        External prompt suggester: one documented subprocess and its result document.
   suggest.go             Args, Suggest: bounded subprocess lifecycle + document decoding.
 internal/watch/          Generic path-watch tracker for opt-in automatic turns.
@@ -95,7 +88,7 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   timeline.go            Timeline owner: items, cached rendered rows, cap trim, dirty state.
   update.go              Event/key/command handling (the Update loop).
   session.go             sessionState: pure run-mode state machine.
-  compaction.go          Between-turn trigger and ceiling policy, gate, and compactor result handling.
+  native_compaction.go   Native in-run compaction lifecycle and estimate rendering.
   commands.go            Slash-command parsing + HelpText.
   completion.go          Tab completion for slash commands.
   keys.go                Key bindings.
@@ -108,12 +101,12 @@ internal/ui/             Pure rendering: timeline, status line, tool blocks, the
 internal/version/        Binary version plus embedded revision and commit time.
 ```
 
-Dependency direction is one-way: `app` depends on `cake`, `compact`,
-`suggest`, `watch`, `childproc`, and `ui`; `cake`, `compact`, `suggest`,
-`watch`, and `ui` depend on neither `app` nor each other. `cake`, `compact`,
-and `suggest` also use the leaf `internal/childproc` package for the shared
-session boundary, process outcome classification, and bounded stdout/stderr
-buffers. `watch` is a pure filesystem tracker. Keep it that way.
+Dependency direction is one-way: `app` depends on `cake`, `suggest`, `watch`,
+`childproc`, and `ui`; `cake`, `suggest`, `watch`, and `ui` depend on neither
+`app` nor each other. `cake` and `suggest` also use the leaf
+`internal/childproc` package for the shared session boundary, process outcome
+classification, and bounded stdout/stderr buffers. `watch` is a pure filesystem
+tracker. Keep it that way.
 
 ## Architectural invariants
 
@@ -213,9 +206,9 @@ buffers. `watch` is a pure filesystem tracker. Keep it that way.
   is a known empty selection. See
   [`docs/guardrails/session-and-security.md`](docs/guardrails/session-and-security.md).
 - **Lifecycle state is typed and generation-scoped.** The model owns one
-  private state per operation (run, replay, compaction, suggestion, browser,
-  exit). Run, replay, compaction, suggestion, and listing requests move through
-  only idle, in-flight, and draining phases; success, no-op, failure, and
+  private state per operation (run, replay, suggestion, browser, exit). Run,
+  replay, suggestion, and listing requests move through only idle, in-flight,
+  and draining phases; success, no-op, failure, and
   cancellation are completion outcomes, and ghost text is presentation. The
   browser has one presentation phase (closed, loading, ready, empty, error) that
   derives whether the overlay is open, whether a row is selectable, and which
@@ -225,10 +218,10 @@ buffers. `watch` is a pure filesystem tracker. Keep it that way.
   changes the target advance it. A generation mismatch suppresses late events
   and results but never skips settling the request, so a resource-busy drain
   keeps prompt submission and session retargeting closed until the child is
-  reaped. Run, replay, and compaction are resource-busy; a canceled replay
-  stays so until reaped, while suggestion and session-listing drains never
-  gate. One admission source and one presentation derivation serve submit,
-  slash commands, Ctrl+C, the title, status line, and composer. See
+  reaped. Run and replay are resource-busy; a canceled replay stays so until
+  reaped, while suggestion and session-listing drains never gate. One
+  admission source and one presentation derivation serve submit, slash
+  commands, Ctrl+C, the title, status line, and composer. See
   [`docs/guardrails/session-and-security.md`](docs/guardrails/session-and-security.md).
 - **Config is loaded at startup and refreshed once for a restored cwd.**
   Config files set stable REPL defaults before the TUI starts, using hardcoded
@@ -246,56 +239,50 @@ buffers. `watch` is a pure filesystem tracker. Keep it that way.
   config file exclusively from the commented template and never overwrites an
   existing file. A startup resume that restores the
   working directory reloads and validates that directory's safe
-  `.cake-repl.toml` helper opt-outs before suggestions or compaction can start.
-  A relative `CAKE_DATA_DIR` is frozen against the startup run directory before
-  replay, so both children use one store.
+  `.cake-repl.toml` helper opt-outs before suggestions or automatic watch turns
+  can start. Old cake-repl `[compaction]` settings are ignored with a startup
+  warning pointing to Cake's settings. A relative `CAKE_DATA_DIR` is frozen
+  against the startup run directory before replay, so both children use one
+  store.
 - **One mutating cake run at a time.** Submitting while a task runs is rejected;
   the model tracks a single live `*cake.Run`. The read-only project-trust probe
   and session listing are separate bounded diagnostics; neither mutates a
-  session or reads session files. The external
-  compactor is separate but serialized with the live run: it starts only after
-  a completed turn, and while it runs the model refuses prompts and
-  session-target changes until the child has exited and been reaped.
+  session or reads session files. Native compaction runs inside that single
+  cake process, so there is no second writer or separate compaction gate.
 - **Prompt suggestions are opt-in, post-turn, and never gate input.** After a
   completed turn that pins a session, one model-owned `cake-suggest` request may
-  run through `internal/suggest`, concurrently with an automatic compaction. It
-  is read-only, bounded by a context timeout, and canceled by any composer use,
-  a new session, a retarget, or quit. While it is in flight, the status line
-  appends its whole-second age as a background indicator (`suggesting 3s`), refreshed from the spinner tick; the composer state and hint stay
-  unchanged because the request never gates input. Its model/profile resolve
-  from `[suggestions]` first and then the effective turn selection (an explicit
-  `/model`/`/profile`, or the replayed session value on resume); reasoning
-  effort comes from `[suggestions]` when set. A replayed `run_config` with no
-  profile is a known empty selection, not a fallback to config. A replay whose
-  working directory is unavailable is marked warned, so hydration cannot start
-  an automatic suggestion in the launch project. A result is applied only
-  while the request identity, session pin, idle state, and empty composer all
-  still match; one that arrives while compaction gates the composer is held and
-  applied after the compactor settles. It appears as dim placeholder ghost text
-  rather than editable input. `Ctrl+S` submits the ghost as an ordinary prompt;
-  slash-command parsing is bypassed so model output cannot execute a command.
-  `-no-session` disables the feature, and the untrusted project-local config
-  layer can only disable it.
-- **Compaction is opt-in, between-turns, and in place.** A completed turn whose
-  newest complete `turn_usage` figure reaches the configured trigger starts one
-  model-owned `cake-compact` subprocess through `internal/compact`. Absolute
-  mode uses `max-context-tokens` as a quality ceiling and `trigger-tokens` as
-  the line; the effective trigger is capped at 75% of the model window when the
-  window is below the ceiling, and only that trigger (never the ceiling) is
-  passed as `-threshold-tokens`. Without the absolute fields the legacy percent
-  fallback keeps its five-point headroom and passes `-threshold-percent`.
-  Exactly one threshold mode reaches the compactor. While it runs, the timeline
-  shows one start notice, the composer shows its elapsed
-  seconds, and the footer names Ctrl+C; the start notice is resolved into one
-  outcome row when the child is reaped. The compactor re-checks the session and
-  decides; a `compacted:false` result resolves the notice with an explicit skip
-  row. Only a document that says `compacted:true` and `in_place:true` with the
-  pinned session id is applied: the REPL keeps `ResumeID`, appends one shared
-  marker, and seeds the status context from `after_tokens` as an estimate. A
-  failure, cancellation, or other result keeps the session and figure and
-  warns. The REPL never reads session files; `-no-session` disables the
-  feature; the untrusted project-local config layer cannot enable it, choose
-  its executable, or tune any threshold, including the absolute fields.
+  run through `internal/suggest`; native compaction for that turn has already
+  finished before `task_complete`. It is read-only, bounded by a context
+  timeout, and canceled by any composer use, a new session, a retarget, or
+  quit. While it is in flight, the status line appends its whole-second age as
+  a background indicator (`suggesting 3s`), refreshed from the spinner tick;
+  the composer state and hint stay unchanged because the request never gates
+  input. Its model/profile resolve from `[suggestions]` first and then the
+  effective turn selection (an explicit `/model`/`/profile`, or the replayed
+  session value on resume); reasoning effort comes from `[suggestions]` when
+  set. A replayed `run_config` with no profile is a known empty selection, not
+  a fallback to config. A replay whose working directory is unavailable is
+  marked warned, so hydration cannot start an automatic suggestion in the
+  launch project. A result is applied only while the request identity, session
+  pin, idle state, and empty composer all still match. It appears as dim
+  placeholder ghost text rather than editable input. `Ctrl+S` inserts the ghost
+  into the composer; a second `Ctrl+S` submits it as an ordinary prompt with
+  slash-command parsing bypassed while unchanged, so model output cannot
+  execute a command. `-no-session` disables the feature, and the untrusted
+  project-local config layer can only disable it.
+- **Compaction is Cake-owned, in-run, and in place.** Cake's `[compaction]`
+  settings drive adaptive compaction inside the cake process; cake-repl never
+  discovers or runs `cake-compact`, has no compaction settings, and never reads
+  session files. Old `[compaction]` settings in cake-repl config are ignored
+  with a startup warning pointing to Cake's settings; explicit Cake
+  `[compaction] enabled = false` prevents new checkpoints while existing
+  checkpoints remain restorable. The REPL renders the native lifecycle from
+  the stream: one start row, at most one checkpoint marker, and one outcome or
+  marker after the end; replay keeps the checkpoint as the single marker and
+  estimate seed. A live committed checkpoint or end seeds the estimated status
+  context. A start interrupted by run end becomes a canceled or incomplete
+  warning. Native compaction runs inside the active task, so progress, input
+  gating, and cancellation stay tied to the task through `task_complete`.
 - **Path watches are generic, trusted, and non-consuming.** An opt-in
   `[watch]` table maps one or more directory sources to prompt templates. On a
   poll tick, `internal/watch` lists matching entries and emits one coalesced
@@ -317,8 +304,8 @@ buffers. `watch` is a pure filesystem tracker. Keep it that way.
   feature; the automatic project-local layer may only disable it. The watcher
   runs no subprocess and scans directories in the update loop.
 - **Child processes are detached from the REPL terminal.** On POSIX, every live
-  prompt, replay, session listing, project-trust probe, opt-in compaction, and
-  prompt suggestion starts in its own session with
+  prompt, replay, session listing, project-trust probe, and prompt suggestion
+  starts in its own session with
   `SysProcAttr{Setsid: true}` (one helper in `internal/childproc`), so the child
   has no controlling terminal and `/dev/tty` fails with `ENXIO`. Windows is a
   no-op and claims no equivalent boundary. Start failure is fail-closed, and
