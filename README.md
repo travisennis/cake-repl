@@ -29,7 +29,7 @@ cake-repl
 
 ## Requirements
 
-- Go 1.27.3+ to build from source.
+- Go 1.27.5+ to build from source.
 - [mise](https://mise.jdx.dev) for the pinned Go and lint/vuln/release toolchain
   used by `just ci`.
 - `cake` on `PATH`, or `-cake-bin <path>`. Native compaction lifecycle

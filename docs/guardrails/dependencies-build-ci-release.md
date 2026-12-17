@@ -6,7 +6,7 @@
 
 ## Compatibility surfaces
 
-- **Go version (MSRV).** Module targets `go 1.27.3`; docs state Go `1.27.3`+.
+- **Go version (MSRV).** Module targets `go 1.27.5`; docs state Go `1.27.5`+.
   `.mise.toml` pins the same exact Go for local and CI use. Keep `go.mod`,
   `.mise.toml`, `mise.lock`, `README.md`, and the contributor guide consistent
   if you change it. Raising it is a user-visible decision.

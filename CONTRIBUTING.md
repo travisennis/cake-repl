@@ -8,7 +8,7 @@ routing see [`AGENTS.md`](AGENTS.md).
 ## Requirements
 
 - [mise](https://mise.jdx.dev) for the pinned Go and lint/vuln/release tools.
-- Go `1.27.3` or newer only when running commands outside mise.
+- Go `1.27.5` or newer only when running commands outside mise.
 - [`just`](https://github.com/casey/just) for the task runner (optional; the
   underlying `go` commands work too).
 - A `cake` binary on `PATH` only to use the app. Nothing in the build or lint
