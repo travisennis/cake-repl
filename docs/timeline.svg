@@ -3,8 +3,9 @@
 <rect width="752" height="472" rx="8" fill="#15191c"/>
 <g font-family="Cascadia Mono,Menlo,Consolas,monospace" font-size="15" fill="#d5dadd" xml:space="preserve">
 <text x="16" y="23" textLength="288" lengthAdjust="spacingAndGlyphs">i cake-repl — /help for commands</text>
-<text x="16" y="61" textLength="27" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold" fill="#edba83">You</tspan></text>
-<text x="16" y="80" textLength="378" lengthAdjust="spacingAndGlyphs">  Where does the working directory appear?</text>
+<rect x="16" y="47" width="702" height="39" fill="#2d2823"/>
+<text x="16" y="61" textLength="45" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold" fill="#edba83">▌ You</tspan></text>
+<text x="16" y="80" textLength="378" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold" fill="#edba83">▌ </tspan>Where does the working directory appear?</text>
 <text x="16" y="118" textLength="279" lengthAdjust="spacingAndGlyphs"><tspan fill="#c5a8eb">  Read</tspan>  Inspect the status line</text>
 <text x="16" y="156" textLength="36" lengthAdjust="spacingAndGlyphs"><tspan font-weight="bold" fill="#78cdc5">Cake</tspan></text>
 <text x="16" y="175" textLength="675" lengthAdjust="spacingAndGlyphs">The project appears at the left of the footer, beside the model and context</text>

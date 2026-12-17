@@ -74,7 +74,7 @@ func RenderItem(th Theme, it Item, width int, outputLimit int, toolOutputMode To
 	}
 	switch it.Kind {
 	case KindUser:
-		return th.UserAccent.Render("You") + "\n" + indent(lipgloss.NewStyle().Width(width-2).Render(it.Text))
+		return renderUser(th, it.Text, width)
 	case KindAssistant:
 		return th.Assistant.Render("Cake") + "\n" + RenderMarkdown(it.Text, width)
 	case KindTool:
@@ -93,6 +93,40 @@ func RenderItem(th Theme, it Item, width int, outputLimit int, toolOutputMode To
 		return wrap(th.Info, "i "+it.Text)
 	default:
 		return wrap(th.Debug, it.Text)
+	}
+}
+
+func renderUser(th Theme, text string, width int) string {
+	bodyWidth := width - 2
+	wrapped := lipgloss.NewStyle().Width(bodyWidth).Render(text)
+	rows := append([]string{"You"}, strings.Split(wrapped, "\n")...)
+	surface := userSurfaceEnabled()
+	var b strings.Builder
+	for i, row := range rows {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		gutter := th.UserAccent
+		content := lipgloss.NewStyle()
+		if i == 0 {
+			content = th.UserAccent
+		}
+		if surface {
+			gutter = gutter.Background(th.UserSurface)
+			content = content.Background(th.UserSurface).Width(bodyWidth)
+		}
+		b.WriteString(gutter.Width(2).Render("▌ "))
+		b.WriteString(content.Render(row))
+	}
+	return b.String()
+}
+
+func userSurfaceEnabled() bool {
+	switch lipgloss.ColorProfile() {
+	case termenv.ANSI256, termenv.TrueColor:
+		return true
+	default:
+		return false
 	}
 }
 

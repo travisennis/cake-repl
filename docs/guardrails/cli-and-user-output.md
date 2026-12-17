@@ -178,10 +178,16 @@ renders it in plain text like every other surface.
   record or runs `cake trust`. See
   [cake-integration-and-stream-json.md](cake-integration-and-stream-json.md) and.
 - **Output rendering.** Timeline item kinds, status line, tool-block format, and
-  markdown rendering for assistant messages. User and assistant items render as
-  `You` and `Cake` sections. Assistant Markdown stays selectable without a gutter.
-  The prompt and `You` share an amber accent. `Cake` and the model name use teal.
-  Tool names and live activity use violet, with bold for the live activity.
+  markdown rendering for assistant messages. User items render as a full-width
+  `You` block with an amber `▌` gutter on every row; prompt text stays sanitized
+  plain text, not Markdown. Under ANSI-256 and TrueColor the block paints a
+  subtle adaptive light/dark surface across the frame width; ANSI-16 renders
+  the amber gutter and `You` without a surface, and `-no-color` keeps the
+  uncolored `▌ You` and gutter as the structural cue. Assistant items render as
+  `Cake` sections, and assistant Markdown stays selectable without a gutter.
+  The composer prompt and the user gutter/`You` share an amber accent. `Cake`
+  and the model name use teal. Tool names and live activity use violet, with
+  bold for the live activity.
   The project and primary shortcut are bold. Separators and secondary hints are
   dim. Expanded tool output uses the terminal's normal intensity by default.
   A live reasoning event briefly changes the activity to `Thinking` until the
@@ -407,7 +413,8 @@ renders it in plain text like every other surface.
   and never interrupt the running turn; a draft holds the automatic turn.
   Skipping these gates spends quota and takes control away from the user.
 - **Color assumptions.** Don't hardcode escape codes; go through `internal/ui`
-  theme/lipgloss so `-no-color` (termenv `Ascii`) still works.
+  theme/lipgloss so `-no-color` (termenv `Ascii`) still works. Keep the user
+  surface to ANSI-256/TrueColor and preserve the gutter and `You` without color.
 - **Width/layout regressions.** The timeline owner keeps the items and their
   cached renders in step; width changes rebuild every row, `/clear` and a new
   session drop both, and `Ctrl+O` re-renders only tool rows. Don't bypass the
