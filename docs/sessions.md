@@ -139,7 +139,9 @@ own.
 When replay hydrates a session containing a `compaction` record, that
 checkpoint's `estimated_input.after_tokens` seeds the segment and is prefixed
 with `~` (`~24k/200k`) because it is cake's estimate, not a provider
-measurement. A live committed native compaction seeds the same estimate from its
+measurement. The checkpoint marker's before and after figures are estimates
+too, for example `context compacted ~130k -> ~34k, 19 records retained`. A live
+committed native compaction seeds the same estimate from its
 `compaction_end` after figure. A newer complete `turn_usage` replaces it,
 whether replay emits it after the checkpoint or a later live turn reports it.
 

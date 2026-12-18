@@ -62,8 +62,9 @@ owns the invariants that walkthrough must not contradict.
   Ctrl+N cancels it, the gate stays closed and the composer shows
   `stopping history` until the child is reaped. A replayed
   `compaction` checkpoint renders one timeline marker and seeds the status
-  context from its `estimated_input.after_tokens`, always marked with `~`; a
-  newer complete `turn_usage`, replayed or live, replaces it. A replay failure
+  context from its `estimated_input.after_tokens`; estimated token counts in
+  the marker and status context are marked with `~`. A newer complete
+  `turn_usage`, replayed or live, replaces it. A replay failure
   or unsupported cake binary produces a warning and leaves the explicit
   `--resume <uuid>` pin unchanged so the user can continue. When the replay
   restores the session's working directory, the safe helper opt-outs in that
@@ -115,14 +116,15 @@ owns the invariants that walkthrough must not contradict.
   `compaction_end`, and `compaction` checkpoints: a start adds one info row, a
   checkpoint under it adds no second row, and the end resolves it into exactly
   one outcome or marker. A live committed checkpoint or end seeds the
-  estimated status context; a replayed checkpoint does the same. Native
-  compaction runs inside the one-shot process, so task progress, input gating,
-  and cancellation stay tied to the task through `task_complete`: prompt
-  submission and retargeting remain refused while the run is active, Ctrl+C
-  cancels the run, and there is no separate compaction gate or manual
-  compaction control. If a run ends before the end record arrives, the start
-  becomes a canceled or incomplete warning. Never enable an external compactor
-  and native compaction for one session. See
+  estimated status context; a replayed checkpoint does the same. Estimated
+  token counts in the start row, marker, and status context are prefixed with
+  `~`. Native compaction runs inside the one-shot process, so task progress,
+  input gating, and cancellation stay tied to the task through
+  `task_complete`: prompt submission and retargeting remain refused while the
+  run is active, Ctrl+C cancels the run, and there is no separate compaction
+  gate or manual compaction control. If a run ends before the end record
+  arrives, the start becomes a canceled or incomplete warning. Never enable an
+  external compactor and native compaction for one session. See
   [cake-integration-and-stream-json.md](cake-integration-and-stream-json.md)
   for the stream and configuration contract.
 - **Prompt suggestions are an opt-in read-only external operation.** The
@@ -394,9 +396,10 @@ owns the invariants that walkthrough must not contradict.
 - **Orphaning a session.** Leaving the run mode at `RunFresh` after a failure
   that reported a session id, so the user's next prompt silently starts a new
   session and abandons everything the failed run wrote.
-- **Presenting a compaction estimate as a measurement.** Rendering a
-  checkpoint's `estimated_input.after_tokens` without the `~` qualifier, or
-  keeping it after a newer complete `turn_usage` has replaced the context.
+- **Presenting a compaction estimate as a measurement.** Rendering an
+  estimated compaction token count (in the start row, marker, or status
+  context) without the `~` qualifier, or keeping the footer estimate after a
+  newer complete `turn_usage` has replaced it.
 - **Reintroducing a second writer or compaction gate.** Never discover or run
   `cake-compact` and never hold a separate compaction operation: native
   compaction runs inside Cake's one-shot run, and active-run gating covers it

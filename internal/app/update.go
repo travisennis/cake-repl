@@ -1261,7 +1261,7 @@ func compactionMarker(before, after, retained int) string {
 	var b strings.Builder
 	b.WriteString("context compacted")
 	if before > 0 && after > 0 {
-		fmt.Fprintf(&b, " %s -> %s", ui.CompactTokens(before), ui.CompactTokens(after))
+		fmt.Fprintf(&b, " ~%s -> ~%s", ui.CompactTokens(before), ui.CompactTokens(after))
 	}
 	if retained > 0 {
 		fmt.Fprintf(&b, ", %d record%s retained", retained, plural(retained))

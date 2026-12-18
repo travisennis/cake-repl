@@ -279,10 +279,12 @@ tracker. Keep it that way.
   checkpoints remain restorable. The REPL renders the native lifecycle from
   the stream: one start row, at most one checkpoint marker, and one outcome or
   marker after the end; replay keeps the checkpoint as the single marker and
-  estimate seed. A live committed checkpoint or end seeds the estimated status
-  context. A start interrupted by run end becomes a canceled or incomplete
-  warning. Native compaction runs inside the active task, so progress, input
-  gating, and cancellation stay tied to the task through `task_complete`.
+  estimate seed. Estimated token counts in the start notice, marker, and
+  status context carry a `~` prefix. A live committed checkpoint or end seeds
+  the estimated status context. A start interrupted by run end becomes a
+  canceled or incomplete warning. Native compaction runs inside the active task,
+  so progress, input gating, and cancellation stay tied to the task through
+  `task_complete`.
 - **Path watches are generic, trusted, and non-consuming.** An opt-in
   `[watch]` table maps one or more directory sources to prompt templates. On a
   poll tick, `internal/watch` lists matching entries and emits one coalesced

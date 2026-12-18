@@ -222,10 +222,11 @@ renders it in plain text like every other surface.
   newer complete `turn_usage`, replayed after the checkpoint or reported by a
   live turn, replaces it. Each checkpoint also adds exactly one `i` info marker
   at its physical timeline position, for example
-  `context compacted 118k -> 24k, 4 records retained`, and never expands the
+  `context compacted ~118k -> ~24k, 4 records retained`, and never expands the
   checkpoint's retained tail into duplicate conversation or tool items. A live
   native compaction first shows one
-  `context compaction started · <trigger>, <before> before` notice; a
+  `context compaction started · <trigger>, ~<before> before` notice whose
+  estimated token count carries the same `~` prefix; a
   checkpoint under that notice adds no second row, and a `committed`,
   `no_op`/`no_fit`, or `failed` end resolves it into one outcome row (the
   marker above, an explicit `context compaction skipped: …` row, or a

@@ -130,11 +130,13 @@ invokes an external compactor. See
 [native compaction](features.md#native-compaction) for configuration and
 migration.
 
-The compaction estimate is heuristic and excludes fixed request overhead; the
-next complete `turn_usage` replaces the estimated status figure. A compaction
-that a user cancels or that fails after its append may already have changed the
-session. Explicit `enabled = false` in Cake's `[compaction]` prevents new
-checkpoints while existing checkpoints remain restorable.
+The compaction estimate is heuristic and excludes fixed request overhead;
+estimated token counts in the start notice, marker, and status context are
+marked with `~`, and the next complete `turn_usage` replaces the estimated
+status figure. A compaction that a user cancels or that fails after its append
+may already have changed the session. Explicit `enabled = false` in Cake's
+`[compaction]` prevents new checkpoints while existing checkpoints remain
+restorable.
 
 ## Path watches
 

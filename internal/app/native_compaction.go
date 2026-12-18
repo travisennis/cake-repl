@@ -33,7 +33,7 @@ func (m *Model) nativeCompactionStart(e cake.CompactionStart) {
 		details = append(details, trigger)
 	}
 	if e.EstimatedBeforeTokens > 0 {
-		details = append(details, ui.CompactTokens(e.EstimatedBeforeTokens)+" before")
+		details = append(details, "~"+ui.CompactTokens(e.EstimatedBeforeTokens)+" before")
 	}
 	if len(details) > 0 {
 		text += " · " + strings.Join(details, ", ")

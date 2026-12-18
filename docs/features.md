@@ -13,11 +13,12 @@ from the stream and never launches an external compactor or reads session
 files:
 
 - `compaction_start` adds one info row naming the trigger and the estimated
-  before size, for example `context compaction started · threshold, 118k before`.
+  before size, for example `context compaction started · threshold, ~118k before`.
 - A live checkpoint under that start adds no second row. A `committed`
   `compaction_end` resolves the start into exactly one
-  `context compacted 118k -> 24k, 4 records retained` marker and immediately
-  updates the estimated context from the end's after figure.
+  `context compacted ~118k -> ~24k, 4 records retained` marker and immediately
+  updates the estimated context from the end's after figure. Estimated token
+  counts in the start notice, marker, and status context carry a `~` prefix.
 - `no_op` and `no_fit` resolve it into one `context compaction skipped: …` row,
   and `failed` into one warning. An end-only record from a request that never
   prepared a candidate is shown the same way, because it has no start row to

@@ -96,8 +96,9 @@ consumes cake events. This is the project's core external contract.
   names are documented on the type; it has no struct tags) so an unknown or
   malformed optional field keeps the record and the rest of its marker instead
   of breaking the stream. The app appends exactly one `KindInfo` marker such as
-  `context compacted 118k -> 24k, 4 records retained`. Replay seeds the status
-  context from `estimated_input.after_tokens`, and a live committed checkpoint
+  `context compacted ~118k -> ~24k, 4 records retained`; estimated token counts
+  carry the `~` prefix. Replay seeds the status context from
+  `estimated_input.after_tokens`, and a live committed checkpoint
   or `compaction_end` seeds the same `ContextUsage` figure. A bare live
   `compaction` record without a start also seeds it. Either way it is visibly
   marked estimated, and a newer complete `turn_usage`, replayed after the
@@ -106,9 +107,10 @@ consumes cake events. This is the project's core external contract.
   runs compaction inside the one-shot process; the REPL only renders the
   stream records. Decode both field by field with unknown fields ignored. A
   live `compaction_start` adds one info row naming the trigger and estimated
-  before size; a checkpoint under that start adds no second row; a
-  `committed`, `no_op`, `no_fit`, or `failed` end resolves it into exactly one
-  outcome row, and a live bare checkpoint keeps the marker/estimate behavior.
+  before size with the `~` prefix; a checkpoint under that start adds no second
+  row; a `committed`, `no_op`, `no_fit`, or `failed` end resolves it into
+  exactly one outcome row, and a live bare checkpoint keeps the marker/estimate
+  behavior.
   Replay ignores `compaction_start`, keeps the checkpoint as the single marker
   and estimate seed, and adds nothing for a committed end. Native compaction
   happens during the task, so run progress, input gating, and cancellation stay
