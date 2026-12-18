@@ -101,6 +101,18 @@ is no longer discovered or invoked, and never enable it at the same time as
 Cake's native compaction. `-no-session` disables persisted-session creation, so
 Cake creates no checkpoints for that run.
 
+### Rollback
+
+Setting Cake's `[compaction] enabled = false` stops new native checkpoints
+without deleting or bypassing existing ones; set it back to `true` to resume.
+
+To return to between-turn compaction while `cake-compact` is still available,
+install the previous cake-repl release (`v0.3.0`) and `cake-compact`, set Cake's
+`[compaction] enabled = false`, and restore cake-repl's `[compaction]` settings
+(including `cake-compact-bin`) in XDG or explicit config. Never run both
+compactors in one session. Session IDs stay stable, so existing checkpoints
+remain valid across the rollback.
+
 ## Prompt suggestions
 
 cake-repl can ask an external `cake-suggest` binary for the next user prompt
