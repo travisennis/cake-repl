@@ -130,6 +130,20 @@ unknown, it falls back to `COLORFGBG`. If detection is still unknown, it uses a
 neutral terminal-palette appearance with default foreground, ANSI colors,
 bold/underline, and no filled surfaces instead of assuming dark.
 
+`-theme` and config `theme` select the startup appearance. `/theme [mode]`
+changes it for the current REPL without restarting the session or clearing the
+timeline, and does not write the config file; `/theme` with no argument shows
+the selected mode and resolved palette (for example `theme: auto (light)`). A
+forced `light` or `dark` stays pinned until changed. `/theme auto` starts a
+fresh background resolution now, and while the mode is `auto` a terminal focus
+regain or a resume after suspend re-resolves the background; there is no
+periodic polling. A resolved appearance change rebuilds the theme, composer
+styles, Markdown renderer cache, and every cached timeline row, including
+offscreen rows, without disturbing the viewport or composer text. Runtime
+terminal queries release Bubble Tea's terminal first, so they do not race its
+input reader; queried RGB is validated before use and raw responses never
+reach rendered output.
+
 Light and dark palettes give every semantic role explicit values, and Markdown
 and syntax-highlighted code blocks are generated from the resolved palette.
 In TrueColor, the user-message surface is derived from a queried background
@@ -137,8 +151,9 @@ and omitted when no background is known; ANSI-256 uses the palette's light or
 dark surface for those appearances, ANSI-16 uses faint for muted theme roles
 and the ANSI muted color for Markdown roles, and the neutral appearance omits
 the fill. `-no-color` and a non-empty `NO_COLOR` environment variable disable
-styling and take priority over `theme`. Invalid `theme` values are rejected at
-startup. Both XDG and project-local config may set `theme`.
+styling and take priority over `theme`, including runtime `/theme` changes.
+Invalid `theme` and `/theme` values are rejected. Both XDG and project-local
+config may set `theme`.
 
 ## Merge order
 
@@ -155,8 +170,9 @@ controls such as `-fork`, `-no-session`, `-toolbox`, `-sandbox`, `-tools`,
 `-no-tools`, `-no-skills`, `-skills`, and `-system-prompt` are startup-only CLI
 flags and are not persisted in the config file.
 
-`model` and `profile` remain stable config defaults; `/model` and `/profile`
-change only the current REPL session and are not written back.
+`model`, `profile`, and `theme` remain stable config defaults; `/model`,
+`/profile`, and `/theme` change only the current REPL session and are not
+written back.
 
 ## Related docs
 

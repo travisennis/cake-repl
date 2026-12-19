@@ -306,7 +306,9 @@ equivalent — no longer strands the terminal. cake-repl releases the terminal
 before it stops and re-owns it when `fg` resumes it, so the shell keeps a usable
 prompt while the REPL is stopped and the resume restores raw input, cursor,
 mouse, and screen modes and repaints the same conversation: prompt history, the
-timeline, and the composer are all still there.
+timeline, and the composer are all still there. When the appearance mode is
+`auto`, resuming also re-detects the terminal background once; a forced `light`
+or `dark` stays pinned.
 
 A cake run that was in flight is paused with the REPL rather than killed, and
 its output arrives after the resume. In `-inline` mode the suspension happens on

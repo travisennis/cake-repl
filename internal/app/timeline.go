@@ -137,10 +137,10 @@ func (t *timeline) rerenderTools(render timelineRenderer) {
 
 func (t *timeline) resize(width int, render timelineRenderer) {
 	t.width = width
-	t.rebuild(render)
+	t.invalidate(render)
 }
 
-func (t *timeline) rebuild(render timelineRenderer) {
+func (t *timeline) invalidate(render timelineRenderer) {
 	if t.width == 0 || len(t.items) == 0 {
 		t.rendered = nil
 		if t.width > 0 {

@@ -1,0 +1,171 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/bubbles/textarea"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/travisennis/cake-repl/internal/ui"
+)
+
+type ThemeMode string
+
+const (
+	ThemeAuto  ThemeMode = "auto"
+	ThemeLight ThemeMode = "light"
+	ThemeDark  ThemeMode = "dark"
+)
+
+func NormalizeTheme(value string) (ThemeMode, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case string(ThemeAuto):
+		return ThemeAuto, nil
+	case string(ThemeLight):
+		return ThemeLight, nil
+	case string(ThemeDark):
+		return ThemeDark, nil
+	default:
+		return "", fmt.Errorf("theme must be %q, %q, or %q, got %q", ThemeAuto, ThemeLight, ThemeDark, value)
+	}
+}
+
+type TerminalResumedMsg struct{}
+
+type themeResolvedMsg struct {
+	seq        uint64
+	mode       ThemeMode
+	appearance ui.Appearance
+	background *ui.RGB
+}
+
+func defaultAppearance(mode ThemeMode) ui.Appearance {
+	switch mode {
+	case ThemeLight:
+		return ui.AppearanceLight
+	case ThemeDark:
+		return ui.AppearanceDark
+	default:
+		return ui.AppearanceNeutral
+	}
+}
+
+func newModelTheme(toolColor bool, appearance ui.Appearance, background *ui.RGB) ui.Theme {
+	th := ui.NewTheme(appearance, background)
+	th.ToolColor = toolColor
+	return th
+}
+
+func applyComposerTheme(input *textarea.Model, th ui.Theme) {
+	input.FocusedStyle = textarea.Style{Prompt: th.UserAccent, Placeholder: th.Placeholder}
+	input.BlurredStyle = input.FocusedStyle
+	if input.Focused() {
+		_ = input.Focus()
+	} else {
+		input.Blur()
+	}
+}
+
+func cloneRGB(c *ui.RGB) *ui.RGB {
+	if c == nil {
+		return nil
+	}
+	v := *c
+	return &v
+}
+
+func sameRGB(a, b *ui.RGB) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+func appearanceLabel(a ui.Appearance) string {
+	switch a {
+	case ui.AppearanceLight:
+		return "light"
+	case ui.AppearanceDark:
+		return "dark"
+	default:
+		return "neutral"
+	}
+}
+
+func (m Model) themeStatus() string {
+	if m.themeMode == ThemeAuto {
+		return "theme: auto (" + appearanceLabel(m.theme.Appearance) + ")"
+	}
+	return "theme: " + string(m.themeMode)
+}
+
+func (m Model) startThemeChange(mode ThemeMode, notify bool) (Model, tea.Cmd) {
+	m.themeMode = mode
+	if m.themePendingMode == mode {
+		m.themePendingNotify = m.themePendingNotify || notify
+		return m, nil
+	}
+	m.themeSeq++
+	seq := m.themeSeq
+	m.themePendingMode = mode
+	m.themePendingNotify = notify
+	query := m.cfg.QueryAppearance
+	if query == nil {
+		appearance := defaultAppearance(mode)
+		return m, func() tea.Msg {
+			return themeResolvedMsg{
+				seq:        seq,
+				mode:       mode,
+				appearance: appearance,
+			}
+		}
+	}
+	return m, func() tea.Msg {
+		appearance, background := query(mode)
+		return themeResolvedMsg{
+			seq:        seq,
+			mode:       mode,
+			appearance: appearance,
+			background: background,
+		}
+	}
+}
+
+func (m Model) refreshAutoTheme() (Model, tea.Cmd) {
+	if m.exiting() || m.themeMode != ThemeAuto {
+		return m, nil
+	}
+	return m.startThemeChange(ThemeAuto, false)
+}
+
+func (m *Model) applyTheme(mode ThemeMode, appearance ui.Appearance, background *ui.RGB) bool {
+	m.themeMode = mode
+	if m.theme.Appearance == appearance && sameRGB(m.themeBackground, background) {
+		return false
+	}
+	m.themeBackground = cloneRGB(background)
+	m.theme = newModelTheme(m.cfg.ToolColor, appearance, background)
+	applyComposerTheme(&m.input, m.theme)
+	m.timeline.invalidate(m.renderTimelineItem)
+	return true
+}
+
+func (m Model) finishThemeResolved(msg themeResolvedMsg) (Model, tea.Cmd) {
+	if msg.seq != m.themeSeq {
+		return m, nil
+	}
+	notify := m.themePendingNotify
+	m.themePendingMode = ""
+	m.themePendingNotify = false
+	if m.exiting() {
+		return m.maybeQuit()
+	}
+	changed := m.applyTheme(msg.mode, msg.appearance, msg.background)
+	if notify {
+		m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.themeStatus()})
+	}
+	if changed || notify {
+		m.syncViewport()
+	}
+	return m, nil
+}

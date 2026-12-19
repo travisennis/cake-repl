@@ -16,6 +16,7 @@ const (
 	CmdSession
 	CmdModel
 	CmdProfile
+	CmdTheme
 	CmdClear
 	CmdSessions
 )
@@ -37,6 +38,7 @@ var commandTable = []struct {
 	{"/session", CmdSession},
 	{"/model", CmdModel},
 	{"/profile", CmdProfile},
+	{"/theme", CmdTheme},
 	{"/clear", CmdClear},
 	{"/quit", CmdExit},
 	{"/q", CmdExit},
@@ -85,6 +87,18 @@ func ParseCommand(input string) (cmd Command, ok bool, err error) {
 					arg = "default"
 				}
 				return Command{Kind: entry.kind, Arg: arg}, true, nil
+			case CmdTheme:
+				if len(args) == 0 {
+					return Command{Kind: CmdTheme}, true, nil
+				}
+				if len(args) != 1 {
+					return Command{}, true, fmt.Errorf("usage: /theme [auto|light|dark]")
+				}
+				mode, err := NormalizeTheme(args[0])
+				if err != nil {
+					return Command{}, true, err
+				}
+				return Command{Kind: CmdTheme, Arg: string(mode)}, true, nil
 			default:
 				return Command{Kind: entry.kind}, true, nil
 			}
@@ -137,6 +151,8 @@ commands
                    (default clears the override; a resumed session keeps its stored model)
   /profile [name]  show or set the profile override for the next prompt
                    (default clears the override; a resumed session keeps its stored profile)
+  /theme [mode]    show or set appearance: auto, light, or dark
+                   (auto re-detects the terminal background on focus or resume)
   /clear           clear the timeline (session state is kept)
 
   /new, /resume, /sessions, /model, and /profile require an idle REPL

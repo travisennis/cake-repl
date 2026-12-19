@@ -66,10 +66,10 @@ scope unless the cake contract itself has changed. See
 
 ```
 cmd/cake-repl/main.go    Entry point: flag parsing, validation, Bubble Tea program startup.
-cmd/cake-repl/appearance.go  `-theme` validation and startup light/dark/neutral appearance resolution.
-cmd/cake-repl/background_*.go  Platform terminal-background probe (tmux/OSC 11/COLORFGBG).
+cmd/cake-repl/appearance.go  `-theme`/`/theme` appearance resolution and terminal-background probes (tmux/OSC 11/COLORFGBG).
+cmd/cake-repl/background_*.go  Platform terminal-background probe (OSC 11 query termios/read).
 cmd/cake-repl/init.go    `init` command: writes the commented default XDG config file.
-cmd/cake-repl/suspend.go Terminal release/restore around an external SIGTSTP (POSIX).
+cmd/cake-repl/suspend.go Terminal release/restore around an external SIGTSTP and SIGCONT resume notification (POSIX).
 internal/config/         TOML config-file loading and the default-config template for REPL startup defaults.
 internal/childproc/      POSIX session boundary, shared child outcome classification and output buffers, and process-level shutdown registry.
 internal/cake/           cake-as-engine: subprocess lifecycle + stream-json decoding.
@@ -87,7 +87,7 @@ internal/watch/          Generic path-watch tracker for opt-in automatic turns.
 internal/app/            Bubble Tea state machine (the REPL itself).
   model.go               Model struct, layout, viewport wiring.
   composer.go            Composer scroll window: display-row measurement, cursor follow, and crop.
-  timeline.go            Timeline owner: items, cached rendered rows, cap trim, dirty state.
+  timeline.go            Timeline owner: items, cached rendered rows, cap trim, invalidate, dirty state.
   update.go              Event/key/command handling (the Update loop).
   session.go             sessionState: pure run-mode state machine.
   native_compaction.go   Native in-run compaction lifecycle and estimate rendering.
@@ -97,6 +97,7 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   history.go             In-memory prompt history.
   sessions.go            /sessions browser state, rows, and layout.
   trust.go               Startup project-trust probe result and advisory warning.
+  theme.go               Theme selection state, `/theme` resolution, and appearance invalidation.
   watch.go               Path-watch tick, coalescing queue, and automatic-turn start.
   view.go                Top-level View composition.
 internal/ui/             Pure rendering: timeline, status line, tool blocks, theme.
@@ -158,13 +159,14 @@ tracker. Keep it that way.
   independent of the project's persistent trust record.
 - **Timeline state has one owner.** `internal/app/timeline.go` owns the
   structured items, their cached rendered rows, the render width, and the dirty
-  flag. Append, insert, remove, trim, rerender, and clear are the only
-  mutations, so the rows and items cannot drift apart: once a width is known,
-  `len(rendered) == len(items)`. Width changes rebuild explicitly; `/clear` and
-  a new session drop both slices; a global tool-output mode change re-renders
-  only tool rows. The viewport is a separate widget that receives the joined
-  payload once per Update. Rendering itself stays in side-effect-free
-  `internal/ui`, which takes data in and returns strings.
+  flag. Append, insert, remove, trim, rerender, invalidate, and clear are the
+  only mutations, so the rows and items cannot drift apart: once a width is
+  known, `len(rendered) == len(items)`. Width changes and resolved appearance
+  changes rebuild every cached row through the timeline-owned invalidation
+  path; `/clear` and a new session drop both slices; a global tool-output mode
+  change re-renders only tool rows. The viewport is a separate widget that
+  receives the joined payload once per Update. Rendering itself stays in
+  side-effect-free `internal/ui`, which takes data in and returns strings.
 - **Composer scrolling is app-owned.** `internal/app/composer.go` keeps the
   textarea tall enough to render every display row and crops the visible window
   itself, so the wheel moves the composer window without moving the text cursor.
@@ -248,7 +250,17 @@ tracker. Keep it that way.
   store. The `theme`/`-theme` choice resolves before the TUI starts to an
   explicit light, dark, or neutral appearance plus an optional queried
   background RGB; terminal probing stays in `cmd/cake-repl`, and `internal/ui`
-  renders purely from that state.
+  renders purely from that state. At runtime `/theme [auto|light|dark]` changes
+  the selected mode in `internal/app` without restarting the session. Forced
+  modes stay pinned; `auto` re-resolves through the `cmd/cake-repl` query on
+  `/theme auto`, focus regain (`tea.WithReportFocus`/`FocusMsg`), and resume
+  (`SIGCONT`), with no periodic polling. A runtime OSC query releases Bubble
+  Tea's terminal and shares a gate with the POSIX suspend path, so it never
+  races Bubble Tea's input reader; validated RGB only reaches the palette. A
+  changed appearance rebuilds `Model.theme`, textarea styles, the Markdown
+  cache key, and every cached timeline row through the timeline invalidation
+  path, preserving the composer and viewport. `-no-color` remains neutral and
+  styling-free.
 - **One mutating cake run at a time.** Submitting while a task runs is rejected;
   the model tracks a single live `*cake.Run`. The read-only project-trust probe
   and session listing are separate bounded diagnostics; neither mutates a
@@ -336,15 +348,17 @@ tracker. Keep it that way.
   no model, but `main` still shuts the registry down before exiting; a missed
   deadline is reported and exits non-zero.
 - **The terminal is handed back before the process stops.** A catchable external
-  SIGTSTP is handled in `cmd/cake-repl`: the terminal is released, each tracked
-  live or replay engine group is stopped with SIGSTOP, and the REPL's own group
-  is stopped; a run that registers during the stop is paused as it registers.
+  SIGTSTP is handled in `cmd/cake-repl`: the terminal is released under the
+  terminal gate shared with runtime appearance queries, each tracked live or
+  replay engine group is stopped with SIGSTOP, and the REPL's own group is
+  stopped; a run that registers during the stop is paused as it registers.
   After SIGCONT the engine groups are continued before the modes
   Bubble Tea's `RestoreTerminal` leaves off are written and the terminal is
-  re-acquired. The read-only listing and project-trust probe are not tracked.
-  Nothing in the model
-  changes, so the conversation survives, and the engine is paused rather than
-  killed. Inline mode parks the suspension on the alternate screen.
+  re-acquired; the same signal notifies the model so an `auto` appearance
+  re-resolves the background on resume. The read-only listing and project-trust
+  probe are not tracked. Nothing else in the model changes, so the conversation
+  survives, and the engine is paused rather than killed. Inline mode parks the
+  suspension on the alternate screen.
   and [`docs/guardrails/session-and-security.md`](docs/guardrails/session-and-security.md).
 
 ## Related docs

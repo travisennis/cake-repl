@@ -333,16 +333,23 @@ owns the invariants that walkthrough must not contradict.
   input, the cursor, mouse reporting, and (by default) the alternate screen, so
   it must never stop or exit without giving them back. An external, catchable
   SIGTSTP is handled in `cmd/cake-repl/suspend.go`: the terminal is released
-  (`ReleaseTerminal`) before anything stops, each tracked live or replay engine
-  group is stopped with SIGSTOP (`Registry.StopAll`), and then the REPL's own
-  group is stopped (SIGTSTP cannot be re-raised once `signal.Notify` has taken
-  it; only `Registry.StopAll` reaches the detached engine, and the self-stop
-  then stops the REPL's own group). A run that registers while the registry is
-  suspended is paused by `Registry.Add`, closing the window before the self-stop.
-  After SIGCONT the engine groups are continued (`Registry.ContinueAll`)
-  before the modes Bubble Tea's `RestoreTerminal` leaves off — mouse reporting —
-  are written while the renderer is still stopped, then the terminal is
-  re-acquired. A release that fails abandons the cycle before either stop and
+  (`ReleaseTerminal`) under the terminal gate shared with runtime appearance
+  queries before anything stops, each tracked live or replay engine group is
+  stopped with SIGSTOP (`Registry.StopAll`), and then the REPL's own group is
+  stopped (SIGTSTP cannot be re-raised once `signal.Notify` has taken it; only
+  `Registry.StopAll` reaches the detached engine, and the self-stop then stops
+  the REPL's own group). A run that registers while the registry is suspended
+  is paused by `Registry.Add`, closing the window before the self-stop. After
+  SIGCONT the engine groups are continued (`Registry.ContinueAll`) before the
+  modes Bubble Tea's `RestoreTerminal` leaves off — mouse reporting — are
+  written while the renderer is still stopped, then the terminal is
+  re-acquired. The same SIGCONT delivery sends `TerminalResumedMsg` to the model
+  after the terminal is restored, so an `auto` appearance re-resolves the
+  background without polling. A runtime OSC background query takes the same gate
+  before releasing the terminal and cancels Bubble Tea's input reader, so a
+  query and a suspend cannot release or restore the terminal concurrently, and
+  the model waits for a pending query to settle and restore the terminal before
+  quitting. A release that fails abandons the cycle before either stop and
   leaves the REPL running rather than stopping with raw mode still enabled. The
   short-lived read-only listing and project-trust probe are not tracked; they
   cannot touch the terminal but can continue through a suspend. Inline mode

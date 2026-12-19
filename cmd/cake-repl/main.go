@@ -291,10 +291,11 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, warnings io.Writ
 	if !explicit["theme"] && cfgFile != nil && cfgFile.Theme != "" {
 		themeSelection = cfgFile.Theme
 	}
-	theme, err := normalizeTheme(themeSelection)
+	theme, err := app.NormalizeTheme(themeSelection)
 	if err != nil {
 		return app.Config{}, err
 	}
+	cfg.Theme = theme
 	cfg.Appearance, cfg.Background = resolveAppearance(theme)
 
 	suggestions := config.MergeSuggestions(config.DefaultSuggestions(), cfgFile)
@@ -418,13 +419,17 @@ func run() (err error) {
 	children := childproc.NewRegistry()
 	cfg.Children = children
 
-	opts := []tea.ProgramOption{tea.WithMouseCellMotion()}
+	opts := []tea.ProgramOption{tea.WithMouseCellMotion(), tea.WithReportFocus()}
 	if !*f.inline {
 		opts = append(opts, tea.WithAltScreen())
 	}
+	var terminalGate sync.Mutex
+	var prog *tea.Program
+	cfg.QueryAppearance = runtimeAppearanceQuery(&prog, &terminalGate, logf)
 	p := tea.NewProgram(app.New(cfg), opts...)
+	prog = p
 	if stdoutIsTerminal() {
-		stopSuspend := watchSuspend(p, *f.inline, runs, logf)
+		stopSuspend := watchSuspend(p, *f.inline, runs, &terminalGate, logf)
 		defer stopSuspend()
 	}
 	m, err := p.Run()

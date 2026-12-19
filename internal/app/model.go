@@ -53,8 +53,10 @@ type Config struct {
 	OutputLimit          int
 	MaxTimelineItems     int
 	ToolColor            bool
+	Theme                ThemeMode
 	Appearance           ui.Appearance
 	Background           *ui.RGB
+	QueryAppearance      func(ThemeMode) (ui.Appearance, *ui.RGB)
 	Inline               bool
 	Suggestions          SuggestionConfig
 	Watch                WatchConfig
@@ -115,6 +117,12 @@ type Model struct {
 	theme ui.Theme
 	keys  keyMap
 
+	themeMode          ThemeMode
+	themeBackground    *ui.RGB
+	themeSeq           uint64
+	themePendingMode   ThemeMode
+	themePendingNotify bool
+
 	width  int
 	height int
 	ready  bool
@@ -170,8 +178,7 @@ type Model struct {
 }
 
 func New(cfg Config) Model {
-	th := ui.NewTheme(cfg.Appearance, cfg.Background)
-	th.ToolColor = cfg.ToolColor
+	th := newModelTheme(cfg.ToolColor, cfg.Appearance, cfg.Background)
 
 	input := textarea.New()
 	input.SetPromptFunc(2, func(line int) string {
@@ -181,8 +188,7 @@ func New(cfg Config) Model {
 		return "  "
 	})
 	input.Placeholder = defaultInputPlaceholder
-	input.FocusedStyle = textarea.Style{Prompt: th.UserAccent, Placeholder: th.Placeholder}
-	input.BlurredStyle = input.FocusedStyle
+	applyComposerTheme(&input, th)
 	input.ShowLineNumbers = false
 	input.CharLimit = 0
 	input.MaxHeight = maxComposerLines
@@ -192,9 +198,16 @@ func New(cfg Config) Model {
 	spin := spinner.New()
 	spin.Spinner = spinner.MiniDot
 
+	themeMode := cfg.Theme
+	if themeMode == "" {
+		themeMode = ThemeAuto
+	}
+
 	m := Model{
 		cfg:             cfg,
 		theme:           th,
+		themeMode:       themeMode,
+		themeBackground: cloneRGB(cfg.Background),
 		keys:            defaultKeyMap(),
 		input:           input,
 		spin:            spin,

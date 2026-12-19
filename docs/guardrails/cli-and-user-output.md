@@ -82,15 +82,36 @@ commands or help text (`internal/app/commands.go`), key bindings
   behavior-preserving.
 - **Slash commands.** `/help`, `/exit` `/quit` `/q`, `/new`, `/resume <uuid>`,
   `/sessions`, `/session [copy]`, `/model [<name>|default]`,
-  `/profile [<name>|default]`, `/clear`. Keep parsing, behavior, and names
-  stable. `/new`, `/resume`, `/sessions`, `/model`, and `/profile` require an
-  idle REPL (no live or draining run or replay); `Ctrl+N` remains the
-  cancel-and-reset operation during an active run or hydration, and `/exit`
-  cancels either before exiting. `/model` and `/profile` omit
-  the argument to show the current value, take one name to set it for the next
-  prompt, and take `default` to clear it; an empty quoted argument is invalid.
-  A canceled child still gates prompt submission and session retargeting until
-  it has been reaped.
+  `/profile [<name>|default]`, `/theme [auto|light|dark]`, `/clear`. Keep
+  parsing, behavior, and names stable. `/new`, `/resume`, `/sessions`, `/model`,
+  and `/profile` require an idle REPL (no live or draining run or replay);
+  `Ctrl+N` remains the cancel-and-reset operation during an active run or
+  hydration, and `/exit` cancels either before exiting. `/model` and `/profile`
+  omit the argument to show the current value, take one name to set it for the
+  next prompt, and take `default` to clear it; an empty quoted argument is
+  invalid. `/theme` works while idle or busy and never restarts the session or
+  clears the timeline. With no argument it reports the selected mode and
+  resolved appearance (`theme: auto (light)`, `theme: light`, `theme: dark`);
+  one mode sets the selection for the current REPL without writing config.
+  Forced `light`/`dark` stays pinned across focus changes and resume. `/theme`
+  with `auto` re-resolves now, and while the selected mode is `auto` a terminal
+  focus regain (`tea.WithReportFocus`/`FocusMsg`) or resume after suspend
+  (`SIGCONT`) starts a fresh resolution; there is no periodic polling. A
+  runtime OSC background query runs in a command, acquires the terminal gate
+  shared with suspend, releases Bubble Tea's terminal before reading
+  `/dev/tty`, restores it before the result is delivered, and never runs from
+  Update/View while Bubble Tea owns input. A resolved appearance change rebuilds
+  `Model.theme`, updates the textarea's focused and blurred prompt/placeholder
+  styles, invalidates the Markdown renderer through its appearance cache key,
+  and re-renders every cached timeline row (including offscreen rows) through
+  the timeline owner's invalidation path, preserving the viewport offset and
+  composer value/cursor; an asynchronous change never clears a composer draft
+  or the timeline.
+  `-no-color`/`NO_COLOR` still resolve neutral and stay styling-free; runtime
+  queries validate RGB before use and never render raw response bytes. A
+  model-requested quit, such as `/exit`, waits for a pending runtime theme query
+  to settle and restore the terminal before quitting. A canceled child still
+  gates prompt submission and session retargeting until it has been reaped.
 - **Key bindings.** `Enter` (newline), `Ctrl+S` (insert a shown suggestion
   when the input is empty; otherwise submit), `Ctrl+C`
   (cancel/quit), `Ctrl+N` (new session), `Ctrl+U` (clear input), `Ctrl+O` (cycle
@@ -191,23 +212,32 @@ renders it in plain text like every other surface.
   bold for the live activity.
   Appearance is resolved separately from color capability by `-theme` or config
   `theme` (`auto`, `light`, or `dark`; default `auto`; invalid values fail at
-  startup). In `auto`, inside tmux cake-repl reads tmux's detected client
-  theme and does not send an OSC query; outside tmux it queries the terminal
-  background with OSC 11. Either path falls back to `COLORFGBG` when unknown.
-  An unknown result resolves to a neutral terminal-palette appearance (default
-  foreground, ANSI colors, bold/underline, no hardcoded RGB or filled
-  surfaces), never dark by assumption. Light and dark palettes give every
-  `ui.Theme` semantic role explicit per-profile values; muted theme roles use
-  explicit colors for full-color profiles and faint only as the ANSI-16
-  fallback, while Markdown muted roles use the ANSI muted color in ANSI-16.
-  Markdown and Chroma styles are generated from the resolved palette, and the
-  Markdown renderer cache key includes appearance. In TrueColor, a queried
-  background derives the user-message surface; when no background is known
-  that fill is omitted. ANSI-256 uses the palette's light/dark surface for
-  those appearances, while ANSI-16 and neutral omit it. `-no-color` and a
-  non-empty `NO_COLOR` win and emit no styling. OSC-derived RGB is strictly
-  validated before any SGR is generated; raw terminal response bytes are never
-  embedded in output.
+  startup), and `/theme [auto|light|dark]` changes it during the session
+  without restarting it. An asynchronous appearance change never clears a
+  composer draft or the timeline. A forced choice stays pinned; `auto`
+  re-resolves on `/theme auto`, focus regain, and suspend resume, without
+  polling. In `auto`, inside tmux cake-repl reads tmux's
+  detected client theme and does not send an OSC query; outside tmux it
+  queries the terminal background with OSC 11. Either path falls back to
+  `COLORFGBG` when unknown. An unknown result resolves to a neutral
+  terminal-palette appearance (default foreground, ANSI colors, bold/underline,
+  no hardcoded RGB or filled surfaces), never dark by assumption. Light and
+  dark palettes give every `ui.Theme` semantic role explicit per-profile
+  values; muted theme roles use explicit colors for full-color profiles and
+  faint only as the ANSI-16 fallback, while Markdown muted roles use the ANSI
+  muted color in ANSI-16. Markdown and Chroma styles are generated from the
+  resolved palette, and the Markdown renderer cache key includes appearance;
+  a runtime appearance change rebuilds the theme, composer prompt/placeholder
+  styles, Markdown cache, and every cached timeline row through the timeline
+  owner's invalidation path. In TrueColor, a queried background derives the
+  user-message surface; when no background is known that fill is omitted.
+  ANSI-256 uses the palette's light/dark surface for those appearances, while
+  ANSI-16 and neutral omit it. `-no-color` and a non-empty `NO_COLOR` win and
+  emit no styling, including for runtime `/theme` changes. OSC-derived RGB is
+  strictly validated before any SGR is generated; raw terminal response bytes
+  are never embedded in output. Runtime OSC probing releases Bubble Tea's
+  terminal first and is serialized with suspend through the shared terminal
+  gate, so it cannot race the input reader.
   The project and primary shortcut are bold. Separators and secondary hints are
   dim. Expanded tool output uses the terminal's normal intensity by default.
   A live reasoning event briefly changes the activity to `Thinking` until the
@@ -406,7 +436,13 @@ renders it in plain text like every other surface.
   built binary in a headless tmux pane, so the procedure is repeatable.
 - For appearance/theme changes, capture forced `light`, `dark`, `auto`, and
   unknown/neutral appearance under TrueColor, ANSI-256, ANSI-16, and
-  `-no-color`, including an OSC 11 response when probing changes.
+  `-no-color`, including an OSC 11 response when probing changes. For live
+  switching, capture `/theme auto|light|dark` with existing timeline rows and a
+  composer draft, plus focus regain (`\x1b[I`) and SIGTSTP/SIGCONT resume under
+  `auto`: forced modes must issue no query, an auto change must re-render
+  cached rows and composer styles without clearing the draft, and raw OSC
+  response bytes must not appear in rendered output. Also verify a forced
+  startup mode issues no OSC query and that an idle session polls no queries.
 - For inline-mode changes, drive the real binary in a terminal at 80x24 and
   after a resize: check that history stays visible above the region, that the
   region respects the cap, and that exit leaves the timeline region and no
@@ -441,7 +477,12 @@ renders it in plain text like every other surface.
   theme/lipgloss so `-no-color` (termenv `Ascii`) still works. Resolve
   appearance explicitly rather than relying on lipgloss/termenv background
   detection or assuming dark when unknown. Keep the user surface to
-  ANSI-256/TrueColor and preserve the gutter and `You` without color.
+  ANSI-256/TrueColor and preserve the gutter and `You` without color. Runtime
+  appearance changes must update `Model.theme`, both textarea styles, the
+  Markdown cache, and every cached timeline row through the timeline owner's
+  invalidation path; never re-query the terminal from Update/View or while
+  Bubble Tea owns the input reader. Forced modes stay pinned; only `auto`
+  re-resolves on focus regain and resume.
 - **Width/layout regressions.** The timeline owner keeps the items and their
   cached renders in step; width changes rebuild every row, `/clear` and a new
   session drop both, and `Ctrl+O` re-renders only tool rows. Don't bypass the

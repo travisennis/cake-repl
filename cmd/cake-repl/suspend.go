@@ -5,14 +5,18 @@ package main
 import (
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/travisennis/cake-repl/internal/app"
 	"github.com/travisennis/cake-repl/internal/cake"
 )
 
-func suspendOnce(prog *tea.Program, inline bool, runs *cake.Registry, logf func(string, ...any)) bool {
+func suspendOnce(prog *tea.Program, inline bool, runs *cake.Registry, gate *sync.Mutex, logf func(string, ...any)) bool {
+	gate.Lock()
+	defer gate.Unlock()
 	if err := prog.ReleaseTerminal(); err != nil {
 		logf("suspend: releasing the terminal failed: %v; leaving the REPL running", err)
 		return false
@@ -35,9 +39,9 @@ func suspendOnce(prog *tea.Program, inline bool, runs *cake.Registry, logf func(
 	return true
 }
 
-func watchSuspend(prog *tea.Program, inline bool, runs *cake.Registry, logf func(string, ...any)) func() {
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGTSTP)
+func watchSuspend(prog *tea.Program, inline bool, runs *cake.Registry, gate *sync.Mutex, logf func(string, ...any)) func() {
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, syscall.SIGTSTP, syscall.SIGCONT)
 	done := make(chan struct{})
 
 	go func() {
@@ -45,9 +49,13 @@ func watchSuspend(prog *tea.Program, inline bool, runs *cake.Registry, logf func
 			select {
 			case <-done:
 				return
-			case <-signals:
+			case sig := <-signals:
+				if sig == syscall.SIGCONT {
+					prog.Send(app.TerminalResumedMsg{})
+					continue
+				}
 			}
-			suspendOnce(prog, inline, runs, logf)
+			suspendOnce(prog, inline, runs, gate, logf)
 		}
 	}()
 

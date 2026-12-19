@@ -102,6 +102,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncViewport()
 		return m, nil
 
+	case tea.FocusMsg, TerminalResumedMsg:
+		return m.refreshAutoTheme()
+
+	case themeResolvedMsg:
+		return m.finishThemeResolved(msg)
+
 	case trustStatusMsg:
 		m.handleTrustStatus(msg)
 		m.syncViewport()
@@ -264,7 +270,7 @@ func (m Model) maybeQuit() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.runBusy() || m.replayBusy() || m.suggestionBusy() ||
-		len(m.sessionListDone) > 0 {
+		len(m.sessionListDone) > 0 || m.themePendingMode != "" {
 		return m, nil
 	}
 	return m, tea.Quit
@@ -666,6 +672,13 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 			m.selectProfile(cmd.Arg)
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt profile: " + cmd.Arg})
 		}
+
+	case CmdTheme:
+		if cmd.Arg == "" {
+			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.themeStatus()})
+			return m, nil
+		}
+		return m.startThemeChange(ThemeMode(cmd.Arg), true)
 
 	case CmdClear:
 		m.timeline.clear()

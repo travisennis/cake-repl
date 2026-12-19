@@ -74,10 +74,11 @@ cake-repl -cake-bin ../cake/target/debug/cake
 
 The alternate screen is the default; `-inline` keeps recent history visible
 above the REPL. `-theme auto` (the default) follows the terminal background;
-`-theme light` or `-theme dark` forces a palette, and `-no-color`/`NO_COLOR`
-disable styling. A bare `-resume`/`-fork` needs cake's read-only session listing;
-older builds warn and stay usable. `/sessions` browses this directory's
-sessions. Terminal markers and suspend recovery:
+`-theme light` or `-theme dark` forces a palette at startup, and `/theme`
+switches it at runtime (`auto` re-detects on focus regain and resume).
+`-no-color`/`NO_COLOR` disable styling. A bare `-resume`/`-fork` needs cake's
+read-only session listing; older builds warn and stay usable. `/sessions`
+browses this directory's sessions. Terminal markers and suspend recovery:
 [sessions](docs/sessions.md#terminal-and-lifecycle).
 
 ## How it works
@@ -131,8 +132,10 @@ suggestions and watches; it cannot select executables or enable or tune them.
 `theme` (`auto`, `light`, or `dark`) may be set in either config layer;
 automatic detection is tmux-aware, queries the terminal background when
 appropriate, and falls back to `COLORFGBG`, using a neutral terminal-palette
-appearance when unknown. Full keys, init behavior, appearance behavior, and the
-exact trusted rule: [configuration](docs/config.md).
+appearance when unknown. `/theme [mode]` changes the appearance for the
+current REPL without restarting it or writing config, and `/theme` shows the
+selected mode and resolved palette. Full keys, init behavior, appearance
+behavior, and the exact trusted rule: [configuration](docs/config.md).
 
 ## Reference
 
@@ -146,7 +149,7 @@ exact trusted rule: [configuration](docs/config.md).
 | `-no-session` | do not save the cake session to disk |
 | `-model <name>` | initial model for the first prompt; `/model` changes it |
 | `-profile <name>` | initial profile for the first prompt; `/profile` changes it |
-| `-theme <mode>` | terminal appearance: `auto` (detect background), `light`, or `dark` (default: `auto`) |
+| `-theme <mode>` | startup appearance: `auto` (detect background), `light`, or `dark` (default: `auto`); `/theme` changes it at runtime |
 | `-add-dir <dir>` | add a read-only directory to cake's sandbox; repeatable |
 | `-toolbox <dir>` | add a directory of user-defined cake tools; repeatable |
 | `-sandbox <policy>` | sandbox policy passed to cake (default: `workspace-write-interactive`) |
@@ -199,6 +202,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `/session copy` | copy the full session id to the clipboard |
 | `/model [name]` | show or set the model for the next prompt; `default` clears it |
 | `/profile [name]` | show or set the profile for the next prompt; `default` clears it |
+| `/theme [mode]` | show or set the appearance: `auto`, `light`, or `dark`; `auto` re-detects on focus regain and resume |
 | `/clear` | clear the timeline (session state is kept) |
 
 ## Limitations
