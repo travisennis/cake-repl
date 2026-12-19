@@ -314,6 +314,11 @@ carry them. `msg` values are collapsed to single spaces, trimmed, shortened on
 a UTF-8 boundary to the protocol's 2048-byte decoded limit, and base64-encoded;
 empty messages are omitted. The terminal title is independent and unchanged.
 
+Rex 1.0.1 and the Herdr app (Herdr.app using herdr-core) consume these records
+natively and expose the root `app=cake-repl` status. The standalone `herdr` TUI
+CLI is a separate product whose 0.9.5 release ignores OSC 7501; other terminals
+that ignore it discard the sequence.
+
 ### Alternate screen and inline mode
 
 By default cake-repl renders in the alternate screen, which restores the
