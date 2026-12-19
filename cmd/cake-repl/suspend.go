@@ -32,8 +32,7 @@ func suspendOnce(prog *tea.Program, inline bool, runs *cake.Registry, gate *sync
 		runs.ContinueAll()
 	}
 	writeTerminal(leaveParkSequence(inline))
-	writeTerminal(mouseSequence())
-	if err := prog.RestoreTerminal(); err != nil {
+	if err := restoreTerminal(prog); err != nil {
 		logf("suspend: restoring the terminal failed: %v", err)
 	}
 	return true
@@ -77,10 +76,6 @@ func leaveParkSequence(inline bool) string {
 		return ""
 	}
 	return ansi.ResetMode(ansi.ModeAltScreenSaveCursor)
-}
-
-func mouseSequence() string {
-	return ansi.SetMode(ansi.ModeMouseButtonEvent) + ansi.SetMode(ansi.ModeMouseExtSgr)
 }
 
 func writeTerminal(seq string) {

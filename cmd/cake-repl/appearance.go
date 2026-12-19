@@ -67,7 +67,7 @@ func resolveRuntimeAppearance(prog *tea.Program, gate *sync.Mutex, mode app.Them
 		return resolveAppearanceWithProbe(mode, false)
 	}
 	appearance, background := resolveAppearanceWithProbe(mode, true)
-	if err := prog.RestoreTerminal(); err != nil {
+	if err := restoreTerminal(prog); err != nil {
 		logf("theme: restoring the terminal failed: %v", err)
 	}
 	return appearance, background

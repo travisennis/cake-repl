@@ -99,7 +99,8 @@ commands or help text (`internal/app/commands.go`), key bindings
   (`SIGCONT`) starts a fresh resolution; there is no periodic polling. A
   runtime OSC background query runs in a command, acquires the terminal gate
   shared with suspend, releases Bubble Tea's terminal before reading
-  `/dev/tty`, restores it before the result is delivered, and never runs from
+  `/dev/tty`, restores it through the shared restore helper so mouse reporting
+  is re-enabled before the result is delivered, and never runs from
   Update/View while Bubble Tea owns input. A resolved appearance change rebuilds
   `Model.theme`, updates the textarea's focused and blurred prompt/placeholder
   styles, invalidates the Markdown renderer through its appearance cache key,

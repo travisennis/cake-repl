@@ -340,21 +340,22 @@ owns the invariants that walkthrough must not contradict.
   `Registry.StopAll` reaches the detached engine, and the self-stop then stops
   the REPL's own group). A run that registers while the registry is suspended
   is paused by `Registry.Add`, closing the window before the self-stop. After
-  SIGCONT the engine groups are continued (`Registry.ContinueAll`) before the
-  modes Bubble Tea's `RestoreTerminal` leaves off — mouse reporting — are
-  written while the renderer is still stopped, then the terminal is
-  re-acquired. The same SIGCONT delivery sends `TerminalResumedMsg` to the model
-  after the terminal is restored, so an `auto` appearance re-resolves the
+  SIGCONT the engine groups are continued (`Registry.ContinueAll`), then the
+  terminal is re-acquired through the shared restore helper, which re-enables
+  the mouse reporting Bubble Tea's `RestoreTerminal` leaves off before
+  `TerminalResumedMsg` is delivered. The same SIGCONT delivery sends
+  `TerminalResumedMsg` to the model, so an `auto` appearance re-resolves the
   background without polling. A runtime OSC background query takes the same gate
   before releasing the terminal and cancels Bubble Tea's input reader, so a
-  query and a suspend cannot release or restore the terminal concurrently, and
-  the model waits for a pending query to settle and restore the terminal before
-  quitting. A release that fails abandons the cycle before either stop and
-  leaves the REPL running rather than stopping with raw mode still enabled. The
-  short-lived read-only listing and project-trust probe are not tracked; they
-  cannot touch the terminal but can continue through a suspend. Inline mode
-  parks the suspension on the alternate screen so the shell's own output cannot
-  land in the live region.
+  query and a suspend cannot release or restore the terminal concurrently; it
+  uses the same restore helper so mouse reporting is re-enabled before the
+  result is delivered. The model waits for a pending query to settle and
+  restore the terminal before quitting. A release that fails abandons the cycle
+  before either stop and leaves the REPL running rather than stopping with raw
+  mode still enabled. The short-lived read-only listing and project-trust probe
+  are not tracked; they cannot touch the terminal but can continue through a
+  suspend. Inline mode parks the suspension on the alternate screen so the
+  shell's own output cannot land in the live region.
   Uncatchable SIGSTOP and a REPL killed while stopped are best-effort and
   documented, never implied.
 - **Replay isolation.** Replay is read-only and must not alter the session run
@@ -467,11 +468,12 @@ owns the invariants that walkthrough must not contradict.
 - **Stopping or exiting with the terminal still owned.** Stopping before
   releasing raw mode, the cursor, mouse reporting, or the alternate screen;
   assuming `RestoreTerminal` restores every mode (it restores bracketed paste
-  and focus reporting, but not mouse reporting); stopping with SIGTSTP after the
-  runtime has taken it, which is swallowed; killing the engine instead of pausing
-  it with the process group; or letting a shell's job-control output land in the
-  live region because the suspension was not parked on the alternate screen in
-  inline mode.
+  and focus reporting, but not mouse reporting), or calling `RestoreTerminal`
+  directly instead of the shared restore helper that restores mouse reporting;
+  stopping with SIGTSTP after the runtime has taken it, which is swallowed;
+  killing the engine instead of pausing it with the process group; or letting a
+  shell's job-control output land in the live region because the suspension was
+  not parked on the alternate screen in inline mode.
 
 ## Related docs
 
