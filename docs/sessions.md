@@ -288,6 +288,32 @@ the directory where it was started. Relative `-add-dir` paths resolve against
 that working directory, and cake ignores paths that do not exist or are not
 directories.
 
+### Program status
+
+On a terminal, cake-repl reports its turn state with the [Program Status
+Protocol](https://www.superlogical.com/rex/docs/build/program-status) (OSC 7501,
+revision 0.4), as a root record with `app=cake-repl` on every report and no
+`id`, `title`, or `progress`:
+
+- `idle` once at startup and immediately when the user cancels a running turn;
+  the canceled child may keep draining, but the status stays `idle`.
+- `working` when a live turn starts and while it is active, including across
+  the internal context-mismatch fork retry.
+- `done` when the turn settles successfully.
+- `error` when the turn settles as a failure. Its `msg` is the short generated
+  reason the REPL shows (for example `cake exited with code 2`), never stream,
+  prompt, tool, or captured stderr content.
+
+History hydration, stopping drains, the session browser, suggestions, and exit
+are not turn outcomes and emit no `done` or `error`; a turn-less exit emits no
+extra report. cake-repl sends no `blocked`, `clear`, or `progress` report and
+does no feature-detection query. Reports are best-effort, need no setting, and
+are written only to stdout when stdout is a terminal: redirected output,
+session records, stream-json events, and rendered timeline or status UI never
+carry them. `msg` values are collapsed to single spaces, trimmed, shortened on
+a UTF-8 boundary to the protocol's 2048-byte decoded limit, and base64-encoded;
+empty messages are omitted. The terminal title is independent and unchanged.
+
 ### Alternate screen and inline mode
 
 By default cake-repl renders in the alternate screen, which restores the

@@ -84,6 +84,8 @@ internal/suggest/        External prompt suggester: one documented subprocess an
   suggest.go             Args, Suggest: bounded subprocess lifecycle + document decoding.
 internal/watch/          Generic path-watch tracker for opt-in automatic turns.
   watch.go               Source paths, first-scan baseline, new-file events, prompt expansion.
+internal/programstatus/  OSC 7501 record formatting and ordered, TTY-gated emission.
+  programstatus.go       Record syntax, message normalization, base64, cursor-neutral writes.
 internal/app/            Bubble Tea state machine (the REPL itself).
   model.go               Model struct, layout, viewport wiring.
   composer.go            Composer scroll window: display-row measurement, cursor follow, and crop.
@@ -105,11 +107,12 @@ internal/version/        Binary version plus embedded revision and commit time.
 ```
 
 Dependency direction is one-way: `app` depends on `cake`, `suggest`, `watch`,
-`childproc`, and `ui`; `cake`, `suggest`, `watch`, and `ui` depend on neither
-`app` nor each other. `cake` and `suggest` also use the leaf
-`internal/childproc` package for the shared session boundary, process outcome
-classification, and bounded stdout/stderr buffers. `watch` is a pure filesystem
-tracker. Keep it that way.
+`childproc`, `programstatus`, and `ui`; `cake`, `suggest`, `watch`,
+`programstatus`, and `ui` depend on neither `app` nor each other. `cake` and
+`suggest` also use the leaf `internal/childproc` package for the shared session
+boundary, process outcome classification, and bounded stdout/stderr buffers.
+`watch` is a pure filesystem tracker and `programstatus` is a pure formatter and
+best-effort stdout emitter. Keep it that way.
 
 ## Architectural invariants
 
@@ -261,6 +264,13 @@ tracker. Keep it that way.
   cache key, and every cached timeline row through the timeline invalidation
   path, preserving the composer and viewport. `-no-color` remains neutral and
   styling-free.
+- **Program status is model-owned and out-of-band.** The model owns the current
+  OSC 7501 state and a monotonic sequence; `internal/programstatus` owns record
+  syntax, `msg` normalization, base64 encoding, the stdout TTY gate, and
+  best-effort ordered writes. Reports are cursor-neutral, never enter the
+  timeline, status line, session records, stream-json, or redirected output,
+  and the emitter's sequence check drops a stale transition so an older write
+  cannot replace a newer state. The terminal title remains a separate surface.
 - **One mutating cake run at a time.** Submitting while a task runs is rejected;
   the model tracks a single live `*cake.Run`. The read-only project-trust probe
   and session listing are separate bounded diagnostics; neither mutates a

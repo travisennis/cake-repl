@@ -78,7 +78,12 @@ above the REPL. `-theme auto` (the default) follows the terminal background;
 switches it at runtime (`auto` re-detects on focus regain and resume).
 `-no-color`/`NO_COLOR` disable styling. A bare `-resume`/`-fork` needs cake's
 read-only session listing; older builds warn and stay usable. `/sessions`
-browses this directory's sessions. Terminal markers and suspend recovery:
+browses this directory's sessions. On a terminal, cake-repl emits OSC 7501
+Program Status Protocol (revision 0.4) root records (`app=cake-repl`) for
+`idle` (startup and user cancel), `working`, `done`, and `error` (generated
+sink-safe messages only), best-effort and only when stdout is a terminal;
+redirected output and rendered UI never carry the sequence. Terminals that
+ignore it discard it. Terminal markers, program status, and suspend recovery:
 [sessions](docs/sessions.md#terminal-and-lifecycle).
 
 ## How it works

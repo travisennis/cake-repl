@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/travisennis/cake-repl/internal/cake"
+	"github.com/travisennis/cake-repl/internal/programstatus"
 	"github.com/travisennis/cake-repl/internal/ui"
 )
 
@@ -249,12 +250,19 @@ func (m Model) quit() (Model, tea.Cmd) {
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "canceling prompt suggestion, then exiting…"})
 		}
 	}
-	m.cancelRun()
+	statusCmd := m.cancelRun()
 	m.cancelReplay()
 	m.cancelSuggestion()
 	m.cancelSessionList()
 	m.syncViewport()
-	return m.afterPresentationChange()
+	next, cmd := m.afterPresentationChange()
+	if statusCmd == nil {
+		return next, cmd
+	}
+	if cmd == nil {
+		return next, statusCmd
+	}
+	return next, tea.Batch(statusCmd, cmd)
 }
 
 func (m Model) afterPresentationChange() (Model, tea.Cmd) {
@@ -286,8 +294,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.CancelQuit):
 		if m.runBusy() {
-			m.cancelRun()
-			return m, m.titleCmd()
+			statusCmd := m.cancelRun()
+			return m, tea.Batch(m.titleCmd(), statusCmd)
 		}
 		return m.quit()
 
@@ -442,8 +450,9 @@ func (m Model) startNewSession() (tea.Model, tea.Cmd) {
 	busy := m.runBusy() || m.replayBusy()
 	m.session.Reset()
 	m.watch.queue = nil
+	var statusCmd tea.Cmd
 	if m.runBusy() {
-		m.cancelRun()
+		statusCmd = m.cancelRun()
 	}
 	if m.replayBusy() {
 		m.cancelReplay()
@@ -457,9 +466,9 @@ func (m Model) startNewSession() (tea.Model, tea.Cmd) {
 	m.native.reset()
 	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "New session"})
 	if busy {
-		return m, m.titleCmd()
+		return m, tea.Batch(m.titleCmd(), statusCmd)
 	}
-	return m, nil
+	return m, statusCmd
 }
 
 func (m Model) toggleToolOutput() (tea.Model, tea.Cmd) {
@@ -826,7 +835,7 @@ func (m Model) startRunCmd(prompt string, opts cake.Options, record bool) (Model
 	run, err := cake.Start(opts)
 	if err != nil {
 		m.appendItem(ui.Item{Kind: ui.KindError, Text: err.Error()})
-		return m, nil
+		return m, m.reportProgramStatus(programstatus.Error, err.Error())
 	}
 	if opts.Mode == cake.RunFresh {
 		m.session.Creation = controlsFromOptions(opts)
@@ -854,7 +863,8 @@ func (m Model) startRunCmd(prompt string, opts cake.Options, record bool) (Model
 	m.clearSuggestion()
 	m.layout()
 	m.followComposerCursor()
-	return m, tea.Batch(m.spin.Tick, waitForRun(run, key), m.titleCmd())
+	statusCmd := m.reportProgramStatus(programstatus.Working, "")
+	return m, tea.Batch(m.spin.Tick, waitForRun(run, key), m.titleCmd(), statusCmd)
 }
 
 func (m Model) forkRetryOptions(sourceID string) cake.Options {
@@ -1147,13 +1157,18 @@ func (m Model) finishRunKey(key operationKey, res cake.Result) (tea.Model, tea.C
 	}
 
 	result := outcomeSuccess
+	statusState := programstatus.Done
+	statusMessage := ""
 	switch {
 	case res.Canceled:
 		result = outcomeCanceled
+		statusState = programstatus.Idle
 		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "canceled"})
 	case res.Err != nil:
 		result = outcomeFailure
-		m.appendItem(ui.Item{Kind: ui.KindError, Text: "cake failed: " + res.Err.Error()})
+		statusState = programstatus.Error
+		statusMessage = "cake failed: " + res.Err.Error()
+		m.appendItem(ui.Item{Kind: ui.KindError, Text: statusMessage})
 	case res.ContextMismatch() && key.sessionID != "" && !m.cfg.NoSession:
 		m.session.OnRunEnded()
 		m.syncViewport()
@@ -1163,16 +1178,22 @@ func (m Model) finishRunKey(key operationKey, res cake.Result) (tea.Model, tea.C
 		return m.retryFork(key.sessionID)
 	case res.ExitCode != 0:
 		result = outcomeFailure
-		text := fmt.Sprintf("cake exited with code %d", res.ExitCode)
+		statusState = programstatus.Error
+		statusMessage = fmt.Sprintf("cake exited with code %d", res.ExitCode)
+		text := statusMessage
 		if res.Stderr != "" {
 			text += "\n" + ui.TrimForDisplay(res.Stderr, m.cfg.OutputLimit)
 		}
 		m.appendItem(ui.Item{Kind: ui.KindError, Text: text})
 	case !m.sawComplete:
 		result = outcomeFailure
-		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "cake exited before completing the task"})
+		statusState = programstatus.Error
+		statusMessage = "cake exited before completing the task"
+		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: statusMessage})
 	case m.session.LastComplete == nil || m.session.LastComplete.IsError:
 		result = outcomeFailure
+		statusState = programstatus.Error
+		statusMessage = "task failed"
 	}
 	m.sawComplete = false
 	m.runOutcome = result
@@ -1181,11 +1202,22 @@ func (m Model) finishRunKey(key operationKey, res cake.Result) (tea.Model, tea.C
 	m.session.OnRunEnded()
 
 	m.syncViewport()
+	statusCmd := m.reportProgramStatus(statusState, statusMessage)
 	if m.exiting() {
-		return m.maybeQuit()
+		next, cmd := m.maybeQuit()
+		if statusCmd == nil {
+			return next, cmd
+		}
+		if cmd == nil {
+			return next, statusCmd
+		}
+		return next, tea.Sequence(statusCmd, cmd)
 	}
 
 	var cmds []tea.Cmd
+	if statusCmd != nil {
+		cmds = append(cmds, statusCmd)
+	}
 	if m.completedTurn() && !m.watchQueued() {
 		next, cmd := m.maybeStartSuggestion()
 		m = next

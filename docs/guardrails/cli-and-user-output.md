@@ -395,6 +395,26 @@ renders it in plain text like every other surface.
   UUID instead, so the id can be reused for `-resume`/`-fork` while the status
   line and timeline keep the shortened form (a warning when the REPL knows
   neither a reported session id nor a resume pin yet).
+- **Terminal status reports.** On a terminal, cake-repl emits OSC 7501
+  Program Status Protocol revision 0.4 root records with `app=cake-repl` on
+  every report, no `id`, `state` first, and `ESC \` termination: `idle` once at
+  startup and immediately on user cancel (draining stays `idle`), `working`
+  when a live turn starts and throughout internal retries, `done` after a
+  settled successful turn, and `error` after a settled failure with a generated
+  `msg`. There is no `blocked`, `clear`, `progress`, `title`, or feature
+  detection query. `msg` is generated text only, never raw prompt, assistant,
+  tool, stream, or captured stderr content; control characters and whitespace
+  runs collapse to one space, the ends are trimmed, text is shortened on a
+  UTF-8 boundary to 2048 decoded bytes, standard-base64 encoded as one line,
+  and omitted when empty. Reports need no flag or config, are best-effort, and
+  never enter session records, stream-json, redirected output, or rendered UI.
+  The existing `stdoutIsTerminal` gate in `main` is the only enablement; writes
+  go to stdout through a `tea.Cmd` emitter, are cursor-neutral so alt-screen and
+  `-inline` frames stay intact, and carry a model-owned sequence so a stale
+  state cannot overwrite a newer one. Non-turn states — history hydration,
+  stopping drains, the browser, suggestions, and exiting — and turn-less exits
+  emit no spurious outcome. The terminal title and `main`'s exit title reset
+  stay separate and never emit a status report.
 - **Live-region repaint.** A change to the live region's visible content — a
   timeline push, or a key that can reshape the composer — arms a whole-frame
   repaint, scheduled at most once per 300 ms, so a screen the terminal scrolled

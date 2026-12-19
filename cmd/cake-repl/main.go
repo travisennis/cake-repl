@@ -20,6 +20,7 @@ import (
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/childproc"
 	"github.com/travisennis/cake-repl/internal/config"
+	"github.com/travisennis/cake-repl/internal/programstatus"
 	"github.com/travisennis/cake-repl/internal/version"
 )
 
@@ -393,6 +394,7 @@ func run() (err error) {
 	if err = freezeRelativeDataDir(cfg.Cwd); err != nil {
 		return err
 	}
+	cfg.ProgramStatus = programstatus.NewEmitter(os.Stdout, stdoutIsTerminal)
 	if !explicit["config"] && !*f.noConfig {
 		cfg.ReloadProjectHelpers = projectHelpers
 	}

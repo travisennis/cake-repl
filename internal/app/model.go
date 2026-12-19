@@ -19,6 +19,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/childproc"
+	"github.com/travisennis/cake-repl/internal/programstatus"
 	"github.com/travisennis/cake-repl/internal/ui"
 )
 
@@ -49,6 +50,7 @@ type Config struct {
 	DebugLog             io.Writer
 	Runs                 *cake.Registry
 	Children             *childproc.Registry
+	ProgramStatus        *programstatus.Emitter
 	HistoryFile          string
 	OutputLimit          int
 	MaxTimelineItems     int
@@ -150,6 +152,7 @@ type Model struct {
 	sawComplete   bool
 	runOutcome    outcome
 	runGeneration sessionGeneration
+	status        programStatusState
 
 	exitPhase  phase
 	native     nativeCompactionState
@@ -216,6 +219,7 @@ func New(cfg Config) Model {
 		pendingCalls:    map[string]*ui.ToolBlock{},
 		toolOutputMode:  ui.ToolOutputIntent,
 		session:         newSessionState(cfg.InitialMode, cfg.ResumeID),
+		status:          initialProgramStatusState(),
 		turn: turnSelection{
 			Model:           cfg.Model,
 			Profile:         cfg.Profile,
@@ -338,8 +342,13 @@ func (m *Model) cancelReplay() {
 	m.replay.cancel()
 }
 
-func (m *Model) cancelRun() {
+func (m *Model) cancelRun() tea.Cmd {
+	active := m.runOp.active()
 	m.runOp.cancel()
+	if !active {
+		return nil
+	}
+	return m.reportProgramStatus(programstatus.Idle, "")
 }
 
 func (m Model) SessionData() (sessionID, cwd string) {
@@ -356,6 +365,7 @@ func (m Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{
 		textarea.Blink,
 		m.titleCmd(),
+		m.initialProgramStatusCmd(),
 	}
 	if !m.trustDeferred {
 		if cmd := startTrustProbeCmd(m.cfg); cmd != nil {
