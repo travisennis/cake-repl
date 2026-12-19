@@ -53,6 +53,8 @@ type Config struct {
 	OutputLimit          int
 	MaxTimelineItems     int
 	ToolColor            bool
+	Appearance           ui.Appearance
+	Background           *ui.RGB
 	Inline               bool
 	Suggestions          SuggestionConfig
 	Watch                WatchConfig
@@ -168,7 +170,7 @@ type Model struct {
 }
 
 func New(cfg Config) Model {
-	th := ui.DefaultTheme()
+	th := ui.NewTheme(cfg.Appearance, cfg.Background)
 	th.ToolColor = cfg.ToolColor
 
 	input := textarea.New()

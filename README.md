@@ -73,7 +73,9 @@ cake-repl -cake-bin ../cake/target/debug/cake
 ```
 
 The alternate screen is the default; `-inline` keeps recent history visible
-above the REPL. A bare `-resume`/`-fork` needs cake's read-only session listing;
+above the REPL. `-theme auto` (the default) follows the terminal background;
+`-theme light` or `-theme dark` forces a palette, and `-no-color`/`NO_COLOR`
+disable styling. A bare `-resume`/`-fork` needs cake's read-only session listing;
 older builds warn and stay usable. `/sessions` browses this directory's
 sessions. Terminal markers and suspend recovery:
 [sessions](docs/sessions.md#terminal-and-lifecycle).
@@ -110,6 +112,7 @@ starter to `$XDG_CONFIG_HOME/cake-repl/config.toml` (default:
 cake-bin = "cake"
 model = "gpt-4"
 profile = "fast"
+theme = "auto"
 output-limit = 2000
 tool-color = false
 
@@ -122,10 +125,14 @@ enabled = false
 
 Context compaction is configured in Cake's `settings.toml`, not cake-repl; old
 cake-repl `[compaction]` settings are ignored with a warning. Precedence:
-hardcoded defaults < XDG config < `.cake-repl.toml` < CLI flags. The
-automatically loaded project-local layer may only disable suggestions and
-watches; it cannot select executables or enable or tune them. Full keys, init
-behavior, and the exact trusted rule: [configuration](docs/config.md).
+hardcoded defaults < XDG config < `.cake-repl.toml` < CLI flags. For helper
+settings, the automatically loaded project-local layer may only disable
+suggestions and watches; it cannot select executables or enable or tune them.
+`theme` (`auto`, `light`, or `dark`) may be set in either config layer;
+automatic detection is tmux-aware, queries the terminal background when
+appropriate, and falls back to `COLORFGBG`, using a neutral terminal-palette
+appearance when unknown. Full keys, init behavior, appearance behavior, and the
+exact trusted rule: [configuration](docs/config.md).
 
 ## Reference
 
@@ -139,6 +146,7 @@ behavior, and the exact trusted rule: [configuration](docs/config.md).
 | `-no-session` | do not save the cake session to disk |
 | `-model <name>` | initial model for the first prompt; `/model` changes it |
 | `-profile <name>` | initial profile for the first prompt; `/profile` changes it |
+| `-theme <mode>` | terminal appearance: `auto` (detect background), `light`, or `dark` (default: `auto`) |
 | `-add-dir <dir>` | add a read-only directory to cake's sandbox; repeatable |
 | `-toolbox <dir>` | add a directory of user-defined cake tools; repeatable |
 | `-sandbox <policy>` | sandbox policy passed to cake (default: `workspace-write-interactive`) |

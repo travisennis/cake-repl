@@ -66,6 +66,8 @@ scope unless the cake contract itself has changed. See
 
 ```
 cmd/cake-repl/main.go    Entry point: flag parsing, validation, Bubble Tea program startup.
+cmd/cake-repl/appearance.go  `-theme` validation and startup light/dark/neutral appearance resolution.
+cmd/cake-repl/background_*.go  Platform terminal-background probe (tmux/OSC 11/COLORFGBG).
 cmd/cake-repl/init.go    `init` command: writes the commented default XDG config file.
 cmd/cake-repl/suspend.go Terminal release/restore around an external SIGTSTP (POSIX).
 internal/config/         TOML config-file loading and the default-config template for REPL startup defaults.
@@ -243,7 +245,10 @@ tracker. Keep it that way.
   can start. Old cake-repl `[compaction]` settings are ignored with a startup
   warning pointing to Cake's settings. A relative `CAKE_DATA_DIR` is frozen
   against the startup run directory before replay, so both children use one
-  store.
+  store. The `theme`/`-theme` choice resolves before the TUI starts to an
+  explicit light, dark, or neutral appearance plus an optional queried
+  background RGB; terminal probing stays in `cmd/cake-repl`, and `internal/ui`
+  renders purely from that state.
 - **One mutating cake run at a time.** Submitting while a task runs is rejected;
   the model tracks a single live `*cake.Run`. The read-only project-trust probe
   and session listing are separate bounded diagnostics; neither mutates a

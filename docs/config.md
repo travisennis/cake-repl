@@ -40,9 +40,10 @@ config paths are in use, the safe helper opt-outs in that directory's
 
 ## Trusted vs project-local
 
-The automatically loaded `.cake-repl.toml` is an untrusted project layer. It
-may only disable helpers; it cannot select executables, enable or tune helpers,
-or select a metered helper's model, profile, or reasoning effort.
+For helper settings, the automatically loaded `.cake-repl.toml` is an untrusted
+project layer: it may only disable helpers, and it cannot select executables,
+enable or tune helpers, or select a metered helper's model, profile, or
+reasoning effort.
 
 - `cake-bin` is ignored with a plain startup warning naming the file and key.
 - `compaction` is not supported in cake-repl anymore. Any `[compaction]` table
@@ -75,6 +76,10 @@ model = "gpt-4"
 
 # Behavior profile passed through to cake
 profile = "fast"
+
+# Terminal appearance: auto detects the terminal background; light and dark
+# force a palette (default: auto). -no-color and NO_COLOR disable styling.
+theme = "auto"
 
 # Truncate tool output after this many bytes, cut on rune boundaries
 # (default: 2000)
@@ -113,6 +118,27 @@ interval = "1s"
 # pattern = "*.json"
 # prompt = "A subagent report may be waiting. Call the subagent tool with action \"status\" to collect unread reports, then act on them."
 ```
+
+## Appearance
+
+`theme` accepts `auto`, `light`, or `dark` and defaults to `auto`; `-theme`
+overrides the config value. In `auto`, cake-repl resolves the appearance from
+the terminal background, not the operating system appearance. Inside tmux it
+first reads tmux's detected client theme and does not send an OSC query;
+outside tmux it queries the terminal background with OSC 11. If either path is
+unknown, it falls back to `COLORFGBG`. If detection is still unknown, it uses a
+neutral terminal-palette appearance with default foreground, ANSI colors,
+bold/underline, and no filled surfaces instead of assuming dark.
+
+Light and dark palettes give every semantic role explicit values, and Markdown
+and syntax-highlighted code blocks are generated from the resolved palette.
+In TrueColor, the user-message surface is derived from a queried background
+and omitted when no background is known; ANSI-256 uses the palette's light or
+dark surface for those appearances, ANSI-16 uses faint for muted theme roles
+and the ANSI muted color for Markdown roles, and the neutral appearance omits
+the fill. `-no-color` and a non-empty `NO_COLOR` environment variable disable
+styling and take priority over `theme`. Invalid `theme` values are rejected at
+startup. Both XDG and project-local config may set `theme`.
 
 ## Merge order
 

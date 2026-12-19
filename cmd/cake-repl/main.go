@@ -191,6 +191,7 @@ type startupFlags struct {
 	noSession        *bool
 	model            *string
 	profile          *string
+	theme            *string
 	tools            *string
 	noTools          *bool
 	addDirs          stringList
@@ -220,6 +221,7 @@ func bindFlags(fs *flag.FlagSet) *startupFlags {
 	f.noSession = fs.Bool("no-session", false, "do not save the cake session to disk")
 	f.model = fs.String("model", "", "model name passed through to cake")
 	f.profile = fs.String("profile", "", "behavior profile passed through to cake")
+	f.theme = fs.String("theme", "auto", "terminal appearance: auto, light, or dark")
 	f.tools = fs.String("tools", "", "comma-separated tool names passed through to cake (restricts the session to these tools)")
 	f.noTools = fs.Bool("no-tools", false, "expose no tools to cake")
 	fs.Var(&f.addDirs, "add-dir", "directory to add to cake's sandbox as read-only (repeatable)")
@@ -284,6 +286,16 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, warnings io.Writ
 		Inline:           *f.inline,
 	}
 	applyConfigFile(&cfg, cfgFile, explicit)
+
+	themeSelection := *f.theme
+	if !explicit["theme"] && cfgFile != nil && cfgFile.Theme != "" {
+		themeSelection = cfgFile.Theme
+	}
+	theme, err := normalizeTheme(themeSelection)
+	if err != nil {
+		return app.Config{}, err
+	}
+	cfg.Appearance, cfg.Background = resolveAppearance(theme)
 
 	suggestions := config.MergeSuggestions(config.DefaultSuggestions(), cfgFile)
 	if validateErr := suggestions.Validate(); validateErr != nil {
@@ -630,6 +642,7 @@ func applyConfigFile(cfg *app.Config, cfgFile *config.Config, explicit map[strin
 var resumeHintDisplayFlags = map[string]bool{
 	"inline":             true,
 	"no-color":           true,
+	"theme":              true,
 	"tool-color":         true,
 	"version":            true,
 	"debug-log":          true,

@@ -119,7 +119,11 @@ func parseTurnSelectionArg(rest string) (string, bool) {
 	return fields[0], true
 }
 
-const HelpText = `commands
+const HelpText = `appearance
+  -theme <mode>     auto (default), light, or dark; auto follows the terminal background
+  -no-color         disable styling (NO_COLOR is also honored)
+
+commands
   /help            show this help
   /exit /quit /q   exit (cancels a running task or hydration first)
   /new             start a fresh cake session on the next prompt

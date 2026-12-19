@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
+	chromastyles "github.com/alecthomas/chroma/v2/styles"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/glamour/ansi"
 	"github.com/charmbracelet/glamour/styles"
@@ -13,13 +16,14 @@ import (
 )
 
 var (
-	mdMu       sync.Mutex
-	mdRenderer *glamour.TermRenderer
-	mdWidth    int
-	mdProfile  termenv.Profile
+	mdMu         sync.Mutex
+	mdRenderer   *glamour.TermRenderer
+	mdWidth      int
+	mdProfile    termenv.Profile
+	mdAppearance Appearance
 )
 
-func RenderMarkdown(text string, width int) string {
+func RenderMarkdown(text string, width int, appearance Appearance) string {
 	if strings.TrimSpace(text) == "" {
 		return text
 	}
@@ -30,7 +34,7 @@ func RenderMarkdown(text string, width int) string {
 	profile := lipgloss.ColorProfile()
 
 	mdMu.Lock()
-	r := getRendererLocked(width, profile)
+	r := getRendererLocked(width, profile, appearance)
 	if r == nil {
 		mdMu.Unlock()
 		return lipgloss.NewStyle().Width(width).Render(text)
@@ -57,16 +61,24 @@ func RenderMarkdown(text string, width int) string {
 	return hyperlink.Add(scrubKeepingSGR(out, ""), text)
 }
 
-func getRendererLocked(width int, profile termenv.Profile) *glamour.TermRenderer {
-	if mdRenderer != nil && mdWidth == width && mdProfile == profile {
+func getRendererLocked(width int, profile termenv.Profile, appearance Appearance) *glamour.TermRenderer {
+	if mdRenderer != nil && mdWidth == width && mdProfile == profile && mdAppearance == appearance {
 		return mdRenderer
 	}
 
-	r, err := glamour.NewTermRenderer(
+	if profile != termenv.Ascii {
+		delete(chromastyles.Registry, "charm")
+	}
+
+	opts := []glamour.TermRendererOption{
 		glamour.WithWordWrap(width),
 		glamour.WithColorProfile(profile),
-		glamour.WithStyles(markdownStyle(profile)),
-	)
+		glamour.WithStyles(markdownStyle(profile, appearance)),
+	}
+	if profile != termenv.Ascii {
+		opts = append(opts, glamour.WithChromaFormatter(chromaFormatter(profile, appearance)))
+	}
+	r, err := glamour.NewTermRenderer(opts...)
 	if err != nil {
 		return nil
 	}
@@ -74,10 +86,115 @@ func getRendererLocked(width int, profile termenv.Profile) *glamour.TermRenderer
 	mdRenderer = r
 	mdWidth = width
 	mdProfile = profile
+	mdAppearance = appearance
 	return r
 }
 
-func markdownStyle(profile termenv.Profile) ansi.StyleConfig {
+func chromaFormatter(profile termenv.Profile, appearance Appearance) string {
+	if appearance == AppearanceNeutral || profile == termenv.ANSI {
+		return "terminal16"
+	}
+	if profile == termenv.ANSI256 {
+		return "terminal256"
+	}
+	return "terminal16m"
+}
+
+func chromaPrimitive(profile termenv.Profile, palette themePalette, c colorValue) ansi.StylePrimitive {
+	value := ""
+	switch {
+	case palette.neutral:
+		value = ansi16ChromaHex(c.ansi)
+	case profile == termenv.TrueColor:
+		value = c.trueColor
+	case profile == termenv.ANSI256:
+		value = ansi256ChromaHex(c.ansi256)
+	case profile == termenv.ANSI:
+		value = ansi16ChromaHex(c.ansi)
+	}
+	if value == "" {
+		return ansi.StylePrimitive{}
+	}
+	return ansi.StylePrimitive{Color: &value}
+}
+
+func ansi16ChromaHex(value string) string {
+	index, err := strconv.Atoi(value)
+	if err != nil || index < 0 || index > 15 {
+		return ""
+	}
+	return ansi256ChromaHex(value)
+}
+
+func ansi256ChromaHex(value string) string {
+	index, err := strconv.Atoi(value)
+	if err != nil || index < 0 || index > 255 {
+		return ""
+	}
+	table := [16]string{
+		"#000000", "#800000", "#008000", "#808000",
+		"#000080", "#800080", "#008080", "#c0c0c0",
+		"#808080", "#ff0000", "#00ff00", "#ffff00",
+		"#0000ff", "#ff00ff", "#00ffff", "#ffffff",
+	}
+	if index < len(table) {
+		return table[index]
+	}
+	if index < 232 {
+		index -= 16
+		levels := [6]uint8{0, 95, 135, 175, 215, 255}
+		r := levels[index/36]
+		g := levels[(index/6)%6]
+		b := levels[index%6]
+		return fmt.Sprintf("#%02x%02x%02x", r, g, b)
+	}
+	gray := uint8(8 + 10*(index-232))
+	return fmt.Sprintf("#%02x%02x%02x", gray, gray, gray)
+}
+
+func chromaPalette(profile termenv.Profile, palette themePalette) *ansi.Chroma {
+	italic := true
+	bold := true
+	underline := true
+	class := chromaPrimitive(profile, palette, palette.accent)
+	class.Bold = &bold
+	class.Underline = &underline
+	return &ansi.Chroma{
+		Text:                chromaPrimitive(profile, palette, palette.text),
+		Error:               chromaPrimitive(profile, palette, palette.errorColor),
+		Comment:             chromaPrimitive(profile, palette, palette.muted),
+		CommentPreproc:      chromaPrimitive(profile, palette, palette.hook),
+		Keyword:             chromaPrimitive(profile, palette, palette.toolHeader),
+		KeywordReserved:     chromaPrimitive(profile, palette, palette.hook),
+		KeywordNamespace:    chromaPrimitive(profile, palette, palette.info),
+		KeywordType:         chromaPrimitive(profile, palette, palette.assistant),
+		Operator:            chromaPrimitive(profile, palette, palette.warning),
+		Punctuation:         chromaPrimitive(profile, palette, palette.muted),
+		Name:                chromaPrimitive(profile, palette, palette.text),
+		NameBuiltin:         chromaPrimitive(profile, palette, palette.assistant),
+		NameTag:             chromaPrimitive(profile, palette, palette.toolHeader),
+		NameAttribute:       chromaPrimitive(profile, palette, palette.info),
+		NameClass:           class,
+		NameConstant:        chromaPrimitive(profile, palette, palette.warning),
+		NameDecorator:       chromaPrimitive(profile, palette, palette.hook),
+		NameException:       chromaPrimitive(profile, palette, palette.errorColor),
+		NameFunction:        chromaPrimitive(profile, palette, palette.assistant),
+		NameOther:           chromaPrimitive(profile, palette, palette.text),
+		Literal:             chromaPrimitive(profile, palette, palette.warning),
+		LiteralNumber:       chromaPrimitive(profile, palette, palette.info),
+		LiteralDate:         chromaPrimitive(profile, palette, palette.assistant),
+		LiteralString:       chromaPrimitive(profile, palette, palette.stringColor),
+		LiteralStringEscape: chromaPrimitive(profile, palette, palette.accent),
+		GenericDeleted:      chromaPrimitive(profile, palette, palette.errorColor),
+		GenericEmph:         ansi.StylePrimitive{Italic: &italic},
+		GenericInserted:     chromaPrimitive(profile, palette, palette.stringColor),
+		GenericStrong:       ansi.StylePrimitive{Bold: &bold},
+		GenericSubheading:   chromaPrimitive(profile, palette, palette.muted),
+		Background:          ansi.StylePrimitive{},
+	}
+}
+
+func markdownStyle(profile termenv.Profile, appearance Appearance) ansi.StyleConfig {
 	if profile == termenv.Ascii {
 		style := styles.ASCIIStyleConfig
 		style.Code.Prefix = "`"
@@ -86,28 +203,59 @@ func markdownStyle(profile termenv.Profile) ansi.StyleConfig {
 	}
 
 	style := styles.DarkStyleConfig
-	accent, info, warning, muted := "6", "4", "3", "8"
+	if appearance == AppearanceLight {
+		style = styles.LightStyleConfig
+	}
+
+	palette := paletteFor(appearance)
+	accent := paletteColor(profile, palette.neutral, palette.assistant)
+	info := paletteColor(profile, palette.neutral, palette.info)
+	warning := paletteColor(profile, palette.neutral, palette.warning)
+	muted := paletteColor(profile, palette.neutral, palette.muted)
 	zero, one := uint(0), uint(1)
-	bold, underline, faint := true, true, true
+	bold, underline := true, true
 
 	style.Document.Color = nil
+	style.Document.BackgroundColor = nil
+	style.Document.Faint = nil
 	style.Document.Margin = &zero
 	style.Heading.Color = &accent
-	style.H1.Prefix = "# "
-	style.H1.Suffix = ""
+	style.Heading.BackgroundColor = nil
+	style.Heading.Faint = nil
+	style.Heading.Bold = &bold
 	style.H1.Color = &accent
 	style.H1.BackgroundColor = nil
+	style.H1.Prefix = "# "
+	style.H1.Suffix = ""
 	style.H1.Bold = &bold
-	style.BlockQuote.Color = &muted
-	style.BlockQuote.Faint = &faint
-	style.Link.Color = &info
-	style.Link.Underline = &underline
-	style.LinkText.Color = &info
-	style.Code.Prefix = "`"
-	style.Code.Suffix = "`"
-	style.Code.Color = &warning
-	style.Code.BackgroundColor = nil
+	style.H2.Color = &accent
+	style.H2.BackgroundColor = nil
+	style.H3.Color = &accent
+	style.H3.BackgroundColor = nil
+	style.H4.Color = &accent
+	style.H4.BackgroundColor = nil
+	style.H5.Color = &accent
+	style.H5.BackgroundColor = nil
+	style.H6.Color = &accent
+	style.H6.BackgroundColor = nil
+
+	style.BlockQuote.StylePrimitive = ansi.StylePrimitive{Color: &muted}
+
+	ruleFormat := style.HorizontalRule.Format
+	style.HorizontalRule = ansi.StylePrimitive{Color: &muted, Format: ruleFormat}
+
+	style.Link = ansi.StylePrimitive{Color: &info, Underline: &underline}
+	style.LinkText = ansi.StylePrimitive{Color: &info, Bold: &bold}
+	style.Image = ansi.StylePrimitive{Color: &info, Underline: &underline}
+	imageFormat := style.ImageText.Format
+	style.ImageText = ansi.StylePrimitive{Color: &muted, Format: imageFormat}
+	style.Code.StylePrimitive = ansi.StylePrimitive{
+		Prefix: "`",
+		Suffix: "`",
+		Color:  &warning,
+	}
+	style.CodeBlock.StylePrimitive = ansi.StylePrimitive{Color: &muted}
 	style.CodeBlock.Margin = &one
-	style.HorizontalRule.Color = &muted
+	style.CodeBlock.Chroma = chromaPalette(profile, palette)
 	return style
 }

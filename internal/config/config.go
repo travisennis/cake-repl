@@ -15,6 +15,7 @@ import (
 type Config struct {
 	Model            string      `toml:"model"`
 	Profile          string      `toml:"profile"`
+	Theme            string      `toml:"theme"`
 	OutputLimit      int         `toml:"output-limit"`
 	MaxTimelineItems int         `toml:"max-timeline-items"`
 	CakeBin          string      `toml:"cake-bin"`
@@ -276,6 +277,9 @@ func Merge(dst, src *Config) *Config {
 	}
 	if src.Profile != "" {
 		dst.Profile = src.Profile
+	}
+	if src.Theme != "" {
+		dst.Theme = src.Theme
 	}
 	if src.OutputLimit != 0 {
 		dst.OutputLimit = src.OutputLimit

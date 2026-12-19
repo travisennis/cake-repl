@@ -19,6 +19,10 @@ const DefaultConfigTemplate = `# cake-repl config, created by cake-repl init.
 # model = "gpt-4"
 # profile = "fast"
 
+# Terminal appearance: "auto" detects the terminal background, "light" and
+# "dark" force a palette (default: "auto"). -no-color and NO_COLOR win.
+# theme = "auto"
+
 # Truncate tool output after this many bytes, cut on rune boundaries.
 # output-limit = 2000
 

@@ -76,7 +76,7 @@ func RenderItem(th Theme, it Item, width int, outputLimit int, toolOutputMode To
 	case KindUser:
 		return renderUser(th, it.Text, width)
 	case KindAssistant:
-		return th.Assistant.Render("Cake") + "\n" + RenderMarkdown(it.Text, width)
+		return th.Assistant.Render("Cake") + "\n" + RenderMarkdown(it.Text, width, th.Appearance)
 	case KindTool:
 		return renderTool(th, it.Tool, width, outputLimit, toolOutputMode)
 	case KindHook:
@@ -100,7 +100,7 @@ func renderUser(th Theme, text string, width int) string {
 	bodyWidth := width - 2
 	wrapped := lipgloss.NewStyle().Width(bodyWidth).Render(text)
 	rows := append([]string{"You"}, strings.Split(wrapped, "\n")...)
-	surface := userSurfaceEnabled()
+	surface := userSurfaceEnabled(th)
 	var b strings.Builder
 	for i, row := range rows {
 		if i > 0 {
@@ -121,7 +121,10 @@ func renderUser(th Theme, text string, width int) string {
 	return b.String()
 }
 
-func userSurfaceEnabled() bool {
+func userSurfaceEnabled(th Theme) bool {
+	if th.UserSurface == nil {
+		return false
+	}
 	switch lipgloss.ColorProfile() {
 	case termenv.ANSI256, termenv.TrueColor:
 		return true

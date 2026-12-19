@@ -1,9 +1,29 @@
 package ui
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"fmt"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+)
+
+type Appearance uint8
+
+const (
+	AppearanceNeutral Appearance = iota
+	AppearanceLight
+	AppearanceDark
+)
+
+type RGB struct {
+	R uint8
+	G uint8
+	B uint8
+}
 
 type Theme struct {
-	ToolColor bool
+	ToolColor  bool
+	Appearance Appearance
 
 	UserAccent  lipgloss.Style
 	UserSurface lipgloss.TerminalColor
@@ -27,42 +47,187 @@ type Theme struct {
 	Placeholder  lipgloss.Style
 }
 
-func DefaultTheme() Theme {
+type colorValue struct {
+	trueColor string
+	ansi256   string
+	ansi      string
+}
+
+type themePalette struct {
+	neutral bool
+
+	text        colorValue
+	stringColor colorValue
+	accent      colorValue
+	surface     colorValue
+	assistant   colorValue
+	toolHeader  colorValue
+	hook        colorValue
+	info        colorValue
+	errorColor  colorValue
+	warning     colorValue
+	muted       colorValue
+}
+
+var lightPalette = themePalette{
+	text:        colorValue{trueColor: "#24211E", ansi256: "235", ansi: "0"},
+	stringColor: colorValue{trueColor: "#2F6F44", ansi256: "28", ansi: "2"},
+	accent:      colorValue{trueColor: "#8A4D16", ansi256: "94", ansi: "3"},
+	surface:     colorValue{trueColor: "#F4EFE8", ansi256: "254", ansi: "7"},
+	assistant:   colorValue{trueColor: "#006D70", ansi256: "30", ansi: "6"},
+	toolHeader:  colorValue{trueColor: "#664593", ansi256: "54", ansi: "5"},
+	hook:        colorValue{trueColor: "#8E3B78", ansi256: "126", ansi: "5"},
+	info:        colorValue{trueColor: "#1E5AA8", ansi256: "25", ansi: "4"},
+	errorColor:  colorValue{trueColor: "#B42318", ansi256: "124", ansi: "1"},
+	warning:     colorValue{trueColor: "#8A5A00", ansi256: "130", ansi: "3"},
+	muted:       colorValue{trueColor: "#5F5750", ansi256: "240", ansi: "8"},
+}
+
+var darkPalette = themePalette{
+	text:        colorValue{trueColor: "#E6DFD7", ansi256: "254", ansi: "15"},
+	stringColor: colorValue{trueColor: "#9AD7A5", ansi256: "114", ansi: "10"},
+	accent:      colorValue{trueColor: "#EDBA83", ansi256: "222", ansi: "3"},
+	surface:     colorValue{trueColor: "#2D2823", ansi256: "236", ansi: "8"},
+	assistant:   colorValue{trueColor: "#78CDC5", ansi256: "116", ansi: "6"},
+	toolHeader:  colorValue{trueColor: "#C5A8EB", ansi256: "183", ansi: "5"},
+	hook:        colorValue{trueColor: "#E0A6D8", ansi256: "182", ansi: "13"},
+	info:        colorValue{trueColor: "#8CB4FF", ansi256: "111", ansi: "12"},
+	errorColor:  colorValue{trueColor: "#FF8A80", ansi256: "210", ansi: "9"},
+	warning:     colorValue{trueColor: "#F5D76E", ansi256: "221", ansi: "11"},
+	muted:       colorValue{trueColor: "#A39B93", ansi256: "246", ansi: "8"},
+}
+
+var neutralPalette = themePalette{
+	neutral:     true,
+	stringColor: colorValue{ansi: "2"},
+	accent:      colorValue{ansi: "3"},
+	assistant:   colorValue{ansi: "6"},
+	toolHeader:  colorValue{ansi: "5"},
+	hook:        colorValue{ansi: "5"},
+	info:        colorValue{ansi: "4"},
+	errorColor:  colorValue{ansi: "1"},
+	warning:     colorValue{ansi: "3"},
+	muted:       colorValue{ansi: "8"},
+}
+
+func paletteFor(appearance Appearance) themePalette {
+	switch appearance {
+	case AppearanceLight:
+		return lightPalette
+	case AppearanceDark:
+		return darkPalette
+	default:
+		return neutralPalette
+	}
+}
+
+func paletteColor(profile termenv.Profile, neutral bool, c colorValue) string {
+	if profile == termenv.Ascii {
+		return ""
+	}
+	if neutral {
+		return c.ansi
+	}
+	switch profile {
+	case termenv.TrueColor:
+		return c.trueColor
+	case termenv.ANSI256:
+		return c.ansi256
+	case termenv.ANSI:
+		return c.ansi
+	default:
+		return ""
+	}
+}
+
+func mutedStyle(profile termenv.Profile, palette themePalette) lipgloss.Style {
+	style := lipgloss.NewStyle()
+	switch profile {
+	case termenv.Ascii:
+		return style
+	case termenv.ANSI:
+		return style.Faint(true)
+	default:
+		return style.Foreground(lipgloss.Color(paletteColor(profile, palette.neutral, palette.muted)))
+	}
+}
+
+func userSurface(profile termenv.Profile, appearance Appearance, palette themePalette, background *RGB) lipgloss.TerminalColor {
+	if palette.neutral {
+		return nil
+	}
+	if profile == termenv.TrueColor {
+		if background == nil {
+			return nil
+		}
+		s := deriveSurface(*background, appearance)
+		return lipgloss.Color(fmt.Sprintf("#%02X%02X%02X", s.R, s.G, s.B))
+	}
+	if profile != termenv.ANSI256 {
+		return nil
+	}
+	value := paletteColor(profile, false, palette.surface)
+	if value == "" {
+		return nil
+	}
+	return lipgloss.Color(value)
+}
+
+func deriveSurface(background RGB, appearance Appearance) RGB {
+	target := RGB{R: 0x2D, G: 0x28, B: 0x23}
+	percent := 7
+	if appearance == AppearanceDark {
+		target = RGB{R: 0xF4, G: 0xEF, B: 0xE8}
+		percent = 16
+	}
+	return RGB{
+		R: blendComponent(background.R, target.R, percent),
+		G: blendComponent(background.G, target.G, percent),
+		B: blendComponent(background.B, target.B, percent),
+	}
+}
+
+func blendComponent(from, to uint8, percent int) uint8 {
+	value := (int(from)*(100-percent) + int(to)*percent + 50) / 100
+	if value < 0 {
+		return 0
+	}
+	if value > 255 {
+		return 255
+	}
+	return uint8(value)
+}
+
+func NewTheme(appearance Appearance, background *RGB) Theme {
+	profile := lipgloss.ColorProfile()
+	palette := paletteFor(appearance)
 	plain := lipgloss.NewStyle()
-	muted := plain.Faint(true)
-	teal := lipgloss.CompleteAdaptiveColor{
-		Light: lipgloss.CompleteColor{TrueColor: "#006D70", ANSI256: "30", ANSI: "6"},
-		Dark:  lipgloss.CompleteColor{TrueColor: "#78CDC5", ANSI256: "116", ANSI: "6"},
+	foreground := func(style lipgloss.Style, c colorValue) lipgloss.Style {
+		value := paletteColor(profile, palette.neutral, c)
+		if value == "" {
+			return style
+		}
+		return style.Foreground(lipgloss.Color(value))
 	}
-	amber := lipgloss.CompleteAdaptiveColor{
-		Light: lipgloss.CompleteColor{TrueColor: "#8A4D16", ANSI256: "94", ANSI: "3"},
-		Dark:  lipgloss.CompleteColor{TrueColor: "#EDBA83", ANSI256: "222", ANSI: "3"},
-	}
-	surface := lipgloss.CompleteAdaptiveColor{
-		Light: lipgloss.CompleteColor{TrueColor: "#F4EFE8", ANSI256: "254", ANSI: "7"},
-		Dark:  lipgloss.CompleteColor{TrueColor: "#2D2823", ANSI256: "236", ANSI: "8"},
-	}
-	violet := lipgloss.CompleteAdaptiveColor{
-		Light: lipgloss.CompleteColor{TrueColor: "#664593", ANSI256: "54", ANSI: "5"},
-		Dark:  lipgloss.CompleteColor{TrueColor: "#C5A8EB", ANSI256: "183", ANSI: "5"},
-	}
+	muted := mutedStyle(profile, palette)
 	return Theme{
-		UserAccent:   plain.Foreground(amber).Bold(true),
-		UserSurface:  surface,
-		Assistant:    plain.Foreground(teal).Bold(true),
-		ToolHeader:   plain.Foreground(violet),
+		Appearance:   appearance,
+		UserAccent:   foreground(plain, palette.accent).Bold(true),
+		UserSurface:  userSurface(profile, appearance, palette, background),
+		Assistant:    foreground(plain, palette.assistant).Bold(true),
+		ToolHeader:   foreground(plain, palette.toolHeader),
 		ToolArgs:     plain,
 		ToolDetail:   muted,
 		ToolOutput:   plain,
-		Hook:         plain.Foreground(lipgloss.Color("3")),
+		Hook:         foreground(plain, palette.hook),
 		Complete:     muted,
-		Error:        plain.Foreground(lipgloss.Color("1")).Bold(true),
-		Warning:      plain.Foreground(lipgloss.Color("3")),
-		Info:         plain,
+		Error:        foreground(plain, palette.errorColor).Bold(true),
+		Warning:      foreground(plain, palette.warning),
+		Info:         foreground(plain, palette.info),
 		Debug:        muted,
-		Activity:     plain.Foreground(violet).Bold(true),
+		Activity:     foreground(plain, palette.toolHeader).Bold(true),
 		Emphasis:     plain.Bold(true),
-		ModelName:    plain.Foreground(teal),
+		ModelName:    foreground(plain, palette.assistant),
 		PromptBorder: muted,
 		PromptHint:   muted,
 		Placeholder:  muted,

@@ -11,8 +11,9 @@ commands or help text (`internal/app/commands.go`), key bindings
   `-no-session`, `-model`, `-profile`, `-tools <names>`, `-no-tools`,
   `-add-dir <dir>` (repeatable), `-toolbox <dir>` (repeatable),
   `-sandbox <policy>`, `-no-skills`, `-skills <names>`,
-  `-system-prompt <path>`, `-cwd`, `-inline`, `-no-color`, `-debug-log`,
-  `-history-file`, `-config <path>`, `-no-config`, `-output-limit <n>`,
+  `-system-prompt <path>`, `-cwd`, `-inline`, `-theme <auto|light|dark>`,
+  `-no-color`, `-debug-log`, `-history-file`, `-config <path>`, `-no-config`,
+  `-output-limit <n>`,
   `-max-timeline-items <n>`, `-tool-color`, `-version`. Names, defaults, and
   validation (mutually exclusive `-fork`/`-resume`, mutually exclusive
   `-config`/`-no-config`, uuid shape, positional args rejected except the
@@ -50,8 +51,8 @@ commands or help text (`internal/app/commands.go`), key bindings
   template is a fully commented reference of the config shape below and
   changes no behavior until edited.
 - **Config file shape.** TOML config supports only stable REPL defaults:
-  `cake-bin`, `model`, `profile`, `output-limit`, `max-timeline-items`,
-  `tool-color`, the opt-in `[suggestions]` table (`enabled`,
+  `cake-bin`, `model`, `profile`, `theme`, `output-limit`,
+  `max-timeline-items`, `tool-color`, the opt-in `[suggestions]` table (`enabled`,
   `cake-suggest-bin`, `model`, `profile`, `reasoning-effort`), and the opt-in
   `[watch]` table (`enabled`, `interval`, and `sources[]` with `name`, `path`,
   `pattern`, `prompt`). Cake's native compaction is not configured in
@@ -156,7 +157,7 @@ renders it in plain text like every other surface.
   `-no-config`, `-cake-bin` when it was explicit, and `-cwd` when it was
   explicit) plus any pass-through flag that was an explicit override. A plain
   `-resume <id>` is therefore the normal hint. Display-only flags (`-inline`,
-  `-no-color`, `-debug-log`, `-history-file`, `-output-limit`,
+  `-theme`, `-no-color`, `-debug-log`, `-history-file`, `-output-limit`,
   `-max-timeline-items`, and `-tool-color`) are never emitted; boolean display
   flags do not consume the following token while the hint is reconstructed. The
   hint reflects the startup controls; a later `/model` or `/profile` change is
@@ -188,6 +189,25 @@ renders it in plain text like every other surface.
   The composer prompt and the user gutter/`You` share an amber accent. `Cake`
   and the model name use teal. Tool names and live activity use violet, with
   bold for the live activity.
+  Appearance is resolved separately from color capability by `-theme` or config
+  `theme` (`auto`, `light`, or `dark`; default `auto`; invalid values fail at
+  startup). In `auto`, inside tmux cake-repl reads tmux's detected client
+  theme and does not send an OSC query; outside tmux it queries the terminal
+  background with OSC 11. Either path falls back to `COLORFGBG` when unknown.
+  An unknown result resolves to a neutral terminal-palette appearance (default
+  foreground, ANSI colors, bold/underline, no hardcoded RGB or filled
+  surfaces), never dark by assumption. Light and dark palettes give every
+  `ui.Theme` semantic role explicit per-profile values; muted theme roles use
+  explicit colors for full-color profiles and faint only as the ANSI-16
+  fallback, while Markdown muted roles use the ANSI muted color in ANSI-16.
+  Markdown and Chroma styles are generated from the resolved palette, and the
+  Markdown renderer cache key includes appearance. In TrueColor, a queried
+  background derives the user-message surface; when no background is known
+  that fill is omitted. ANSI-256 uses the palette's light/dark surface for
+  those appearances, while ANSI-16 and neutral omit it. `-no-color` and a
+  non-empty `NO_COLOR` win and emit no styling. OSC-derived RGB is strictly
+  validated before any SGR is generated; raw terminal response bytes are never
+  embedded in output.
   The project and primary shortcut are bold. Separators and secondary hints are
   dim. Expanded tool output uses the terminal's normal intensity by default.
   A live reasoning event briefly changes the activity to `Thinking` until the
@@ -268,8 +288,9 @@ renders it in plain text like every other surface.
   recovered panic). That sequence is written only to a terminal, never into
   redirected output.
   `-no-color` /
-  `DefaultTheme` must keep producing usable ASCII output. Markdown renders via
-  glamour with compact REPL-themed headings, quotes, links, code, and emphasis;
+  the Ascii color profile must keep producing usable ASCII output. Markdown
+  renders via glamour with compact REPL-themed headings, quotes, links, code,
+  and emphasis;
   the ASCII profile uses text markers and strips all ANSI. Under a color profile,
   each visible ASCII `http(s)` URL, including one wrapped in markdown emphasis,
   is wrapped in a generated OSC 8 hyperlink naming that same URL, so a URL
@@ -383,6 +404,9 @@ renders it in plain text like every other surface.
 - For UI/output changes, capture a terminal screenshot for the handoff with the
   [`drive-tui`](../../.agents/skills/drive-tui/SKILL.md) skill: it launches the
   built binary in a headless tmux pane, so the procedure is repeatable.
+- For appearance/theme changes, capture forced `light`, `dark`, `auto`, and
+  unknown/neutral appearance under TrueColor, ANSI-256, ANSI-16, and
+  `-no-color`, including an OSC 11 response when probing changes.
 - For inline-mode changes, drive the real binary in a terminal at 80x24 and
   after a resize: check that history stays visible above the region, that the
   region respects the cap, and that exit leaves the timeline region and no
@@ -414,8 +438,10 @@ renders it in plain text like every other surface.
   and never interrupt the running turn; a draft holds the automatic turn.
   Skipping these gates spends quota and takes control away from the user.
 - **Color assumptions.** Don't hardcode escape codes; go through `internal/ui`
-  theme/lipgloss so `-no-color` (termenv `Ascii`) still works. Keep the user
-  surface to ANSI-256/TrueColor and preserve the gutter and `You` without color.
+  theme/lipgloss so `-no-color` (termenv `Ascii`) still works. Resolve
+  appearance explicitly rather than relying on lipgloss/termenv background
+  detection or assuming dark when unknown. Keep the user surface to
+  ANSI-256/TrueColor and preserve the gutter and `You` without color.
 - **Width/layout regressions.** The timeline owner keeps the items and their
   cached renders in step; width changes rebuild every row, `/clear` and a new
   session drop both, and `Ctrl+O` re-renders only tool rows. Don't bypass the
