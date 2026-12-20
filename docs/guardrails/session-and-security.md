@@ -562,8 +562,9 @@ owns the invariants that walkthrough must not contradict.
 - **Stopping or exiting with the terminal still owned.** Stopping before
   releasing raw mode, the cursor, mouse reporting, or the alternate screen;
   assuming `RestoreTerminal` restores every mode (it restores bracketed paste
-  and focus reporting, but not mouse reporting), or calling `RestoreTerminal`
-  directly instead of the shared restore helper that restores mouse reporting;
+  and any focus reporting the program enabled, but not mouse reporting), or
+  calling `RestoreTerminal` directly instead of the shared restore helper
+  that restores mouse reporting;
   stopping with SIGTSTP after the runtime has taken it, which is swallowed;
   killing the engine instead of pausing it with the process group; or letting a
   shell's job-control output land in the live region because the suspension was

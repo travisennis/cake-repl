@@ -304,14 +304,15 @@ best-effort stdout emitter. Keep it that way.
   renders purely from that state. At runtime `/theme [auto|light|dark]` changes
   the selected mode in `internal/app` without restarting the session. Forced
   modes stay pinned; `auto` re-resolves through the `cmd/cake-repl` query on
-  `/theme auto`, focus regain (`tea.WithReportFocus`/`FocusMsg`), and resume
-  (`SIGCONT`), with no periodic polling. A runtime OSC query releases Bubble
-  Tea's terminal and shares a gate with the POSIX suspend path, so it never
-  races Bubble Tea's input reader; validated RGB only reaches the palette. A
-  changed appearance rebuilds `Model.theme`, textarea styles, the Markdown
-  cache key, and every cached timeline row through the timeline invalidation
-  path, preserving the composer and viewport. `-no-color` remains neutral and
-  styling-free.
+  `/theme auto` and resume (`SIGCONT`), with no periodic polling and no
+  focus-regain trigger; focus reporting stays off because a focus refresh
+  releases the terminal and flickers the alternate screen. A runtime OSC query
+  releases Bubble Tea's terminal and shares a gate with the POSIX suspend path,
+  so it never races Bubble Tea's input reader; validated RGB only reaches the
+  palette. A changed appearance rebuilds `Model.theme`, textarea styles, the
+  Markdown cache key, and every cached timeline row through the timeline
+  invalidation path, preserving the composer and viewport. `-no-color` remains
+  neutral and styling-free.
 - **Program status is model-owned and out-of-band.** The model owns the current
   OSC 7501 state and a monotonic sequence; `internal/programstatus` owns record
   syntax, `msg` normalization, base64 encoding, the stdout TTY gate, and

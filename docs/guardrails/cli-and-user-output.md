@@ -93,14 +93,15 @@ commands or help text (`internal/app/commands.go`), key bindings
   clears the timeline. With no argument it reports the selected mode and
   resolved appearance (`theme: auto (light)`, `theme: light`, `theme: dark`);
   one mode sets the selection for the current REPL without writing config.
-  Forced `light`/`dark` stays pinned across focus changes and resume. `/theme`
-  with `auto` re-resolves now, and while the selected mode is `auto` a terminal
-  focus regain (`tea.WithReportFocus`/`FocusMsg`) or resume after suspend
-  (`SIGCONT`) starts a fresh resolution; there is no periodic polling. A
-  runtime OSC background query runs in a command, acquires the terminal gate
-  shared with suspend, releases Bubble Tea's terminal before reading
-  `/dev/tty`, restores it through the shared restore helper so mouse reporting
-  is re-enabled before the result is delivered, and never runs from
+  Forced `light`/`dark` stays pinned across resume. `/theme`
+  with `auto` re-resolves now, and while the selected mode is `auto` a resume
+  after suspend (`SIGCONT`) starts a fresh resolution; there is no periodic
+  polling and no focus-regain refresh (`tea.WithReportFocus` stays off because
+  a focus-triggered refresh releases the terminal and flickers the alternate
+  screen). A runtime OSC background query runs in a command, acquires the
+  terminal gate shared with suspend, releases Bubble Tea's terminal before
+  reading `/dev/tty`, restores it through the shared restore helper so mouse
+  reporting is re-enabled before the result is delivered, and never runs from
   Update/View while Bubble Tea owns input. A resolved appearance change rebuilds
   `Model.theme`, updates the textarea's focused and blurred prompt/placeholder
   styles, invalidates the Markdown renderer through its appearance cache key,
@@ -216,8 +217,8 @@ renders it in plain text like every other surface.
   startup), and `/theme [auto|light|dark]` changes it during the session
   without restarting it. An asynchronous appearance change never clears a
   composer draft or the timeline. A forced choice stays pinned; `auto`
-  re-resolves on `/theme auto`, focus regain, and suspend resume, without
-  polling. In `auto`, inside tmux cake-repl reads tmux's
+  re-resolves on `/theme auto` and suspend resume, without polling. In `auto`,
+  inside tmux cake-repl reads tmux's
   detected client theme and does not send an OSC query; outside tmux it
   queries the terminal background with OSC 11. Either path falls back to
   `COLORFGBG` when unknown. An unknown result resolves to a neutral
@@ -488,11 +489,12 @@ renders it in plain text like every other surface.
   unknown/neutral appearance under TrueColor, ANSI-256, ANSI-16, and
   `-no-color`, including an OSC 11 response when probing changes. For live
   switching, capture `/theme auto|light|dark` with existing timeline rows and a
-  composer draft, plus focus regain (`\x1b[I`) and SIGTSTP/SIGCONT resume under
-  `auto`: forced modes must issue no query, an auto change must re-render
-  cached rows and composer styles without clearing the draft, and raw OSC
-  response bytes must not appear in rendered output. Also verify a forced
-  startup mode issues no OSC query and that an idle session polls no queries.
+  composer draft, plus SIGTSTP/SIGCONT resume under `auto`: forced modes must
+  issue no query, an auto change must re-render cached rows and composer styles
+  without clearing the draft, raw OSC response bytes must not appear in
+  rendered output, and no focus-report enable sequence (`\x1b[?1004h`) is
+  emitted. Also verify a forced startup mode issues no OSC query and that an
+  idle session polls no queries.
 - For inline-mode changes, drive the real binary in a terminal at 80x24 and
   after a resize: check that history stays visible above the region, that the
   region respects the cap, and that exit leaves the timeline region and no
@@ -539,7 +541,9 @@ renders it in plain text like every other surface.
   Markdown cache, and every cached timeline row through the timeline owner's
   invalidation path; never re-query the terminal from Update/View or while
   Bubble Tea owns the input reader. Forced modes stay pinned; only `auto`
-  re-resolves on focus regain and resume.
+  re-resolves on resume, never on focus events (`tea.WithReportFocus` stays
+  off because a focus refresh releases the terminal and flickers the alternate
+  screen).
 - **Width/layout regressions.** The timeline owner keeps the items and their
   cached renders in step; width changes rebuild every row, `/clear` and a new
   session drop both, and `Ctrl+O` re-renders only tool rows. Don't bypass the

@@ -135,14 +135,13 @@ changes it for the current REPL without restarting the session or clearing the
 timeline, and does not write the config file; `/theme` with no argument shows
 the selected mode and resolved palette (for example `theme: auto (light)`). A
 forced `light` or `dark` stays pinned until changed. `/theme auto` starts a
-fresh background resolution now, and while the mode is `auto` a terminal focus
-regain or a resume after suspend re-resolves the background; there is no
-periodic polling. A resolved appearance change rebuilds the theme, composer
-styles, Markdown renderer cache, and every cached timeline row, including
-offscreen rows, without disturbing the viewport or composer text. Runtime
-terminal queries release Bubble Tea's terminal first, so they do not race its
-input reader; queried RGB is validated before use and raw responses never
-reach rendered output.
+fresh background resolution now, and while the mode is `auto` a resume after
+suspend re-resolves the background; there is no periodic polling. A resolved
+appearance change rebuilds the theme, composer styles, Markdown renderer
+cache, and every cached timeline row, including offscreen rows, without
+disturbing the viewport or composer text. Runtime terminal queries release
+Bubble Tea's terminal first, so they do not race its input reader; queried RGB
+is validated before use and raw responses never reach rendered output.
 
 Light and dark palettes give every semantic role explicit values, and Markdown
 and syntax-highlighted code blocks are generated from the resolved palette.

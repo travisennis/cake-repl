@@ -421,7 +421,7 @@ func run() (err error) {
 	children := childproc.NewRegistry()
 	cfg.Children = children
 
-	opts := []tea.ProgramOption{tea.WithMouseCellMotion(), tea.WithReportFocus()}
+	opts := []tea.ProgramOption{tea.WithMouseCellMotion()}
 	if !*f.inline {
 		opts = append(opts, tea.WithAltScreen())
 	}

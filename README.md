@@ -82,7 +82,7 @@ cake-repl -cake-bin ../cake/target/debug/cake
 The alternate screen is the default; `-inline` keeps recent history visible
 above the REPL. `-theme auto` (the default) follows the terminal background;
 `-theme light` or `-theme dark` forces a palette at startup, and `/theme`
-switches it at runtime (`auto` re-detects on focus regain and resume).
+switches it at runtime (`auto` re-detects on resume).
 `-no-color`/`NO_COLOR` disable styling. A bare `-resume`/`-fork` needs cake's
 read-only session listing; older builds warn and stay usable. `/sessions`
 browses this directory's sessions. On a terminal, cake-repl emits OSC 7501
@@ -233,7 +233,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `/session copy` | copy the full session id to the clipboard |
 | `/model [name]` | show or set the model for the next prompt; `default` clears it |
 | `/profile [name]` | show or set the profile for the next prompt; `default` clears it |
-| `/theme [mode]` | show or set the appearance: `auto`, `light`, or `dark`; `auto` re-detects on focus regain and resume |
+| `/theme [mode]` | show or set the appearance: `auto`, `light`, or `dark`; `auto` re-detects on resume |
 | `/clear` | clear the timeline (session state is kept) |
 
 ## Limitations

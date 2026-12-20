@@ -103,7 +103,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncViewport()
 		return m, nil
 
-	case tea.FocusMsg, TerminalResumedMsg:
+	case TerminalResumedMsg:
 		return m.refreshAutoTheme()
 
 	case themeResolvedMsg:
