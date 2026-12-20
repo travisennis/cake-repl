@@ -191,8 +191,8 @@ best-effort stdout emitter. Keep it that way.
 - **Project trust preflight is read-only and advisory.** At startup, one
   `cake trust --status --json` call reads cake's versioned diagnostic document
   for the configured working directory, deferred for a startup resume until
-  replay or a serve `ready` frame settles the directory. When the result
-  arrives, an
+  replay, a serve `ready` frame, or the first one-shot prompt settles the
+  directory. When the result arrives, an
   `untrusted`, `changed`, `invalid`, or unrecognized state appends one warning
   naming the authority-bearing files (or changes), canonical project root, and
   the `cake trust` command; `trusted` and `not_required` are silent. The probe

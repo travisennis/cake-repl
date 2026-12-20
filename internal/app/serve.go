@@ -419,8 +419,7 @@ func (m *Model) handleServeEvent(ev cake.Event) tea.Cmd {
 	case cake.ServeIdle:
 		return m.handleServeIdle(serve, e)
 	default:
-		m.handleServeStreamEvent(serve, ev, turn)
-		return nil
+		return m.handleServeStreamEvent(serve, ev, turn)
 	}
 }
 
@@ -726,23 +725,21 @@ func serveIdleResult(turn *serveTurn, e cake.ServeIdle) serveTurnResult {
 	}
 }
 
-func (m *Model) handleServeStreamEvent(serve *serveState, ev cake.Event, turn *serveTurn) {
+func (m *Model) handleServeStreamEvent(serve *serveState, ev cake.Event, turn *serveTurn) tea.Cmd {
 	if turn == nil || turn.settled {
 		m.logDebug("serve stream record with no active prompt: " + ev.EventType())
-		return
+		return nil
 	}
 	if turn.key.generation != m.session.Generation() || turn.silent {
-		return
+		return nil
 	}
 	switch e := ev.(type) {
 	case cake.TaskStart:
 		if e.PromptID != "" && e.PromptID != turn.promptID {
-			m.failServeProtocol(turn, fmt.Sprintf("cake serve started prompt %q, want %q", e.PromptID, turn.promptID))
-			return
+			return m.failServeProtocol(turn, fmt.Sprintf("cake serve started prompt %q, want %q", e.PromptID, turn.promptID))
 		}
-		if e.SessionID != "" && serve.sessionID != "" && e.SessionID != serve.sessionID {
-			m.failServeProtocol(turn, fmt.Sprintf("cake serve started session %q, want %q", e.SessionID, serve.sessionID))
-			return
+		if e.SessionID == "" || !strings.EqualFold(e.SessionID, serve.sessionID) {
+			return m.failServeProtocol(turn, fmt.Sprintf("cake serve started session %q, want %q", e.SessionID, serve.sessionID))
 		}
 		turn.accepted = true
 		turn.taskStarted = true
@@ -750,16 +747,13 @@ func (m *Model) handleServeStreamEvent(serve *serveState, ev cake.Event, turn *s
 		m.applyEvent(ev)
 	case cake.TaskComplete:
 		if !turn.taskStarted {
-			m.failServeProtocol(turn, "cake serve sent task_complete without task_start")
-			return
+			return m.failServeProtocol(turn, "cake serve sent task_complete without task_start")
 		}
 		if turn.taskID != "" && e.TaskID != "" && e.TaskID != turn.taskID {
-			m.failServeProtocol(turn, fmt.Sprintf("cake serve task id %q changed to %q", turn.taskID, e.TaskID))
-			return
+			return m.failServeProtocol(turn, fmt.Sprintf("cake serve task id %q changed to %q", turn.taskID, e.TaskID))
 		}
-		if e.SessionID != "" && serve.sessionID != "" && e.SessionID != serve.sessionID {
-			m.failServeProtocol(turn, fmt.Sprintf("cake serve completed session %q, want %q", e.SessionID, serve.sessionID))
-			return
+		if e.SessionID == "" || !strings.EqualFold(e.SessionID, serve.sessionID) {
+			return m.failServeProtocol(turn, fmt.Sprintf("cake serve completed session %q, want %q", e.SessionID, serve.sessionID))
 		}
 		turn.taskComplete = true
 		turn.completedOK = !e.IsError && e.Subtype == "success"
@@ -769,23 +763,25 @@ func (m *Model) handleServeStreamEvent(serve *serveState, ev cake.Event, turn *s
 			m.session.OnTaskComplete(e)
 			m.session.OnModel(e.ModelConfig, e.Model)
 			m.sawComplete = true
-			return
+			return nil
 		}
 		m.applyEvent(ev)
 	default:
 		m.applyEvent(ev)
 	}
+	return nil
 }
 
-func (m *Model) failServeProtocol(turn *serveTurn, text string) {
+func (m *Model) failServeProtocol(turn *serveTurn, text string) tea.Cmd {
 	m.retireServe()
-	next, _ := m.settleServeTurn(turn, serveTurnResult{
+	next, cmd := m.settleServeTurn(turn, serveTurnResult{
 		outcome:       outcomeFailure,
 		failureText:   text,
 		statusState:   programstatus.Error,
 		statusMessage: "cake serve protocol error",
 	})
 	*m = next
+	return cmd
 }
 
 func (m *Model) settleServeTurn(turn *serveTurn, res serveTurnResult) (Model, tea.Cmd) {

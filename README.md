@@ -1,8 +1,8 @@
 # cake-repl
 
 A terminal REPL for the [`cake`](https://github.com/travisennis/cake) CLI. It keeps
-one long-lived `cake serve --stdio` session owner per conversation and renders
-its streamed turns live, falling back to one-shot
+one long-lived `cake serve --session new|<uuid> --stdio` session owner per
+conversation and renders its streamed turns live, falling back to one-shot
 `cake --output-format stream-json` runs when `serve` is unavailable or does not
 fit the run.
 
