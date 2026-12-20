@@ -460,18 +460,16 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 	if e.Cwd == "" {
 		return m.failServeReady(serve, turn, "cake serve ready missing cwd")
 	}
-	var trustCmd tea.Cmd
 	if !sameDirectory(e.Cwd, m.cfg.Cwd) {
-		if m.cfg.RestoreCwd && !serve.fresh {
-			m.cfg.Cwd = e.Cwd
-			serve.options.Cwd = e.Cwd
-			m.applyRestoredProjectHelpers(e.Cwd)
-			m.cfg.RestoreCwd = false
-			trustCmd = startTrustProbeCmd(m.cfg)
-		} else {
+		if !m.cfg.RestoreCwd || serve.fresh {
 			return m.failServeReady(serve, turn, fmt.Sprintf("cake serve cwd %q does not match working directory %q", e.Cwd, m.cfg.Cwd))
 		}
+		m.cfg.Cwd = e.Cwd
+		serve.options.Cwd = e.Cwd
+		m.applyRestoredProjectHelpers(e.Cwd)
+		m.cfg.RestoreCwd = false
 	}
+	trustCmd := m.startDeferredTrustProbe()
 	withTrust := func(cmd tea.Cmd) tea.Cmd {
 		if trustCmd == nil {
 			return cmd
@@ -519,6 +517,9 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 }
 
 func (m *Model) failServeReady(serve *serveState, turn *serveTurn, text string) tea.Cmd {
+	if m.serve == serve {
+		m.retireServe()
+	}
 	if turn != nil && !turn.settled && (turn.interruptionRequested || m.runOp.draining()) {
 		next, cmd := m.settleServeTurn(turn, serveTurnResult{
 			outcome:     outcomeCanceled,
@@ -526,9 +527,6 @@ func (m *Model) failServeReady(serve *serveState, turn *serveTurn, text string) 
 			statusState: programstatus.Idle,
 		})
 		*m = next
-		if m.serve == serve {
-			m.retireServe()
-		}
 		return cmd
 	}
 	next, cmd := m.settleServeTurn(turn, serveTurnResult{
@@ -538,9 +536,6 @@ func (m *Model) failServeReady(serve *serveState, turn *serveTurn, text string) 
 		statusMessage: "cake serve ready rejected",
 	})
 	*m = next
-	if m.serve == serve {
-		m.retireServe()
-	}
 	return cmd
 }
 
@@ -550,25 +545,16 @@ func (m *Model) fallbackFromServe(turn *serveTurn, reason string, disable bool) 
 		m.serveUnsupported = true
 	}
 	if turn == nil || turn.settled {
-		if m.serve != nil && m.serve.client != nil {
-			m.serve.client.Cancel()
-		}
-		m.serve = nil
+		m.stopServeOwner()
 		return nil
 	}
 	if m.serveTurnStale(m.serve, turn) {
-		if m.serve != nil && m.serve.client != nil {
-			m.serve.client.Cancel()
-		}
-		m.serve = nil
 		m.abandonServeTurn(turn)
+		m.stopServeOwner()
 		return nil
 	}
 	if turn.interruptionRequested || m.runOp.draining() {
-		if m.serve != nil && m.serve.client != nil {
-			m.serve.client.Cancel()
-		}
-		m.serve = nil
+		m.stopServeOwner()
 		next, cmd := m.settleServeTurn(turn, serveTurnResult{
 			outcome:     outcomeCanceled,
 			warningText: "canceled",
@@ -610,6 +596,9 @@ func (m *Model) handleServeError(serve *serveState, e cake.ServeError) tea.Cmd {
 	text := fmt.Sprintf("cake serve error (%s): %s", e.Code, e.Message)
 	if servePromptErrorMatches(turn, e) {
 		if !turn.accepted && !turn.taskStarted {
+			if e.Fatal {
+				m.retireServe()
+			}
 			next, cmd := m.settleServeTurn(turn, serveTurnResult{
 				outcome:       outcomeFailure,
 				failureText:   fmt.Sprintf("cake serve rejected prompt (%s): %s", e.Code, e.Message),
@@ -617,14 +606,12 @@ func (m *Model) handleServeError(serve *serveState, e cake.ServeError) tea.Cmd {
 				statusMessage: "prompt rejected",
 			})
 			*m = next
-			if e.Fatal {
-				m.retireServe()
-			}
 			return cmd
 		}
 		if !turn.taskStarted {
 			turn.errorText = text
 			if e.Fatal {
+				m.retireServe()
 				next, cmd := m.settleServeTurn(turn, serveTurnResult{
 					outcome:       outcomeFailure,
 					failureText:   text,
@@ -632,7 +619,6 @@ func (m *Model) handleServeError(serve *serveState, e cake.ServeError) tea.Cmd {
 					statusMessage: "cake serve failed",
 				})
 				*m = next
-				m.retireServe()
 				return cmd
 			}
 			return nil
@@ -643,6 +629,7 @@ func (m *Model) handleServeError(serve *serveState, e cake.ServeError) tea.Cmd {
 			if !turn.sent {
 				return m.fallbackFromServe(turn, text, false)
 			}
+			m.retireServe()
 			next, cmd := m.settleServeTurn(turn, serveTurnResult{
 				outcome:       outcomeFailure,
 				failureText:   text,
@@ -650,7 +637,6 @@ func (m *Model) handleServeError(serve *serveState, e cake.ServeError) tea.Cmd {
 				statusMessage: "cake serve failed",
 			})
 			*m = next
-			m.retireServe()
 			return cmd
 		}
 		m.appendItem(ui.Item{Kind: ui.KindError, Text: text})
@@ -751,25 +737,11 @@ func (m *Model) handleServeStreamEvent(serve *serveState, ev cake.Event, turn *s
 	switch e := ev.(type) {
 	case cake.TaskStart:
 		if e.PromptID != "" && e.PromptID != turn.promptID {
-			next, _ := m.settleServeTurn(turn, serveTurnResult{
-				outcome:       outcomeFailure,
-				failureText:   fmt.Sprintf("cake serve started prompt %q, want %q", e.PromptID, turn.promptID),
-				statusState:   programstatus.Error,
-				statusMessage: "cake serve protocol error",
-			})
-			*m = next
-			m.retireServe()
+			m.failServeProtocol(turn, fmt.Sprintf("cake serve started prompt %q, want %q", e.PromptID, turn.promptID))
 			return
 		}
 		if e.SessionID != "" && serve.sessionID != "" && e.SessionID != serve.sessionID {
-			next, _ := m.settleServeTurn(turn, serveTurnResult{
-				outcome:       outcomeFailure,
-				failureText:   fmt.Sprintf("cake serve started session %q, want %q", e.SessionID, serve.sessionID),
-				statusState:   programstatus.Error,
-				statusMessage: "cake serve protocol error",
-			})
-			*m = next
-			m.retireServe()
+			m.failServeProtocol(turn, fmt.Sprintf("cake serve started session %q, want %q", e.SessionID, serve.sessionID))
 			return
 		}
 		turn.accepted = true
@@ -778,25 +750,15 @@ func (m *Model) handleServeStreamEvent(serve *serveState, ev cake.Event, turn *s
 		m.applyEvent(ev)
 	case cake.TaskComplete:
 		if !turn.taskStarted {
-			next, _ := m.settleServeTurn(turn, serveTurnResult{
-				outcome:       outcomeFailure,
-				failureText:   "cake serve sent task_complete without task_start",
-				statusState:   programstatus.Error,
-				statusMessage: "cake serve protocol error",
-			})
-			*m = next
-			m.retireServe()
+			m.failServeProtocol(turn, "cake serve sent task_complete without task_start")
 			return
 		}
 		if turn.taskID != "" && e.TaskID != "" && e.TaskID != turn.taskID {
-			next, _ := m.settleServeTurn(turn, serveTurnResult{
-				outcome:       outcomeFailure,
-				failureText:   fmt.Sprintf("cake serve task id %q changed to %q", turn.taskID, e.TaskID),
-				statusState:   programstatus.Error,
-				statusMessage: "cake serve protocol error",
-			})
-			*m = next
-			m.retireServe()
+			m.failServeProtocol(turn, fmt.Sprintf("cake serve task id %q changed to %q", turn.taskID, e.TaskID))
+			return
+		}
+		if e.SessionID != "" && serve.sessionID != "" && e.SessionID != serve.sessionID {
+			m.failServeProtocol(turn, fmt.Sprintf("cake serve completed session %q, want %q", e.SessionID, serve.sessionID))
 			return
 		}
 		turn.taskComplete = true
@@ -813,6 +775,17 @@ func (m *Model) handleServeStreamEvent(serve *serveState, ev cake.Event, turn *s
 	default:
 		m.applyEvent(ev)
 	}
+}
+
+func (m *Model) failServeProtocol(turn *serveTurn, text string) {
+	m.retireServe()
+	next, _ := m.settleServeTurn(turn, serveTurnResult{
+		outcome:       outcomeFailure,
+		failureText:   text,
+		statusState:   programstatus.Error,
+		statusMessage: "cake serve protocol error",
+	})
+	*m = next
 }
 
 func (m *Model) settleServeTurn(turn *serveTurn, res serveTurnResult) (Model, tea.Cmd) {

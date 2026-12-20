@@ -95,11 +95,12 @@ ignore it discard it. Terminal markers, program status, and suspend recovery:
 
 ## How it works
 
-The first prompt starts one long-lived `cake --session new --stdio` owner (or
-`--session <uuid>` when resuming) and validates its `ready` frame. Each prompt
-is a `prompt` frame; the REPL correlates `prompt_accepted`, `queued`,
-`prompt_cancelled`, `serve_error`, and `task_start.prompt_id`, and renders the
-stream-json task records cake returns between `task_start` and `task_complete`.
+The first prompt starts one long-lived `cake serve --session new --stdio`
+owner (or `--session <uuid>` when resuming) and validates its `ready` frame.
+Each prompt is a `prompt` frame; the REPL correlates `prompt_accepted`,
+`queued`, `prompt_cancelled`, `serve_error`, and `task_start.prompt_id`, and
+renders the stream-json task records cake returns between `task_start` and
+`task_complete`.
 Assistant deltas append to one timeline item; a completed message reconciles
 it. Tool calls group with their outputs; hook denials, completion stats, and
 Cake's native compaction lifecycle become compact rows. `Ctrl+C` sends an

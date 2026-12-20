@@ -35,7 +35,9 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   A fatal startup `serve_error` before the prompt is sent waits for the owner
   to exit and falls back for that prompt only, leaving serve available for the
   exit-3 fork retry's next prompt. A canceled, discarded, or exiting turn never
-  falls back to one-shot. `Ctrl+C` sends `interrupt` without killing the
+  falls back to one-shot; a canceled handshake that ends in an unsupported
+  `ready` or fatal startup error stops the owner and refuses the next prompt
+  until it exits. `Ctrl+C` sends `interrupt` without killing the
   child; quit, `/new`, `Ctrl+N`, a different `/resume` target, and a
   `/model`/`/profile` change retire the owner with `shutdown` and wait for it
   to exit. Never auto-retry an unknown outcome; a mid-turn owner exit settles

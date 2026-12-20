@@ -32,10 +32,13 @@ REPL process. A fatal startup error before the prompt is sent falls back to a
 one-shot run for that prompt only, after the owner exits. While an owner is
 alive it holds the
 session's exclusive lock, so another `cake --resume <uuid>` for that session
-fails until the owner stops; the REPL sends text-only prompts and does not use
-`serve` image attachments. An owner that exits mid-turn is reported as a
+fails until the owner stops, and prompts and retargets are refused until a
+stopping or canceled owner exits; the REPL sends text-only prompts and does not
+use `serve` image attachments. An owner that exits mid-turn is reported as a
 failure and is not retried automatically; the next prompt starts a new owner on
-the pinned session.
+the pinned session. A `Ctrl+C` before the owner's `ready` frame cancels the
+turn when the handshake ends or the owner exits, but a handshake that never
+completes keeps draining until `Ctrl+N` or `/exit` stops the owner.
 
 ## Tool detail and memory
 

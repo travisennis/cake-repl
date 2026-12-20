@@ -76,7 +76,8 @@ consumes cake events. This is the project's core external contract.
   carries an optional `prompt_id` naming the serve frame that started the task
   (absent in one-shot runs). Task
   records between `task_start` and `task_complete` are the ordinary stream-json
-  records; `task_start.session_id` and `task_id` consistency is enforced, and
+  records; `task_start.session_id`, `task_complete.session_id`, and task
+  `task_id` consistency is enforced, and
   `idle` closes the boundary with `success`, `error`, or `interrupted`. An
   interrupted `task_complete` renders as canceled, never as a task failure.
   `Ctrl+C` sends `interrupt` and keeps the owner; quit, `/new`, `Ctrl+N`, a
@@ -91,7 +92,9 @@ consumes cake events. This is the project's core external contract.
   initial `--fork` is one-shot for its first prompt and later prompts serve the
   forked session id. A prompt the user canceled, discarded, or is exiting over
   never starts a fallback one-shot, and the one-shot starts only after the
-  owner is reaped so it never races the session lock. Raw owner
+  owner is reaped so it never races the session lock; a canceled handshake that
+  ends in an unsupported `ready` or fatal startup error stops the owner and
+  keeps the prompt gate closed until it is reaped too. Raw owner
   stdout lines go only to `-debug-log`; malformed lines become `ParseError`
   events like any stream.
 - **Context-mismatch fork fallback.** `Result.ContextMismatch` is the one
@@ -263,7 +266,10 @@ consumes cake events. This is the project's core external contract.
   missing or empty `state` is malformed output. `trusted` and `not_required`
   are silent; `untrusted`, `changed`, `invalid`, and any unrecognized state
   append one advisory timeline warning when the probe returns, normally during
-  startup before the first prompt. It names the
+  startup before the first prompt. For a startup `-resume` without an explicit
+  `-cwd`, the probe is deferred until replay restores the stored directory or a
+  serve `ready` frame supplies it (or the first one-shot prompt starts in the
+  invocation directory). It names the
   state, authority or changes, canonical project root, and the `cake trust`
   command. The warning never gates input, so an immediate submission can arrive
   first. Any probe failure — non-zero exit,
@@ -293,14 +299,18 @@ consumes cake events. This is the project's core external contract.
   options, startup resume, startup context-mismatch falling back to the exit-3
   fork retry, unknown record types/fields, `-no-session`, `-fork`, and exit
   while active. Also confirm a canceled, discarded, or exiting handshake starts
-  no one-shot, the fallback one-shot starts only after the owner exits, and an
+  no one-shot, the fallback one-shot starts only after the owner exits, a
+  canceled handshake whose stopped owner lingers refuses the next prompt until
+  exit, and an
   older cake whose stderr lacks a known phrase still stays one-shot.
 - Validate serve control frames against Cake's published
   `docs/schemas/cake-serve-1.schema.json` with an out-of-tree script. There is
   no vendored stream-json schema yet (`cake#197`); do not fabricate
   `internal/cake/schema/` or `ORIGIN.json`.
-- For the trust preflight, confirm startup stays silent on a probe failure and
-  warns only for a successful document with an attention state.
+- For the trust preflight, confirm startup stays silent on a probe failure,
+  warns only for a successful document with an attention state, and a startup
+  resume probes once for the adopted `ready` directory when replay did not
+  restore it.
 - For native compaction, verify success, failure, cancellation, and resume with
   offline streams and confirm no external compactor is invoked. For the
   suggester, confirm each failure class is contained and no request needs a

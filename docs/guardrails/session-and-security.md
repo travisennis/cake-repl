@@ -60,6 +60,8 @@ owns the invariants that walkthrough must not contradict.
   a second prompt while a turn is active. Prompt ids (`pN` per owner) correlate
   accepted, queued, cancelled, rejected, and completed outcomes, with the
   validation-error fallback for errors that omit `prompt_id` before acceptance.
+  `task_start` and `task_complete` must name the announced session id; a
+  mismatch fails the turn as a protocol error and retires the owner.
   `Ctrl+C` sends an `interrupt` frame and keeps the owner usable; retiring
   (quit, `/new`, `Ctrl+N`, a different `/resume` target, or a `/model`/`/profile`
   change) sends `shutdown`, closes stdin, and cancels/kills the group after
@@ -73,7 +75,9 @@ owns the invariants that walkthrough must not contradict.
   existing exit-3 fork retry. A prompt the user canceled, discarded, or is
   exiting over while the owner starts never starts a fallback one-shot; the
   fallback one-shot starts only after the owner is reaped, so it never races the
-  session lock. The owner is registered with the process registry and suspend
+  session lock. A canceled handshake that ends in an unsupported `ready` or
+  fatal startup error also stops the owner and keeps prompts and retargets
+  refused until it is reaped. The owner is registered with the process registry and suspend
   coordination, shares the detached child terminal boundary, and raw owner
   stdout lines go only to `-debug-log`.
 - **Prompt history is bounded and self-healing.** `-history-file` (when set)
@@ -129,7 +133,10 @@ owns the invariants that walkthrough must not contradict.
   `cake trust --status --json` probe inspects the effective working directory,
   which a startup `-resume <uuid>` may replace with the session's stored
   `working_directory` (or a serve `ready` frame may adopt for that startup
-  resume when replay did not restore it). The probe waits for that choice. When it
+  resume when replay did not restore it). The probe waits for that choice: when
+  replay does not restore the stored directory, it runs once after `ready`
+  supplies the directory (or when the first one-shot prompt starts in the
+  invocation directory). When it
   returns, an `untrusted`, `changed`, `invalid`, or unrecognized state appends
   one warning naming the authority-bearing files or changes, canonical project
   root, and the `cake trust` command; `trusted` and `not_required` are silent.
@@ -443,8 +450,10 @@ owns the invariants that walkthrough must not contradict.
   the owner's options, startup resume, startup context mismatch falling back to
   the exit-3 fork retry, active exit, and unknown records and fields. Confirm a
   canceled, discarded, or exiting handshake starts no one-shot, the fallback
-  starts only after the owner exits, the debug log holds raw owner stdout, and
-  no timeout leaves a live owner behind.
+  starts only after the owner exits, a canceled handshake holds the gate until
+  its stopped owner is reaped, a mismatched `task_start`/`task_complete`
+  session id fails the turn, the debug log holds raw owner stdout, and no
+  timeout leaves a live owner behind.
 - For native compaction, verify success, failure, cancellation, and resume with
   offline streams, including start/end pairing, skipped/no-fit and failed
   outcomes, an interrupted start warning, a bare checkpoint estimate, and a
@@ -469,7 +478,8 @@ owns the invariants that walkthrough must not contradict.
   sent fall back to one-shot; the latter starts only after the owner is reaped
   and never for a canceled, discarded, or exiting turn. Refuse prompts and
   retargets until a retiring owner is reaped so two owners never race for one
-  session lock.
+  session lock; a canceled handshake whose owner is stopped keeps the owner
+  tracked until it is reaped rather than clearing it early.
 - **Sending a prompt to a rejected owner.** Validate `ready` protocol, version,
   `features`, `resumed`/`session_id`, and canonical `cwd` before the first
   prompt; an identity or cwd mismatch retires the owner without sending a

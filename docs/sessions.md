@@ -130,7 +130,9 @@ session starts `--session <uuid>` instead. The REPL validates the owner's
   `prompt_cancelled`; a protocol, version, or missing-feature mismatch falls
   back to one-shot and keeps later prompts one-shot for this REPL process.
 - `session_id` is non-empty and becomes the announced session id; `resumed` is
-  false for a fresh session and true with the exact requested id for a resume.
+  false for a fresh session and true with the exact requested id for a resume,
+  and `task_start`/`task_complete` must name that id (a mismatch fails the turn
+  and retires the owner).
 - `cwd` canonically matches the REPL working directory (a startup resume may
   restore the session's stored working directory first). An identity or
   directory mismatch fails the turn and retires the owner without sending the
@@ -145,7 +147,10 @@ a time; the REPL never submits a prompt while a turn is active.
 
 - **Interrupt.** `Ctrl+C` sends an `interrupt` frame instead of killing the
 owner. The interrupted task is reported as canceled and the same owner stays
-ready for the next prompt.
+ready for the next prompt. A `Ctrl+C` before the owner's `ready` frame settles
+as canceled when the handshake finishes or the owner exits; a handshake that
+never completes keeps the turn draining until `Ctrl+N` or `/exit` stops the
+owner.
 - **Queued and rejected prompts.** If the owner reports a prompt queued, the
 timeline shows `prompt queued (position N, depth M)` and `Ctrl+C` still cancels
 it. A non-fatal `serve_error` that rejects an unaccepted prompt settles the
@@ -179,8 +184,10 @@ this REPL process. A fatal `serve_error` before the prompt is sent (for example
 a resumed context mismatch) waits for the owner to exit and runs that prompt
 one-shot without disabling serve; the exit-3 fork retry above then pins the
 forked session for the next owner. A prompt the user canceled, discarded, or
-interrupted while the owner was starting never falls back. History hydration
-for `-resume` and `-fork` remains the read-only `replay` stream.
+interrupted while the owner was starting never falls back; when a canceled
+handshake ends in an unsupported `ready` or a fatal startup error, the owner is
+stopped and prompts and retargets stay refused until it exits. History
+hydration for `-resume` and `-fork` remains the read-only `replay` stream.
 
 ## Status line
 
@@ -299,10 +306,11 @@ persistent trust record.
 
 An older cake without the command, a non-zero exit, malformed output, or a
 timeout is silent apart from the debug log. Each worktree or canonical project
-root has its own record, so run `cake trust` in the root the warning names. If a
-live owner's `ready` frame adopts the session's stored working directory
-because startup replay did not restore it, the probe runs again for that
-directory.
+root has its own record, so run `cake trust` in the root the warning names. For
+a startup resume without an explicit `-cwd`, the probe waits for the
+working-directory choice: when startup replay does not restore the session's
+stored directory, it runs once for the directory a live owner's `ready` frame
+adopts (or for the invocation directory when the first prompt runs one-shot).
 
 ## Exit hint
 

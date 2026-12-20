@@ -161,7 +161,6 @@ func (m Model) finishReplayStart(msg replayStartedMsg) (tea.Model, tea.Cmd) {
 		}
 		m.replay.settle(msg.key)
 		m.replay.clear()
-		trustCmd := m.startDeferredTrustProbeIfIdle()
 		if current {
 			err := msg.err
 			if err == nil {
@@ -171,11 +170,7 @@ func (m Model) finishReplayStart(msg replayStartedMsg) (tea.Model, tea.Cmd) {
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "session replay unavailable: " + err.Error()})
 			m.syncViewport()
 		}
-		next, cmd := m.afterPresentationChange()
-		if trustCmd != nil {
-			cmd = tea.Batch(cmd, trustCmd)
-		}
-		return next, cmd
+		return m.afterPresentationChange()
 	}
 
 	m.replay.run = msg.run
@@ -215,15 +210,10 @@ func (m Model) finishReplay(msg replayDoneMsg) (tea.Model, tea.Cmd) {
 		return m.maybeQuit()
 	}
 	m.replay.clear()
-	trustCmd := m.startDeferredTrustProbeIfIdle()
 	current := msg.key.generation == m.session.Generation() &&
 		msg.key.sessionID == m.cfg.HydrateID
 	if !current {
-		next, cmd := m.afterPresentationChange()
-		if trustCmd != nil {
-			cmd = tea.Batch(cmd, trustCmd)
-		}
-		return next, cmd
+		return m.afterPresentationChange()
 	}
 
 	if !m.replay.warned {
@@ -249,9 +239,6 @@ func (m Model) finishReplay(msg replayDoneMsg) (tea.Model, tea.Cmd) {
 	m.finishPendingTools()
 	m.syncViewport()
 	next, cmd := m.afterPresentationChange()
-	if trustCmd != nil {
-		cmd = tea.Batch(cmd, trustCmd)
-	}
 	if !hydratedCompletion {
 		return next, cmd
 	}

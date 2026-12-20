@@ -144,16 +144,18 @@ best-effort stdout emitter. Keep it that way.
   `prompt` frame with a per-owner `pN` id; `prompt_accepted`, `queued`,
   `prompt_cancelled`, `serve_error`, `task_start.prompt_id`, and
   `task_complete` correlate to it, including validation errors that omit
-  `prompt_id` before acceptance. The records between `task_start` and
+  `prompt_id` before acceptance; `task_start` and `task_complete` must name
+  the announced session id. The records between `task_start` and
   `task_complete` are the ordinary stream-json records; `idle` closes the turn
   with its terminal outcome (`success`, `error`, or `interrupted`). `Ctrl+C`
   sends an `interrupt` frame and keeps the owner usable. Quit, `/new`, `Ctrl+N`,
   a different `/resume` target, and a `/model` or `/profile` change retire the
   owner with a `shutdown` frame, close stdin, and fall back to cancel/kill
   after a short deadline; the admission gate refuses prompts and retargets
-  while an owner is stopping. An owner that exits mid-turn settles the turn as
-  a failure and is never retried automatically; a fatal error or startup
-  failure before the prompt is sent follows the one-shot fallback. The owner is
+  while an owner is stopping, including a canceled handshake whose owner is
+  being stopped. An owner that exits mid-turn settles the turn as a failure
+  and is never retried automatically; a fatal error or startup failure before
+  the prompt is sent follows the one-shot fallback. The owner is
   registered with the process registry and suspend coordination, and its raw
   stdout lines go only to the debug log.
 - **Forward-compatible decoding.** Unknown event types decode to `Unknown` and
@@ -188,7 +190,9 @@ best-effort stdout emitter. Keep it that way.
   chosen session through the `/resume <uuid>` transition.
 - **Project trust preflight is read-only and advisory.** At startup, one
   `cake trust --status --json` call reads cake's versioned diagnostic document
-  for the configured working directory. When the result arrives, an
+  for the configured working directory, deferred for a startup resume until
+  replay or a serve `ready` frame settles the directory. When the result
+  arrives, an
   `untrusted`, `changed`, `invalid`, or unrecognized state appends one warning
   naming the authority-bearing files (or changes), canonical project root, and
   the `cake trust` command; `trusted` and `not_required` are silent. The probe

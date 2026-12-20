@@ -32,13 +32,6 @@ func (m *Model) startDeferredTrustProbe() tea.Cmd {
 	return startTrustProbeCmd(m.cfg)
 }
 
-func (m *Model) startDeferredTrustProbeIfIdle() tea.Cmd {
-	if m.replay.phase() == replayLoading {
-		return nil
-	}
-	return m.startDeferredTrustProbe()
-}
-
 func startTrustProbeCmd(cfg Config) tea.Cmd {
 	if cfg.CakeBin == "" || projectTrustOverridden() {
 		return nil

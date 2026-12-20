@@ -919,7 +919,8 @@ func (m Model) startRunCmd(prompt string, opts cake.Options, record bool) (Model
 	m.layout()
 	m.followComposerCursor()
 	statusCmd := m.reportProgramStatus(programstatus.Working, "")
-	return m, tea.Batch(m.spin.Tick, waitForRun(run, key), m.titleCmd(), statusCmd)
+	trustCmd := m.startDeferredTrustProbe()
+	return m, tea.Batch(m.spin.Tick, waitForRun(run, key), m.titleCmd(), statusCmd, trustCmd)
 }
 
 func (m Model) forkRetryOptions(sourceID string) cake.Options {
