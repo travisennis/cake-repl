@@ -214,6 +214,13 @@ func (r *Run) markReaped() {
 	}
 }
 
+func (r *Run) processPID() int64 {
+	if r == nil {
+		return 0
+	}
+	return r.pid.Load()
+}
+
 func (r *Run) Cancel() {
 	if r.cancel != nil {
 		r.cancel()

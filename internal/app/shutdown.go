@@ -21,15 +21,21 @@ func (m Model) cancelRunning(timeout time.Duration) error {
 		m.run.Cancel()
 	}
 	m.cancelRun()
+	if m.serve != nil && m.serve.client != nil {
+		m.serve.client.Cancel()
+	}
 	m.cancelReplay()
 	m.cancelSuggestion()
 	m.cancelSessionList()
 
-	ops := make([]childproc.Operation, 0, 4+len(m.sessionListDone))
+	ops := make([]childproc.Operation, 0, 5+len(m.sessionListDone))
 	if done := m.runOp.doneChannel(); done != nil {
 		ops = append(ops, childproc.Operation{Name: "run", Done: done})
 	} else if m.run != nil {
 		ops = append(ops, childproc.Operation{Name: "run", Done: m.run.Done})
+	}
+	if m.serve != nil && m.serve.client != nil {
+		ops = append(ops, childproc.Operation{Name: "serve", Done: m.serve.client.Done})
 	}
 	if done := m.replay.doneChannel(); done != nil {
 		ops = append(ops, childproc.Operation{Name: "replay", Done: done})

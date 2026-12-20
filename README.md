@@ -1,8 +1,10 @@
 # cake-repl
 
-A terminal REPL for the [`cake`](https://github.com/travisennis/cake) CLI. Each
-prompt runs one `cake --output-format stream-json` process and renders its
-events live.
+A terminal REPL for the [`cake`](https://github.com/travisennis/cake) CLI. It keeps
+one long-lived `cake serve --stdio` session owner per conversation and renders
+its streamed turns live, falling back to one-shot
+`cake --output-format stream-json` runs when `serve` is unavailable or does not
+fit the run.
 
 > **Status:** Active. Native context compaction runs inside Cake; prompt
 > suggestions and path watches are experimental and off by default.
@@ -20,6 +22,8 @@ cake-repl
   active tools are marked in the conversation.
 - The footer shows the project, model, and context usage as space permits.
   Use `/session` for session IDs and detailed completion stats.
+- `Ctrl+C` interrupts the active turn without closing the session owner;
+  `/new` or `Ctrl+N` retires the owner and starts a fresh session.
 - `-resume` and `-fork` replay visible history; `/sessions` browses this
   directory's past sessions.
 - `-inline` keeps terminal history above the REPL; the default alternate screen
@@ -34,9 +38,11 @@ cake-repl
   used by `just ci`.
 - `cake` on `PATH`, or `-cake-bin <path>`. Native compaction lifecycle
   rendering needs Cake 0.2.0 or newer; adaptive scheduling needs a Cake build
-  that includes it. Replay, the picker, and the startup trust warning need
+  that includes it. A Cake build with `serve --stdio` keeps one session owner
+  per conversation; older builds, `-no-session`, and an initial `-fork` use
+  one-shot runs. Replay, the picker, and the startup trust warning need
   optional cake commands; older builds warn and remain usable. See
-  [sessions](docs/sessions.md#startup-modes) and
+  [sessions](docs/sessions.md#live-session-owner) and
   [compaction](docs/features.md#native-compaction).
 - `cake-suggest` on `PATH` only when prompt suggestions are enabled.
 
@@ -88,21 +94,36 @@ ignore it discard it. Terminal markers, program status, and suspend recovery:
 
 ## How it works
 
-Each prompt spawns cake with `--output-format stream-json` and decodes the
-NDJSON stream. Assistant deltas append to one timeline item; a completed message
-reconciles it. Tool calls group with their outputs; hook denials, completion
-stats, and Cake's native compaction lifecycle become compact rows.
+The first prompt starts one long-lived `cake --session new --stdio` owner (or
+`--session <uuid>` when resuming) and validates its `ready` frame. Each prompt
+is a `prompt` frame; the REPL correlates `prompt_accepted`, `queued`,
+`prompt_cancelled`, `serve_error`, and `task_start.prompt_id`, and renders the
+stream-json task records cake returns between `task_start` and `task_complete`.
+Assistant deltas append to one timeline item; a completed message reconciles
+it. Tool calls group with their outputs; hook denials, completion stats, and
+Cake's native compaction lifecycle become compact rows. `Ctrl+C` sends an
+`interrupt` frame and keeps the owner; a new session, a different resume
+target, or a model/profile change retires it with `shutdown` and waits for it
+to exit before the next prompt. An owner that exits mid-turn settles as a
+failure and is never retried automatically.
 
-Once cake reports a session id, later prompts pass `--resume <id>`, so a newer
-session in the same directory cannot hijack the conversation. `-resume` and
-`-fork` hydrate the visible timeline through cake's read-only `replay` command
-before the first prompt. Full behavior: [sessions](docs/sessions.md).
+One-shot `cake --output-format stream-json` runs remain the path for
+`-no-session`, an initial `-fork`, an older cake without `serve`, and an owner
+whose `ready` protocol, version, or required capability is unsupported. Once
+the REPL falls back it stays one-shot for that process.
+
+Once cake reports a session id, later prompts pass `--resume <id>` (or
+`--session <id>` to the owner), so a newer session in the same directory cannot
+hijack the conversation. `-resume` and `-fork` hydrate the visible timeline
+through cake's read-only `replay` command before the first prompt. Full
+behavior: [sessions](docs/sessions.md).
 
 ## Features
 
 | Feature | Default | Effect | Detail |
 | --- | --- | --- | --- |
 | Sessions (`-resume`, `-fork`, `/sessions`) | fresh session | replay visible history, then resume or fork | [Sessions](docs/sessions.md) |
+| Live session owner (`serve --stdio`) | Cake build with `serve` | one owner per conversation; one-shot fallback otherwise | [Sessions](docs/sessions.md#live-session-owner) |
 | Cake native compaction | configured in Cake | compacts inside a run, including adaptive soft and mid-task scheduling | [Native compaction](docs/features.md#native-compaction) |
 | Prompt suggestions | off | offers `cake-suggest` output as ghost text | [Suggestions](docs/features.md#prompt-suggestions) |
 | Path watches | off | starts a turn when a file appears | [Watches](docs/features.md#path-watches) |
@@ -212,8 +233,9 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 
 ## Limitations
 
-- Replay, the picker, and the trust warning need optional cake commands. Older
-  builds warn and remain usable.
+- Replay, the picker, the trust warning, and `serve` are optional cake
+  surfaces. Older builds warn or fall back to one-shot runs and remain usable;
+  a long-lived owner holds its session lock until it exits.
 - Tool detail starts at intent only. `Ctrl+O` reveals arguments, truncated
   output, then full output. Results keep at most 1 MiB; truncated mode shows
   2,000 bytes.

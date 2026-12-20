@@ -32,6 +32,7 @@ type TaskStart struct {
 	Type        string `json:"type"`
 	SessionID   string `json:"session_id"`
 	TaskID      string `json:"task_id"`
+	PromptID    string `json:"prompt_id,omitempty"`
 	Timestamp   string `json:"timestamp"`
 	Model       string `json:"model,omitempty"`
 	ModelConfig string `json:"model_config,omitempty"`
@@ -157,11 +158,29 @@ type Compaction struct {
 	TaskID                    string
 	Timestamp                 string
 	Trigger                   string
+	Cause                     string
+	Strategy                  string
+	StrategyFallback          bool
+	SummaryTargetTokens       int
+	EstimatedSummaryTokens    int
 	Summary                   string
 	RetainedCount             int
 	EstimatedInput            CompactionEstimate
 	SummaryInstructionVersion int
 	Model                     CompactionModel
+	SummaryUsage              *CompactionSummaryUsage
+	SummaryTimeMS             int64
+}
+
+type CompactionSummaryUsage struct {
+	InputTokens             int
+	CachedTokens            int
+	OutputTokens            int
+	ReasoningTokens         int
+	SummaryVisibleTokens    int
+	TotalTokens             int
+	CachedTokensReported    *bool
+	ReasoningTokensReported *bool
 }
 
 const maxCompactionSummaryBytes = 200
@@ -191,7 +210,36 @@ func (e *Compaction) UnmarshalJSON(data []byte) error {
 	decodeOptionalField(fields["task_id"], &e.TaskID)
 	decodeOptionalField(fields["timestamp"], &e.Timestamp)
 	decodeOptionalField(fields["trigger"], &e.Trigger)
+	decodeOptionalField(fields["cause"], &e.Cause)
+	decodeOptionalField(fields["strategy"], &e.Strategy)
+	decodeOptionalField(fields["strategy_fallback"], &e.StrategyFallback)
+	decodeOptionalField(fields["summary_target_tokens"], &e.SummaryTargetTokens)
+	decodeOptionalField(fields["estimated_summary_tokens"], &e.EstimatedSummaryTokens)
 	decodeOptionalField(fields["summary_instruction_version"], &e.SummaryInstructionVersion)
+	decodeOptionalField(fields["summary_time_ms"], &e.SummaryTimeMS)
+
+	var summaryUsage map[string]json.RawMessage
+	if decodeOptionalField(fields["summary_usage"], &summaryUsage) {
+		usage := &CompactionSummaryUsage{}
+		decodeOptionalField(summaryUsage["input_tokens"], &usage.InputTokens)
+		decodeOptionalField(summaryUsage["cached_tokens"], &usage.CachedTokens)
+		decodeOptionalField(summaryUsage["output_tokens"], &usage.OutputTokens)
+		decodeOptionalField(summaryUsage["reasoning_tokens"], &usage.ReasoningTokens)
+		decodeOptionalField(summaryUsage["summary_visible_tokens"], &usage.SummaryVisibleTokens)
+		decodeOptionalField(summaryUsage["total_tokens"], &usage.TotalTokens)
+		var reported bool
+		if raw := summaryUsage["cached_tokens_reported"]; len(raw) > 0 && strings.TrimSpace(string(raw)) != "null" {
+			if json.Unmarshal(raw, &reported) == nil {
+				usage.CachedTokensReported = &reported
+			}
+		}
+		if raw := summaryUsage["reasoning_tokens_reported"]; len(raw) > 0 && strings.TrimSpace(string(raw)) != "null" {
+			if json.Unmarshal(raw, &reported) == nil {
+				usage.ReasoningTokensReported = &reported
+			}
+		}
+		e.SummaryUsage = usage
+	}
 
 	var summary string
 	if decodeOptionalField(fields["summary"], &summary) {
@@ -230,8 +278,14 @@ type CompactionStart struct {
 	CheckpointID              string
 	Timestamp                 string
 	Trigger                   string
+	Cause                     string
+	Strategy                  string
+	StrategyFallback          bool
 	EstimatedBeforeTokens     int
+	EstimatedAfterTokens      int
+	EstimatedReductionTokens  int
 	ContextWindow             int
+	SummaryTargetTokens       int
 	SummaryInstructionVersion int
 }
 
@@ -248,25 +302,39 @@ func (e *CompactionStart) UnmarshalJSON(data []byte) error {
 	decodeOptionalField(fields["checkpoint_id"], &e.CheckpointID)
 	decodeOptionalField(fields["timestamp"], &e.Timestamp)
 	decodeOptionalField(fields["trigger"], &e.Trigger)
+	decodeOptionalField(fields["cause"], &e.Cause)
+	decodeOptionalField(fields["strategy"], &e.Strategy)
+	decodeOptionalField(fields["strategy_fallback"], &e.StrategyFallback)
 	decodeOptionalField(fields["estimated_before_tokens"], &e.EstimatedBeforeTokens)
+	decodeOptionalField(fields["estimated_after_tokens"], &e.EstimatedAfterTokens)
+	decodeOptionalField(fields["estimated_reduction_tokens"], &e.EstimatedReductionTokens)
 	decodeOptionalField(fields["context_window"], &e.ContextWindow)
+	decodeOptionalField(fields["summary_target_tokens"], &e.SummaryTargetTokens)
 	decodeOptionalField(fields["summary_instruction_version"], &e.SummaryInstructionVersion)
 	return nil
 }
 
 type CompactionEnd struct {
-	SessionID             string
-	TaskID                string
-	CheckpointID          string
-	Timestamp             string
-	Trigger               string
-	Status                string
-	EstimatedBeforeTokens int
-	EstimatedAfterTokens  int
-	Basis                 string
-	RetiredCount          int
-	RetainedCount         int
-	Reason                string
+	SessionID                string
+	TaskID                   string
+	CheckpointID             string
+	Timestamp                string
+	Trigger                  string
+	Cause                    string
+	Strategy                 string
+	StrategyFallback         bool
+	Status                   string
+	EstimatedBeforeTokens    int
+	EstimatedAfterTokens     int
+	EstimatedReductionTokens int
+	SummaryTargetTokens      int
+	EstimatedSummaryTokens   int
+	Basis                    string
+	RetiredCount             int
+	RetainedCount            int
+	ElapsedMS                int64
+	FailureClass             string
+	Reason                   string
 }
 
 func (e CompactionEnd) EventType() string { return "compaction_end" }
@@ -282,12 +350,20 @@ func (e *CompactionEnd) UnmarshalJSON(data []byte) error {
 	decodeOptionalField(fields["checkpoint_id"], &e.CheckpointID)
 	decodeOptionalField(fields["timestamp"], &e.Timestamp)
 	decodeOptionalField(fields["trigger"], &e.Trigger)
+	decodeOptionalField(fields["cause"], &e.Cause)
+	decodeOptionalField(fields["strategy"], &e.Strategy)
+	decodeOptionalField(fields["strategy_fallback"], &e.StrategyFallback)
 	decodeOptionalField(fields["status"], &e.Status)
 	decodeOptionalField(fields["estimated_before_tokens"], &e.EstimatedBeforeTokens)
 	decodeOptionalField(fields["estimated_after_tokens"], &e.EstimatedAfterTokens)
+	decodeOptionalField(fields["estimated_reduction_tokens"], &e.EstimatedReductionTokens)
+	decodeOptionalField(fields["summary_target_tokens"], &e.SummaryTargetTokens)
+	decodeOptionalField(fields["estimated_summary_tokens"], &e.EstimatedSummaryTokens)
 	decodeOptionalField(fields["basis"], &e.Basis)
 	decodeOptionalField(fields["retired_count"], &e.RetiredCount)
 	decodeOptionalField(fields["retained_count"], &e.RetainedCount)
+	decodeOptionalField(fields["elapsed_ms"], &e.ElapsedMS)
+	decodeOptionalField(fields["failure_class"], &e.FailureClass)
 
 	var reason string
 	if decodeOptionalField(fields["reason"], &reason) {

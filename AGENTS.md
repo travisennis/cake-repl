@@ -3,24 +3,40 @@
 ## Project
 
 `cake-repl` is a single-binary Go terminal REPL (Bubble Tea TUI) that drives the
-external [`cake`](https://github.com/travisennis/cake) CLI as an engine: each
-prompt spawns one `cake --output-format stream-json` process and renders its
-NDJSON event stream live. A startup `-resume <uuid>` or `-fork [<uuid>]` also
-uses cake's read-only `replay <uuid>` stream to hydrate the visible timeline; a
-fork source is hydrated for display only and is never pinned. A bare `-resume`
-opens a picker of this directory's sessions instead, and a bare `-fork` resolves
-this directory's newest session and forks that id.
+external [`cake`](https://github.com/travisennis/cake) CLI as an engine: it keeps
+one long-lived `cake serve --session new|<uuid> --stdio` owner per conversation
+and renders its control frames and stream-json task records live, falling back
+to one `cake --output-format stream-json` process per prompt when serve is
+unavailable or unsupported for the run. A startup `-resume <uuid>` or `-fork
+[<uuid>]` also uses cake's read-only `replay <uuid>` stream to hydrate the
+visible timeline; a fork source is hydrated for display only and is never
+pinned. A bare `-resume` opens a picker of this directory's sessions instead,
+and a bare `-fork` resolves this directory's newest session and forks that id.
 
 Compatibility surfaces — preserve unless the task explicitly changes them:
 
-- **cake contract**: run cake only in stream-json output mode with the
-  documented live session, fork, no-session, model, profile, tools, no-tools,
-  add-dir, toolbox, sandbox, no-skills, skills, and system-prompt flags, or the
-  supported read-only `replay <uuid>`, `sessions list --json`, and
-  `trust --status --json` commands; never read cake session files, parse its
-  human text, or import its internals. The one human-text exception is the
-  exit-3 context-mismatch preflight marker that selects the one-shot `--fork`
-  retry. The startup trust probe is advisory: it decodes only cake's versioned
+- **cake contract**: run cake only as the long-lived
+  `cake <shared flags> serve --session new|<uuid> --stdio` owner or in
+  stream-json one-shot output mode with the documented live session, fork,
+  no-session, model, profile, tools, no-tools, add-dir, toolbox, sandbox,
+  no-skills, skills, and system-prompt flags, or the supported read-only
+  `replay <uuid>`, `sessions list --json`, and `trust --status --json`
+  commands; never read cake session files, parse its human text, or import its
+  internals. The one human-text exception is the exit-3 context-mismatch
+  preflight marker that selects the one-shot `--fork` retry. Dispatch serve
+  frames on `type` before validating: control frames (`ready`, `idle`,
+  `prompt_accepted`, `queued`, `prompt_cancelled`, `serve_error`) are serve
+  frames and never reach the stream-json record decoder, while unknown stream
+  types stay `Unknown` and unknown fields are ignored. Require a `cake-serve`
+  v1 `ready` with the `prompt_cancelled` feature; fall back to one-shot for
+  `-no-session`, an initial `--fork`, an older cake without `serve`, an
+  unsupported ready, or a fatal startup failure before the prompt is sent, and
+  stay one-shot for the process. `Ctrl+C` sends `interrupt` without killing the
+  child; quit, `/new`, `Ctrl+N`, a different `/resume` target, and a
+  `/model`/`/profile` change retire the owner with `shutdown` and wait for it
+  to exit. Never auto-retry an unknown outcome; a mid-turn owner exit settles
+  as a failure and the next prompt starts a new owner on the pinned session.
+  The startup trust probe is advisory: it decodes only cake's versioned
   diagnostic document, never writes a trust record, and is silent on any
   failure.
 - **compaction contract**: context compaction is Cake's in-run responsibility.
@@ -30,7 +46,11 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   settings. Decode `compaction`, `compaction_start`, and `compaction_end`
   forward-compatibly and render the native lifecycle without reading session
   files; task progress, input gating, and cancellation stay tied to the task
-  through `task_complete`. Explicit Cake `[compaction] enabled = false` is
+  through `task_complete`. Under a live serve owner the same records arrive
+  between `task_start` and `task_complete`; render the reported elapsed time on
+  the result row and keep trigger, cause, strategy, fallback, summary usage,
+  elapsed, and failure-class diagnostics in the debug log, never rendered
+  summary text. Explicit Cake `[compaction] enabled = false` is
   honored because the REPL never initiates compaction.
 - **suggestion contract**: the opt-in after-turn suggester is run only through
   `internal/suggest` as
@@ -106,8 +126,9 @@ Report the exact commands you ran and anything you could not run, and why.
 
 ### cake Integration And Stream-JSON
 
-Use for `internal/cake/`, `internal/suggest/`, cake CLI arguments, the external
-suggester contract, native compaction events, or event consumption.
+Use for `internal/cake/`, the serve owner lifecycle, `internal/suggest/`, cake
+CLI arguments, the external suggester contract, native compaction events, or
+event consumption.
 
 Consult:
 
@@ -133,8 +154,8 @@ Keep `-no-color` usable.
 
 ### Sessions, Security, And Subprocess Lifecycle
 
-Use for the run-mode state machine, subprocess lifecycle, native compaction
-lifecycle and cancellation, or the debug log.
+Use for the run-mode state machine, session-owner and subprocess lifecycle,
+native compaction lifecycle and cancellation, or the debug log.
 
 Consult:
 

@@ -8,27 +8,33 @@ import (
 
 type Registry struct {
 	mu   sync.Mutex
-	runs map[*Run]struct{}
+	runs map[suspendedProcess]struct{}
 	logf func(string, ...any)
 
 	cycleMu   sync.Mutex
 	suspended bool
 }
 
+type suspendedProcess interface {
+	Stop() error
+	Continue() error
+	processPID() int64
+}
+
 func NewRegistry(logf func(string, ...any)) *Registry {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	return &Registry{runs: make(map[*Run]struct{}), logf: logf}
+	return &Registry{runs: make(map[suspendedProcess]struct{}), logf: logf}
 }
 
-func (r *Registry) Add(run *Run) {
+func (r *Registry) Add(run suspendedProcess) {
 	if r == nil || run == nil {
 		return
 	}
 	r.mu.Lock()
 	if r.runs == nil {
-		r.runs = make(map[*Run]struct{})
+		r.runs = make(map[suspendedProcess]struct{})
 	}
 	r.runs[run] = struct{}{}
 	suspended := r.suspended
@@ -47,7 +53,7 @@ func (r *Registry) Add(run *Run) {
 	}
 }
 
-func (r *Registry) Remove(run *Run) {
+func (r *Registry) Remove(run suspendedProcess) {
 	if r == nil {
 		return
 	}
@@ -84,20 +90,20 @@ func (r *Registry) ContinueAll() {
 	}
 }
 
-func (r *Registry) logFailure(action string, run *Run, err error) {
+func (r *Registry) logFailure(action string, run suspendedProcess, err error) {
 	if err == nil || childproc.ProcessGone(err) || r.logf == nil {
 		return
 	}
-	r.logf("suspend: %s engine run %d failed: %v", action, run.pid.Load(), err)
+	r.logf("suspend: %s engine run %d failed: %v", action, run.processPID(), err)
 }
 
-func (r *Registry) snapshot() []*Run {
+func (r *Registry) snapshot() []suspendedProcess {
 	if r == nil {
 		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	runs := make([]*Run, 0, len(r.runs))
+	runs := make([]suspendedProcess, 0, len(r.runs))
 	for run := range r.runs {
 		runs = append(runs, run)
 	}

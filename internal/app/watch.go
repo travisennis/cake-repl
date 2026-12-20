@@ -129,9 +129,9 @@ func (m Model) maybeStartWatchTurn() (Model, tea.Cmd) {
 	}
 	event := m.watch.queue[0]
 	prompt := watchPrompt(event, m.watchSessionID(), m.cfg.Cwd)
-	next, cmd := m.startRunCmd(prompt, m.runOptions(prompt), false)
+	next, cmd := m.startTurn(prompt, m.runOptions(prompt), false)
 	next.watch.queue = next.watch.queue[1:]
-	if next.run == nil {
+	if !next.runBusy() {
 		next.syncViewport()
 		return next, nil
 	}

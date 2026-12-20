@@ -24,6 +24,16 @@ Native compaction lifecycle rendering needs Cake 0.2.0 or newer. The adaptive
 scheduler keys (`strategy`, `soft_tokens`, `mid_task_tokens`) require a Cake
 build that includes adaptive scheduling (after 0.2.0).
 
+A long-lived `cake serve --stdio` owner needs a Cake build with `serve`,
+protocol version 1, and the `prompt_cancelled` feature. `-no-session`, an
+initial `--fork`, an older build, or an unsupported `ready` frame fall back to
+one-shot runs for that REPL process. While an owner is alive it holds the
+session's exclusive lock, so another `cake --resume <uuid>` for that session
+fails until the owner stops; the REPL sends text-only prompts and does not use
+`serve` image attachments. An owner that exits mid-turn is reported as a
+failure and is not retried automatically; the next prompt starts a new owner on
+the pinned session.
+
 ## Tool detail and memory
 
 Tool detail starts at the intent level: each tool call shows only its header —
@@ -106,8 +116,9 @@ One prompt run at a time; submitting while a task runs is rejected. The
 read-only project-trust probe is a separate cake invocation and may overlap a
 replay or prompt; it never mutates a session or reads session files.
 
-On macOS and Linux, every live prompt, replay, project-trust probe, and session
-listing runs in its own session with no controlling terminal, so a tool that
+On macOS and Linux, every live prompt or session owner, replay, project-trust
+probe, and session listing runs in its own session with no controlling terminal,
+so a tool that
 opens `/dev/tty` fails with a device error instead of changing the REPL's
 terminal modes. Tools that require a terminal — `sudo`, an SSH passphrase
 prompt, `gh auth login`, or an editor that opens `/dev/tty` — therefore fail.
@@ -115,12 +126,17 @@ Windows has no equivalent boundary and claims no isolation. Startup is
 fail-closed: if the child cannot be started detached, the run fails rather than
 falling back to an unisolated child.
 
-A terminal hangup or an abrupt REPL death can leave a detached cake process
-running until it finishes; normal quit, Ctrl+C, and SIGTERM still cancel it, and
-an in-flight prompt suggester is canceled and reaped before the REPL returns. A
-suspend pauses tracked live and replay runs; the short-lived read-only session
+A terminal hangup or an abrupt REPL death can leave a detached one-shot cake
+process running until it finishes; a detached serve owner exits on the stdin
+end-of-file when the REPL dies. Normal quit sends `shutdown` to a serve owner
+and waits for it to exit, Ctrl+C cancels a one-shot child or interrupts an
+owner without closing it, SIGTERM cancels a one-shot child or shuts an owner
+down, and an in-flight prompt
+suggester is canceled and reaped before the REPL returns. A suspend pauses
+tracked live runs, serve owners, and replays; the short-lived read-only session
 listing and project-trust probe are not tracked and can continue through the
-stop.
+stop. Starting a new session or changing the resume target waits for the old
+owner to exit before the next prompt is accepted.
 
 ## Context compaction
 

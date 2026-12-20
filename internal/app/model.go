@@ -142,6 +142,10 @@ type Model struct {
 	run    *cake.Run
 	runSeq uint64
 
+	serve            *serveState
+	serveSeq         uint64
+	serveUnsupported bool
+
 	runPrompt  string
 	runStarted time.Time
 	thinking   bool

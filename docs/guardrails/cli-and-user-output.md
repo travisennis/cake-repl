@@ -281,8 +281,14 @@ renders it in plain text like every other surface.
   checkpoint under that notice adds no second row, and a `committed`,
   `no_op`/`no_fit`, or `failed` end resolves it into one outcome row (the
   marker above, an explicit `context compaction skipped: …` row, or a
-  warning). A start interrupted before its end becomes a canceled or incomplete
-  warning. No start notice may outlive its operation.
+  warning). A live outcome row appends ` · <elapsed>` when the end reports
+  `elapsed_ms` (or the start-to-end wall time when absent), for example
+  `context compacted ~118k -> ~24k, 4 records retained · 1.5s`; a bare live
+  checkpoint uses `summary_time_ms`. Trigger, cause, strategy, fallback,
+  summary usage, elapsed, and failure-class diagnostics stay in `-debug-log`,
+  and the summary text is never rendered. A start interrupted before its end
+  becomes a canceled or incomplete warning. No start notice may outlive its
+  operation.
 
   A single divider separates the conversation from the input. One blank row
   separates the input from the status line. The composer
@@ -303,13 +309,15 @@ renders it in plain text like every other surface.
   actions the current gate accepts: send and newline while idle;
   `Ctrl+C cancel · Ctrl+N new session` while a task is in flight;
   `Ctrl+N new session` while one drains;
+  `Ctrl+C exit` while a session owner is stopping (`stopping session`);
   `Ctrl+C exit · Ctrl+N new session` during history hydration; the browser's
   move, resume, and close keys while it is open; and a wait notice while
   exiting. While the TUI is running, the terminal
   title is `cake-repl: <absolute working directory>`, using the directory
   selected by `-cwd` or the startup directory by default.
   The title carries `[working]` while a task is in flight, `[loading]` while
-  history hydrates, `[stopping]` while a canceled run or replay drains,
+  history hydrates, `[stopping]` while a canceled run, replay, or retiring
+  session owner drains,
   `[browsing]` while the session browser is open, and `[exiting]` while the
   REPL waits for children to exit;
   idle has no marker. The title never
@@ -396,6 +404,20 @@ renders it in plain text like every other surface.
   UUID instead, so the id can be reused for `-resume`/`-fork` while the status
   line and timeline keep the shortened form (a warning when the REPL knows
   neither a reported session id nor a resume pin yet).
+- **Live session output.** A serve owner drives the timeline like a one-shot
+  run: task records between `task_start` and `task_complete` render the same
+  rows, and `idle` settles the turn. A queued prompt appends one info row
+  `prompt queued (position N, depth M)`. A rejected prompt appends
+  `cake serve rejected prompt (<code>): <message>` and leaves the owner usable;
+  a fatal error, ready identity/cwd error, or owner exit appends the generated
+  failure row and retires the owner. An interruption appends the usual
+  `canceled` warning, never `task failed`. A stopping owner shows
+  `stopping session` with hint `Ctrl+C exit` and title marker `[stopping]`;
+  prompts and retargets are refused until it exits. Live compaction rows and
+  their elapsed suffix follow the rules above; diagnostics stay in the debug
+  log and summary text is never rendered. Fallback to one-shot is silent, and
+  the fallback turn's answer renders normally. `-no-color` keeps all of these
+  readable.
 - **Terminal status reports.** On a terminal, cake-repl emits OSC 7501
   Program Status Protocol revision 0.4 root records with `app=cake-repl` on
   every report, no `id`, `state` first, and `ESC \` termination: `idle` once at
@@ -452,6 +474,10 @@ renders it in plain text like every other surface.
   is queued without interruption, a composer draft holds the auto-turn, the
   timeline shows `↻` and no user row, and a `-resume` replay of a marked
   prompt renders the watch provenance row.
+- For live-session output, drive a fake serve engine through tmux and capture
+  the idle/working/stopping states, a queued row, a rejected prompt, an
+  interrupted turn, a mid-turn owner exit, and a compaction row with elapsed;
+  confirm summary text never renders and `-no-color` stays readable.
 - For UI/output changes, capture a terminal screenshot for the handoff with the
   [`drive-tui`](../../.agents/skills/drive-tui/SKILL.md) skill: it launches the
   built binary in a headless tmux pane, so the procedure is repeatable.
@@ -479,6 +505,12 @@ renders it in plain text like every other surface.
 
 ## Common failure modes
 
+- **Serve output drift.** Keep serve control outcomes aligned with the
+  timeline: accepted and queued prompts show `prompt queued (position N, depth
+  M)` once, a rejected prompt is an error row while the owner stays usable, an
+  interrupted turn is `canceled` not `task failed`, an owner exit is a failure
+  row, and a stopping owner shows `stopping session` with `Ctrl+C exit`. Keep
+  compaction elapsed on the outcome row and diagnostics in the debug log.
 - **Docs drift.** Flags and config behavior must agree across `README.md`,
   `docs/config.md`, `docs/features.md`, this guardrail, and `AGENTS.md`. Slash
   commands and key bindings must agree across `README.md`, the `HelpText`

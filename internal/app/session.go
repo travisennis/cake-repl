@@ -107,6 +107,12 @@ func (s *sessionState) OnStoredRunConfig(runConfig *cake.SessionRunConfig, profi
 	}
 }
 
+func (s *sessionState) OnServeReady(id string) {
+	if id != "" {
+		s.announce(id)
+	}
+}
+
 func (s *sessionState) OnTaskStart(e cake.TaskStart) {
 	s.announce(e.SessionID)
 	s.TaskID = e.TaskID

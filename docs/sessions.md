@@ -22,8 +22,9 @@ Agent-facing invariants stay in
 ### Fresh start
 
 A fresh start uses no session flag. Once cake reports a session id, future
-prompts are pinned to that session via `--resume <id>`, so another cake process
-creating a newer session in the same directory cannot hijack the conversation.
+prompts are pinned to that session (`--resume <id>` in a one-shot run,
+`--session <id>` for a live owner), so another cake process creating a newer
+session in the same directory cannot hijack the conversation.
 
 If a task succeeds or fails without reporting a session id, the current run mode
 is left unchanged. The REPL never selects an unrelated latest session.
@@ -47,7 +48,8 @@ over where the resume command was typed.
 
 Replay failures, including an older cake binary without replay support, show a
 non-fatal warning. The input remains available, and the first new prompt still
-uses `cake --resume <uuid>`.
+resumes the session as a live owner with `--session <uuid>`, or as a one-shot
+`--resume <uuid>` run when serve is not used.
 
 ### Fork hydration
 
@@ -67,7 +69,8 @@ session for the invocation directory with the read-only
 `cake sessions list --json` at startup and forks exactly that id, so the history
 shown is the history forked. When the listing fails, the prompt stays available
 with a startup warning and cake resolves the latest session itself at the first
-prompt.
+prompt. Later prompts are pinned to the forked session id and use the live
+serve owner (`--session <id>`) when serve is available.
 
 ### Run controls on resume
 
@@ -110,6 +113,67 @@ fresh invocation, so it uses the fresh-session run controls instead of a stored
 `run_config`. A canceled run, a different exit-3 failure, and `-no-session` do
 not retry.
 
+With a live serve owner the context mismatch fails owner startup before
+`ready` (Cake checks the stored context while preparing the runtime). The REPL
+falls back to a one-shot `--resume` run for that prompt, which triggers the
+same exit-3 fork retry; the next prompt then starts an owner on the forked
+session id.
+
+## Live session owner
+
+When cake supports `serve --stdio`, the first prompt starts one long-lived
+`cake ... serve --session new --stdio` process for the conversation; a resumed
+session starts `--session <uuid>` instead. The REPL validates the owner's
+`ready` frame before using it:
+
+- protocol `cake-serve`, version 1, and a `features` array that includes
+  `prompt_cancelled`; a protocol, version, or missing-feature mismatch falls
+  back to one-shot and keeps later prompts one-shot for this REPL process.
+- `session_id` is non-empty and becomes the announced session id; `resumed` is
+  false for a fresh session and true with the exact requested id for a resume.
+- `cwd` canonically matches the REPL working directory (a startup resume may
+  restore the session's stored working directory first). An identity or
+  directory mismatch fails the turn and retires the owner without sending the
+  prompt.
+
+Each prompt is sent as a `prompt` frame with a per-owner id (`p1`, `p2`, …).
+The REPL correlates `prompt_accepted`, `queued`, `prompt_cancelled`,
+`serve_error`, `task_start.prompt_id`, and `task_complete` with that prompt and
+renders the stream-json task records between `task_start` and `task_complete`;
+`idle` closes the turn with its terminal outcome. One owner runs one prompt at
+a time; the REPL never submits a prompt while a turn is active.
+
+- **Interrupt.** `Ctrl+C` sends an `interrupt` frame instead of killing the
+owner. The interrupted task is reported as canceled and the same owner stays
+ready for the next prompt.
+- **Queued and rejected prompts.** If the owner reports a prompt queued, the
+timeline shows `prompt queued (position N, depth M)` and `Ctrl+C` still cancels
+it. A non-fatal `serve_error` that rejects a prompt settles the turn with
+`cake serve rejected prompt (<code>): <message>` and leaves the owner usable.
+A fatal error or an owner that exits mid-turn settles the turn as a failure
+and retires the owner; the next prompt starts a new owner on the pinned session
+id. An unknown outcome is never retried automatically.
+- **New session.** `/new` and `Ctrl+N` retire the owner with a `shutdown`
+frame, close its stdin, and wait for it to exit. The next prompt requests
+`--session new`. The old session remains resumable by its UUID through
+`/resume <uuid>`, the session picker, or a later `-resume <uuid>`. While an old
+owner is still stopping, prompt submission and session retargeting are refused
+with a wait warning until it exits.
+- **Retargeting and turn selection.** Changing the resume target with
+`/resume` or the browser, or changing `/model` or `/profile`, retires an idle
+owner so the next prompt starts an owner with the new inputs and the pinned
+session id (`--session <id>`). Re-selecting the current session keeps the
+owner. `/model` and `/profile` remain idle-only.
+- **Quit and exit.** Quitting writes `shutdown` and waits for the owner to exit
+(falling back to cancel/kill after a short deadline). A serve owner is stopped
+and continued across an external suspend like any other engine child.
+- **Fallback.** `-no-session`, an initial `--fork`, a cake binary without
+`serve`, an unsupported `ready` protocol/version, a missing `prompt_cancelled`
+feature, or a fatal startup error before the prompt is sent use the one-shot
+`cake --output-format stream-json` path for that turn. Once serve is disabled,
+later prompts stay one-shot. History hydration for `-resume` and `-fork`
+remains the read-only `replay` stream.
+
 ## Status line
 
 ### Model identity
@@ -149,12 +213,15 @@ whether replay emits it after the checkpoint or a later live turn reports it.
 
 ### `/new`, `/model`, and `/profile`
 
-`/new` clears local session state; the next prompt starts fresh.
+`/new` clears local session state and retires the session owner; the next
+prompt starts fresh once the old owner exits.
 
 `/model` and `/profile` set the model and profile used by the next prompt. The
 startup `-model`/`-profile` or config values initialize the selection; `default`
 clears a value to cake's own resolution. The selection survives `/new`,
 `Ctrl+N`, and `/resume` until changed, and both commands require an idle REPL.
+Changing the value retires an idle session owner so the next prompt starts an
+owner with the new selection.
 
 `Ctrl+N` clears the timeline and local session state immediately. If a task is
 running, it is canceled and its remaining events are discarded. Prompt
@@ -167,8 +234,9 @@ selection are preserved.
 
 `/resume <uuid>` applies to the next prompt; once it succeeds, later prompts
 stay pinned to the same session. Choosing a different session — through
-`/resume` or the `/sessions` browser's `Enter` — drops the reported identity of
-the session you left (its session id, task id, and reported model), so the
+`/resume` or the `/sessions` browser's `Enter` — retires an idle session owner
+and drops the reported identity of the session you left (its session id, task
+id, and reported model), so the
 next-run field in `/session`, `/session copy`, and the exit hint
 name the session the next prompt continues rather than the one you came from.
 
@@ -203,7 +271,8 @@ path above, and `-fork` stays mutually exclusive with `-resume` in both forms.
 `/new`, `/resume`, `/sessions`, `/model`, and `/profile` are rejected while a
 task or startup replay is running or draining. Finish or cancel it first
 (Ctrl+C), or use `Ctrl+N` to cancel and start a new session in one action; the
-retarget stays refused until the canceled child has been reaped.
+retarget stays refused until the canceled child has been reaped. The same wait
+applies while a retiring session owner is still stopping.
 
 ## Project trust
 
@@ -222,7 +291,10 @@ persistent trust record.
 
 An older cake without the command, a non-zero exit, malformed output, or a
 timeout is silent apart from the debug log. Each worktree or canonical project
-root has its own record, so run `cake trust` in the root the warning names.
+root has its own record, so run `cake trust` in the root the warning names. If a
+live owner's `ready` frame adopts the session's stored working directory
+because startup replay did not restore it, the probe runs again for that
+directory.
 
 ## Exit hint
 
@@ -278,7 +350,8 @@ operation is active:
 
 - `[working]` for a task.
 - `[loading]` for history hydration.
-- `[stopping]` for a canceled child that is still draining.
+- `[stopping]` for a canceled child or a retiring session owner that is still
+  draining.
 - `[browsing]` for the session browser.
 - `[exiting]` while the REPL waits for children to exit.
 

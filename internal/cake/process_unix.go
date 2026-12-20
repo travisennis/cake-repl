@@ -29,3 +29,22 @@ func (r *Run) signal(sig syscall.Signal) error {
 	}
 	return signalGroup(pid, sig)
 }
+
+func (s *Serve) Stop() error {
+	return s.signal(syscall.SIGSTOP)
+}
+
+func (s *Serve) Continue() error {
+	return s.signal(syscall.SIGCONT)
+}
+
+func (s *Serve) signal(sig syscall.Signal) error {
+	if s == nil {
+		return nil
+	}
+	pid := int(s.pid.Load())
+	if pid <= 0 || s.currentPhase() == processReaped {
+		return nil
+	}
+	return signalGroup(pid, sig)
+}

@@ -76,6 +76,13 @@ func (m Model) basePresentation() presentation {
 			hint:        "Ctrl+N new session",
 			titleMarker: "[stopping]",
 		}
+	case m.serveStopping():
+		return presentation{
+			activity:    activityStoppingTask,
+			label:       "stopping session",
+			hint:        "Ctrl+C exit",
+			titleMarker: "[stopping]",
+		}
 	case m.replay.phase() == replayLoading:
 		return presentation{
 			activity:    activityLoadingHistory,

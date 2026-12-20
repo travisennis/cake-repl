@@ -1,9 +1,14 @@
 # Architecture
 
 `cake-repl` is a single-binary Go terminal REPL (Bubble Tea TUI) that drives the
-external [`cake`](https://github.com/travisennis/cake) CLI as an engine. Each
-submitted prompt spawns one `cake --output-format stream-json` subprocess and
-renders its NDJSON event stream live. Assistant `message_delta` records update
+external [`cake`](https://github.com/travisennis/cake) CLI as an engine. It
+keeps one long-lived `cake serve --session new|<uuid> --stdio` owner per
+conversation, reading serve control frames and the same task-scoped stream-json
+records a one-shot run emits. When `serve` is unavailable or unsupported for
+the run (`-no-session`, an initial `--fork`, an older cake, an unsupported
+`ready` protocol/version or missing feature), each submitted prompt spawns one
+`cake --output-format stream-json` subprocess and renders its NDJSON event
+stream live instead. Assistant `message_delta` records update
 one in-progress timeline item; the completed `message` replaces it and remains
 authoritative. A `message_aborted` record removes a partial item when cake
 retries or discards the response that produced it. When startup receives `-resume <uuid>` or
@@ -29,7 +34,11 @@ NDJSON output**. cake-repl must never:
 
 It communicates only through:
 
-- `cake --output-format stream-json` (NDJSON records on stdout),
+- `cake --output-format stream-json` (NDJSON records on stdout, one-shot and
+  fallback path),
+- `cake <shared flags> serve --session new|<uuid> --stdio` (long-lived
+  conversation owner: NDJSON serve control frames plus task-scoped stream-json
+  records, with `prompt`, `interrupt`, and `shutdown` client frames),
 - `cake --output-format stream-json replay <uuid>` for read-only transcript
   hydration of a resume target or a fork source,
 - `cake sessions list --json` for read-only session listing (versioned JSON
@@ -77,6 +86,7 @@ internal/cake/           cake-as-engine: subprocess lifecycle + stream-json deco
   events.go              Typed live and replay event structs and the Event interface (the wire schema).
   parser.go              ParseLine: one NDJSON line -> typed Event (forward-compatible).
   runner.go              Start/Replay: subprocess lifecycle, group cancellation, stderr tail, ParseError events.
+  serve.go               Serve protocol: control frames, ParseServeLine type dispatch, Serve process client (prompt/interrupt/shutdown).
   trust.go               ReadTrustStatus: bounded read-only project trust-status client and envelope decoding.
   process_unix.go        Process-group signals and POSIX suspend hooks.
   process_windows.go     Windows process fallbacks.
@@ -93,6 +103,7 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   timeline.go            Timeline owner: items, cached rendered rows, cap trim, invalidate, dirty state.
   update.go              Event/key/command handling (the Update loop).
   session.go             sessionState: pure run-mode state machine.
+  serve.go               Session owner lifecycle: handshake validation, prompt correlation, interrupt, fallback, retirement.
   native_compaction.go   Native in-run compaction lifecycle and estimate rendering.
   commands.go            Slash-command parsing + HelpText.
   completion.go          Tab completion for slash commands.
@@ -118,7 +129,33 @@ best-effort stdout emitter. Keep it that way.
 ## Architectural invariants
 
 - **Engine isolation.** All cake interaction lives in `internal/cake`. `app`
-  consumes typed events and `cake.Run`; it never shells out to cake directly.
+  consumes typed events, `cake.Run`, and `cake.Serve`; it never shells out to
+  cake directly.
+- **Session owner lifecycle.** One long-lived `cake ... serve --session
+  new|<uuid> --stdio` process is the conversation owner. Its `ready` frame must
+  name protocol `cake-serve`, version 1, a non-empty `session_id`, and a
+  `features` array containing `prompt_cancelled`; `resumed` and the session id
+  must match the request, and `cwd` must canonically match the working
+  directory (after a startup resume's stored-directory restore, when allowed).
+  A protocol, version, or missing-feature mismatch falls back to one-shot and
+  disables serve for the process; a ready identity or cwd mismatch fails the
+  turn and retires the owner without sending the prompt. The ready session id
+  announces the session and is pinned when the turn ends. Each turn sends one
+  `prompt` frame with a per-owner `pN` id; `prompt_accepted`, `queued`,
+  `prompt_cancelled`, `serve_error`, `task_start.prompt_id`, and
+  `task_complete` correlate to it, including validation errors that omit
+  `prompt_id` before acceptance. The records between `task_start` and
+  `task_complete` are the ordinary stream-json records; `idle` closes the turn
+  with its terminal outcome (`success`, `error`, or `interrupted`). `Ctrl+C`
+  sends an `interrupt` frame and keeps the owner usable. Quit, `/new`, `Ctrl+N`,
+  a different `/resume` target, and a `/model` or `/profile` change retire the
+  owner with a `shutdown` frame, close stdin, and fall back to cancel/kill
+  after a short deadline; the admission gate refuses prompts and retargets
+  while an owner is stopping. An owner that exits mid-turn settles the turn as
+  a failure and is never retried automatically; a fatal error or startup
+  failure before the prompt is sent follows the one-shot fallback. The owner is
+  registered with the process registry and suspend coordination, and its raw
+  stdout lines go only to the debug log.
 - **Forward-compatible decoding.** Unknown event types decode to `Unknown` and
   unknown fields are ignored, so a newer cake never breaks the stream. Malformed
   lines surface as synthetic `ParseError` events; the stream keeps flowing.
@@ -273,10 +310,12 @@ best-effort stdout emitter. Keep it that way.
   and the emitter's sequence check drops a stale transition so an older write
   cannot replace a newer state. The terminal title remains a separate surface.
 - **One mutating cake run at a time.** Submitting while a task runs is rejected;
-  the model tracks a single live `*cake.Run`. The read-only project-trust probe
-  and session listing are separate bounded diagnostics; neither mutates a
-  session or reads session files. Native compaction runs inside that single
-  cake process, so there is no second writer or separate compaction gate.
+  the model tracks at most one live session owner (or one one-shot `*cake.Run`
+  when serve is not used) and one active turn at a time. The read-only
+  project-trust probe and session listing are separate bounded diagnostics;
+  neither mutates a session or reads session files. Native compaction runs
+  inside that single cake process, so there is no second writer or separate
+  compaction gate.
 - **Prompt suggestions are opt-in, post-turn, and never gate input.** After a
   completed turn that pins a session, one model-owned `cake-suggest` request may
   run through `internal/suggest`; native compaction for that turn has already
@@ -309,10 +348,14 @@ best-effort stdout emitter. Keep it that way.
   marker after the end; replay keeps the checkpoint as the single marker and
   estimate seed. Estimated token counts in the start notice, marker, and
   status context carry a `~` prefix. A live committed checkpoint or end seeds
-  the estimated status context. A start interrupted by run end becomes a
-  canceled or incomplete warning. Native compaction runs inside the active task,
-  so progress, input gating, and cancellation stay tied to the task through
-  `task_complete`.
+  the estimated status context. A live committed, skipped, or failed end
+  appends its elapsed wall time when reported (`compaction_end.elapsed_ms`, or
+  `summary_time_ms` for a bare checkpoint); trigger, cause, strategy and
+  fallback, summary target and estimate, summary usage counters, elapsed time,
+  and failure class stay in the debug log, and the summary text is never
+  rendered. A start interrupted by run end becomes a canceled or incomplete
+  warning. Native compaction runs inside the active task, so progress, input
+  gating, and cancellation stay tied to the task through `task_complete`.
 - **Path watches are generic, trusted, and non-consuming.** An opt-in
   `[watch]` table maps one or more directory sources to prompt templates. On a
   poll tick, `internal/watch` lists matching entries and emits one coalesced
@@ -334,8 +377,8 @@ best-effort stdout emitter. Keep it that way.
   feature; the automatic project-local layer may only disable it. The watcher
   runs no subprocess and scans directories in the update loop.
 - **Child processes are detached from the REPL terminal.** On POSIX, every live
-  prompt, replay, session listing, project-trust probe, and prompt suggestion
-  starts in its own session with
+  prompt or session owner, replay, session listing, project-trust probe, and
+  prompt suggestion starts in its own session with
   `SysProcAttr{Setsid: true}` (one helper in `internal/childproc`), so the child
   has no controlling terminal and `/dev/tty` fails with `ENXIO`. Windows is a
   no-op and claims no equivalent boundary. Start failure is fail-closed, and
@@ -343,7 +386,9 @@ best-effort stdout emitter. Keep it that way.
 - **Graceful cancellation.** Cancel sends SIGTERM to the child leader. A
   REPL-owned timer fires at the grace deadline and sends SIGKILL to the detached
   process group unless `cmd.Wait` has already reaped it; `cmd.WaitDelay` is one
-  second later as a redundant PID-only fallback. The run's process lifecycle is
+  second later as a redundant PID-only fallback. A serve owner's retirement
+  first writes `shutdown` and closes stdin, then cancels through the same path
+  after three seconds. The run's process lifecycle is
   one typed phase—starting, running, cancel-requested, grace-armed,
   group-killed, reaped—advanced atomically by the start, cancellation callback,
   grace timer, and `Wait` goroutine. Reaping is terminal, so a later stop,
@@ -351,8 +396,8 @@ best-effort stdout emitter. Keep it that way.
   from whether `cmd.Cancel` successfully signaled the process and, on POSIX,
   whether the process was signal-terminated—not from `ctx.Err`—so a late
   Ctrl+C cannot relabel a finished run.
-- **Unobserved-exit teardown.** `Run.Done` closes when the child is reaped,
-  independently of whether its result was delivered. `main` owns a
+- **Unobserved-exit teardown.** `Run.Done` and `Serve.Done` close when the child
+  is reaped, independently of whether its result was delivered. `main` owns a
   process-level `childproc.Registry` and the app registers every child operation
   in it, so `Model.CancelRunning` and the panic path both cancel and wait on the
   same reaping signals under one deadline. A panic in `Update` or `View` returns
@@ -360,8 +405,8 @@ best-effort stdout emitter. Keep it that way.
   deadline is reported and exits non-zero.
 - **The terminal is handed back before the process stops.** A catchable external
   SIGTSTP is handled in `cmd/cake-repl`: the terminal is released under the
-  terminal gate shared with runtime appearance queries, each tracked live or
-  replay engine group is stopped with SIGSTOP, and the REPL's own group is
+  terminal gate shared with runtime appearance queries, each tracked live,
+  session-owner, or replay engine group is stopped with SIGSTOP, and the REPL's own group is
   stopped; a run that registers during the stop is paused as it registers.
   After SIGCONT the engine groups are continued, the terminal is re-acquired
   through the shared restore helper with the mouse reporting Bubble Tea's

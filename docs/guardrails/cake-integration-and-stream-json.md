@@ -40,6 +40,51 @@ consumes cake events. This is the project's core external contract.
   sessions, and the read-only `cake trust --status --json` startup preflight
   described below. `--` must stay so a prompt beginning with `-` is never
   parsed as a flag.
+- **Serve protocol (`cake serve`).** A live conversation uses one long-lived
+  `cake <shared flags> serve --session new|<uuid> --stdio` owner through
+  `internal/cake/serve.go`; one-shot `--output-format stream-json` remains the
+  path for `-no-session`, an initial `--fork`, and every fallback. The owner
+  receives the same pass-through flags as a one-shot run (model, profile,
+  `--add-dir`, `--toolbox`, sandbox, tools, skills, system prompt) before
+  `serve`, no `--output-format`, and exactly one `--session` value (`new` or the
+  pinned UUID). Its stdout is NDJSON mixing serve control frames with the
+  task-scoped stream-json records. Dispatch on `type` before validating:
+  `ready`, `idle`, `prompt_accepted`, `queued`, `prompt_cancelled`, and
+  `serve_error` decode as serve frames (the `cake-serve/1` contract) and are
+  never fed to the stream-json record decoder; every other `type` goes through
+  `ParseLine`, so unknown stream records still decode to `Unknown` and unknown
+  fields are ignored. The `ready` frame must name protocol `cake-serve`, version
+  1, a non-empty `session_id`, and a `features` array containing
+  `prompt_cancelled`; `resumed` must be false for fresh and true with the
+  matching `session_id` for a resume; `cwd` must canonically match the working
+  directory, except that a startup resume may adopt the stored directory
+  first. A protocol, version, or missing-feature mismatch selects the one-shot
+  fallback and disables serve for the process; an identity or cwd mismatch
+  fails the turn and retires the owner without sending the prompt. Client
+  frames are `{"type":"prompt","id":"pN","content":...}`,
+  `{"type":"interrupt"}` (omit `keep_queue`; the REPL never queues a second
+  prompt), and `{"type":"shutdown"}` followed by closing stdin. Prompt ids
+  are per owner and correlate `prompt_accepted`, `queued`, `prompt_cancelled`,
+  `serve_error`, `task_start.prompt_id`, and `task_complete`; a validation
+  error may omit `prompt_id` (Cake's current frame errors carry none for a
+  rejected prompt frame), so an error with `request_type: "prompt"` or an
+  `invalid_prompt`/`invalid_image`/`invalid_json`/`invalid_frame` code while
+  the prompt is sent and not yet accepted correlates to that prompt. `task_start`
+  carries an optional `prompt_id` naming the serve frame that started the task
+  (absent in one-shot runs). Task
+  records between `task_start` and `task_complete` are the ordinary stream-json
+  records; `task_start.session_id` and `task_id` consistency is enforced, and
+  `idle` closes the boundary with `success`, `error`, or `interrupted`. An
+  interrupted `task_complete` renders as canceled, never as a task failure.
+  `Ctrl+C` sends `interrupt` and keeps the owner; quit, `/new`, `Ctrl+N`, a
+  retarget, and a `/model` or `/profile` change retire it with `shutdown`,
+  close stdin, and cancel/kill after a three-second deadline. Prompts and
+  retargets are refused while an owner is stopping. An owner exit mid-turn is
+  a failure and is never retried automatically; a fatal error or startup
+  failure before the prompt is sent falls back to one-shot without replaying
+  unknown work. `-no-session` and an initial `--fork` stay one-shot. Raw owner
+  stdout lines go only to `-debug-log`; malformed lines become `ParseError`
+  events like any stream.
 - **Context-mismatch fork fallback.** `Result.ContextMismatch` is the one
   place that reads cake's human text: exit code 3, no cancellation or process
   error, the stderr marker
@@ -54,7 +99,8 @@ consumes cake events. This is the project's core external contract.
   `session_meta`, `prompt_context`, `message`, `message_delta`, `message_aborted`,
   `reasoning`, `function_call`, `function_call_output`, `hook_event`,
   `skill_activated`, `task_complete` + `usage`, `turn_usage` + `usage`,
-  `compaction`, and `replay_error`) mirror cake's wire format. `message_delta`
+  `compaction`, `compaction_start`, `compaction_end`, and `replay_error`) mirror
+  cake's wire format. `message_delta`
   updates one live assistant item; `message_aborted` removes a partial item
   that never became a completed `message`. The completed `message` remains
   authoritative, and replay never emits either transient record.
@@ -86,10 +132,13 @@ consumes cake events. This is the project's core external contract.
   cake session files for the figure.
 - **Context compaction (`compaction`).** Replay emits one `compaction` record
   at its physical position when a session has a context checkpoint. The typed
-  event decodes the record's identity and metadata, including the two fields
-  the marker and estimate read: the `retained` count and `estimated_input`.
-  `trigger`, `summary_instruction_version`, a bounded first line of `summary`,
-  and `model` are decoded for the event contract and are not rendered. The
+  event decodes the record's identity and metadata, including the fields the
+  marker and estimate read: the `retained` count and `estimated_input`, plus
+  `cause`, `strategy`, `strategy_fallback`, `summary_target_tokens`,
+  `estimated_summary_tokens`, `summary_usage`, and `summary_time_ms` for
+  diagnostics and elapsed. `trigger`, `summary_instruction_version`, a bounded
+  first line of `summary`, and `model` are decoded for the event contract and
+  are not rendered. The
   retained tail's messages, reasoning, and tool payloads are never retained on
   the event or rendered as timeline items, and one record never expands into
   duplicate transcript entries. The record decodes field by field (its wire
@@ -100,17 +149,26 @@ consumes cake events. This is the project's core external contract.
   carry the `~` prefix. Replay seeds the status context from
   `estimated_input.after_tokens`, and a live committed checkpoint
   or `compaction_end` seeds the same `ContextUsage` figure. A bare live
-  `compaction` record without a start also seeds it. Either way it is visibly
+  `compaction` record without a start also seeds it and appends `summary_time_ms`
+  as elapsed when present. Either way it is visibly
   marked estimated, and a newer complete `turn_usage`, replayed after the
   checkpoint or reported by a live turn, replaces it.
 - **Native compaction lifecycle (`compaction_start`, `compaction_end`).** Cake
-  runs compaction inside the one-shot process; the REPL only renders the
-  stream records. Decode both field by field with unknown fields ignored. A
+  runs compaction inside the one-shot process or live serve owner; the REPL
+  only renders the stream records. Decode both field by field with unknown
+  fields ignored, including `cause`, `strategy`, `strategy_fallback`,
+  `estimated_before_tokens`, `estimated_after_tokens`,
+  `estimated_reduction_tokens`, `summary_target_tokens`,
+  `estimated_summary_tokens`, `elapsed_ms`, `failure_class`, and `reason`. A
   live `compaction_start` adds one info row naming the trigger and estimated
   before size with the `~` prefix; a checkpoint under that start adds no second
   row; a `committed`, `no_op`, `no_fit`, or `failed` end resolves it into
   exactly one outcome row, and a live bare checkpoint keeps the marker/estimate
-  behavior.
+  behavior. A live outcome row appends ` · <elapsed>` when `elapsed_ms` is
+  positive (or the start-to-end wall time when absent); a bare checkpoint uses
+  `summary_time_ms`. Trigger, cause, strategy and fallback, summary target and
+  estimate, summary usage counters, elapsed time, and failure class go only to
+  the debug log; the summary text is never rendered.
   Replay ignores `compaction_start`, keeps the checkpoint as the single marker
   and estimate seed, and adds nothing for a committed end. Native compaction
   happens during the task, so run progress, input gating, and cancellation stay
@@ -213,11 +271,22 @@ consumes cake events. This is the project's core external contract.
 - `just ci` for every change.
 - The parser and runner encode cake's stream contract. Verify a change by
   driving the REPL against a real `cake` and, when the stream shape changed,
-  exercising the affected commands by hand (`replay <uuid>`,
-  `sessions list --json`, `trust --status --json`, or an external
-  `cake-suggest`).
+  exercising the affected commands by hand (`serve --session new --stdio` with
+  stdin closed and no prompt, `replay <uuid>`, `sessions list --json`,
+  `trust --status --json`, or an external `cake-suggest`).
 - There is no fixture harness. When a failure mode needs a fake engine, write a
-  temporary script outside the repository and do not commit it.
+  temporary script outside the repository and do not commit it. For serve,
+  drive a fake engine through tmux: ready validation, three prompts on one
+  owner, interrupt without process exit, queued cancellation, rejection with
+  and without `prompt_id`, setup failure, mid-turn exit, fallback modes
+  (missing `serve`, bad protocol/version, missing feature, bad ready), new
+  session retirement and old-UUID resume, `/model` change, startup resume,
+  startup context-mismatch falling back to the exit-3 fork retry, unknown
+  record types/fields, `-no-session`, `-fork`, and exit while active.
+- Validate serve control frames against Cake's published
+  `docs/schemas/cake-serve-1.schema.json` with an out-of-tree script. There is
+  no vendored stream-json schema yet (`cake#197`); do not fabricate
+  `internal/cake/schema/` or `ORIGIN.json`.
 - For the trust preflight, confirm startup stays silent on a probe failure and
   warns only for a successful document with an attention state.
 - For native compaction, verify success, failure, cancellation, and resume with
@@ -229,6 +298,24 @@ consumes cake events. This is the project's core external contract.
 
 ## Common failure modes
 
+- **Retrying an unknown serve outcome.** Never resend a prompt after an owner
+  exits mid-turn or reports a fatal error; settle the turn as a failure and pin
+  the announced session so the next prompt starts a new owner with `--session
+  <id>`. Only a pre-prompt startup or protocol/version/feature failure may fall
+  back to one-shot.
+- **Correlating serve errors only by `prompt_id`.** Cake's rejected-prompt
+  validation errors can omit `prompt_id`; match `request_type: "prompt"` or a
+  validation code while the prompt is sent and not yet accepted, or a
+  rejection leaves the turn stuck.
+- **Feeding control frames to the stream decoder.** Dispatch on `type` first;
+  `ready`, `idle`, `prompt_accepted`, `queued`, `prompt_cancelled`, and
+  `serve_error` must never decode as `Unknown` or a record parse error.
+- **Killing the owner on Ctrl+C.** Send `interrupt`; quit, new session, and
+  retarget send `shutdown` and wait for the owner to exit instead of leaving
+  two owners competing for one session lock.
+- **Rendering compaction diagnostics.** Keep strategy, trigger, cache, and cost
+  diagnostics in the debug log and show only the elapsed suffix on the outcome
+  row; never render the summary text.
 - **Breaking forward compatibility.** Unknown event types must decode to
   `Unknown` and unknown fields must be ignored — do not turn an unrecognized
   `type` into a hard error. A newer cake must never break the stream.

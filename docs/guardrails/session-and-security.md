@@ -35,13 +35,39 @@ owns the invariants that walkthrough must not contradict.
   0750. It never rewrites an existing config or writes a project-local file.
 
 - **Session pinning (security boundary).** Once a session id has been
-  announced, `sessionState` pins future prompts to `--resume <session-id>`.
+  announced, `sessionState` pins future prompts to `--resume <session-id>`
+  (one-shot) or `--session <session-id>` (live owner).
   This prevents another cake process that creates a newer session in the same
   cwd from **hijacking** the conversation. The pin applies on success, failure,
   and cancellation alike: cake writes a resumable session file in every case,
   so the next submission must not accidentally start a fresh session and orphan
   the work. If a task reports no session id, the current run mode remains
   unchanged; the REPL never selects an unrelated latest session.
+- **Live session owner (security boundary).** When Cake supports `serve`, one
+  long-lived `cake ... serve --session new|<uuid> --stdio` process owns the
+  conversation. The `ready` frame is validated before a prompt is sent:
+  `cake-serve` version 1, non-empty `session_id`, `features` present with
+  `prompt_cancelled`, `resumed`/`session_id` matching the request, and a
+  canonically matching `cwd` (a startup resume may restore the stored session
+  directory first). An invalid or unsupported `ready` must never receive a
+  prompt: protocol/version/missing-feature mismatch selects the one-shot
+  fallback and disables serve for the process; an identity or cwd mismatch fails
+  the turn and retires the owner. The ready `session_id` announces the session
+  and is pinned when the turn ends, preserving hijack prevention. One owner
+  serves at most one turn at a time; the REPL never sends a second prompt while
+  a turn is active. Prompt ids (`pN` per owner) correlate accepted, queued,
+  cancelled, rejected, and completed outcomes, with the validation-error
+  fallback for errors that omit `prompt_id` before acceptance. `Ctrl+C` sends
+  an `interrupt` frame and keeps the owner usable; retiring (quit, `/new`,
+  `Ctrl+N`, a different `/resume` target, or a `/model`/`/profile` change) sends
+  `shutdown`, closes stdin, and cancels/kills the group after three seconds.
+  Prompts and retargets stay refused while a stopping owner is unreaped, like a
+  draining run. An owner that exits mid-turn is a failure, never a one-shot
+  retry; a fatal `serve_error` or a startup failure before the prompt is sent
+  follows the one-shot fallback (which lets a resumed context mismatch reach
+  the existing exit-3 fork retry). The owner is registered with the process
+  registry and suspend coordination, shares the detached child terminal
+  boundary, and raw owner stdout lines go only to `-debug-log`.
 - **Prompt history is bounded and self-healing.** `-history-file` (when set)
   stores one JSONL record per submission — the `\x02` prefix, a JSON-encoded
   prompt, and a newline — keeps the file at `0o600` by creation, appends with
@@ -94,7 +120,8 @@ owns the invariants that walkthrough must not contradict.
 - **Project trust preflight is read-only and advisory.** During startup, one
   `cake trust --status --json` probe inspects the effective working directory,
   which a startup `-resume <uuid>` may replace with the session's stored
-  `working_directory`. The probe waits for that choice. When it
+  `working_directory` (or a serve `ready` frame may adopt when replay did not
+  restore it). The probe waits for that choice. When it
   returns, an `untrusted`, `changed`, `invalid`, or unrecognized state appends
   one warning naming the authority-bearing files or changes, canonical project
   root, and the `cake trust` command; `trusted` and `not_required` are silent.
@@ -118,12 +145,19 @@ owns the invariants that walkthrough must not contradict.
   one outcome or marker. A live committed checkpoint or end seeds the
   estimated status context; a replayed checkpoint does the same. Estimated
   token counts in the start row, marker, and status context are prefixed with
-  `~`. Native compaction runs inside the one-shot process, so task progress,
+  `~`. Live committed, skipped, and failed outcomes append the reported elapsed
+  time (`compaction_end.elapsed_ms`, or the start-to-end wall time when absent;
+  a bare checkpoint uses `summary_time_ms`); trigger, cause, strategy and
+  fallback, summary target and estimate, summary usage counters, elapsed time,
+  and failure class go to the debug log only, and the summary text is never
+  rendered. Native compaction runs inside the one-shot process or live serve
+  owner, so task progress,
   input gating, and cancellation stay tied to the task through
   `task_complete`: prompt submission and retargeting remain refused while the
-  run is active, Ctrl+C cancels the run, and there is no separate compaction
-  gate or manual compaction control. If a run ends before the end record
-  arrives, the start becomes a canceled or incomplete warning. Never enable an
+  run is active, Ctrl+C cancels or interrupts the task, and there is no
+  separate compaction gate or manual compaction control. If a run ends before
+  the end record arrives, the start becomes a canceled or incomplete warning.
+  Never enable an
   external compactor and native compaction for one session. See
   [cake-integration-and-stream-json.md](cake-integration-and-stream-json.md)
   for the stream and configuration contract.
@@ -191,7 +225,8 @@ owns the invariants that walkthrough must not contradict.
   cursor dependency; the subagent parent inbox is one configured source, and
   that tool or its hook still owns delivery.
 - **Unobserved-exit shutdown.** `main` owns a process-level
-  `childproc.Registry`; the app registers the live run, a startup replay that may
+  `childproc.Registry`; the app registers the live run or session owner, a
+  startup replay that may
   still be starting, the project-trust probe, the suggester, and every
   session-listing helper as they start. `Model.CancelRunning` delegates to
   that registry when it is wired, and `main` shuts it down after `p.Run` returns
@@ -231,16 +266,22 @@ owns the invariants that walkthrough must not contradict.
   stays as the previous run's labeled history — it is display only and can
   never pin. **Active-run restriction:** prompt submission and `/new`, `/resume`,
   `/sessions`, `/model`, and `/profile` are rejected while a task is in flight
-  or draining, with distinct in-flight and drain warnings. Only `/session`,
+  or draining, with distinct in-flight and drain warnings, and while a retiring
+  session owner is unreaped. Only `/session`,
   `/help`, `/clear`, and `/exit` remain available during a run; the prompt and
   retarget gates open only when the canceled child is reaped.
+  **Serve retirement:** `/new`, `Ctrl+N`, a different `/resume` target, and a
+  changed `/model` or `/profile` retire an owner with `shutdown`; `Ctrl+N` and
+  an active retarget discard the turn's remaining events. The next prompt
+  starts a new owner with `--session new`, the new target, or the pinned
+  session id as appropriate.
   **Encoded field invariants:** a `RunResume` target always carries a
   non-empty `ResumeID` while `RunFresh` carries none (the constructor normalizes
   a mismatched pair, and `UseResume` ignores an empty id), and a non-empty
-  `AnnouncedID` always equals `SessionID`. Only `OnTaskStart` and
-  `OnTaskComplete` announce an id; replay hydration may set `SessionID` alone,
-  which is display identity without pin eligibility, and fork-source hydration
-  sets neither.
+  `AnnouncedID` always equals `SessionID`. Only `OnServeReady`, `OnTaskStart`,
+  and `OnTaskComplete` announce an id; replay hydration may set `SessionID`
+  alone, which is display identity without pin eligibility, and fork-source
+  hydration sets neither.
   Keep session transitions pure and I/O-free so they stay testable.
 - **Turn selection.** `/model` and `/profile` set the model and profile the next
   prompt passes to cake. The startup `-model`/`-profile` or config values
@@ -293,7 +334,8 @@ owns the invariants that walkthrough must not contradict.
   or link destinations, so a source pass would corrupt code samples. Generated
   OSC 8 links are added after this scrub, so they cannot be confused with a
   decoded stream sequence.
-- **Child terminal boundary (POSIX).** Every live prompt, replay, session
+- **Child terminal boundary (POSIX).** Every live prompt or session owner,
+  replay, session
   listing, project-trust probe, and prompt suggestion starts in its own session
   with no controlling terminal (`SysProcAttr{Setsid: true}`
   in `internal/childproc`), so a child that opens `/dev/tty` gets `ENXIO`
@@ -301,7 +343,8 @@ owns the invariants that walkthrough must not contradict.
   site; `Replay` inherits it through `Start`. Windows is a no-op and claims no
   equivalent boundary. Start failure is fail-closed: do not add a pty fallback
   or an opt-out.
-- **Process lifecycle.** One mutating cake run at a time, including while replay
+- **Process lifecycle.** One mutating cake run or session owner at a time,
+  including while replay
   hydration is active. The read-only project-trust probe and session listing are
   separate bounded diagnostics; neither mutates a session or reads session
   files. Cancel sends SIGTERM to the leader; a
@@ -310,7 +353,10 @@ owns the invariants that walkthrough must not contradict.
   later as a PID-only fallback (kill outright on Windows). The `Run` process
   lifecycle is one typed phase (`starting`, `running`, `cancel-requested`,
   `grace-armed`, `group-killed`, `reaped`); reaping is terminal, so a later
-  stop, continue, or group signal is a no-op. `Registry.suspended` remains a
+  stop, continue, or group signal is a no-op. The serve owner uses the same
+  phase and grace-kill path; retirement writes `shutdown` and closes stdin
+  first, then cancels after a three-second deadline, and an unobserved exit
+  cancels it through its `Done` channel. `Registry.suspended` remains a
   two-state coordination flag rather than a phase: it only answers whether a
   suspend cycle is active. stderr is retained as a bounded tail for error
   display. The read-only session listing is model-owned
@@ -334,7 +380,8 @@ owns the invariants that walkthrough must not contradict.
   it must never stop or exit without giving them back. An external, catchable
   SIGTSTP is handled in `cmd/cake-repl/suspend.go`: the terminal is released
   (`ReleaseTerminal`) under the terminal gate shared with runtime appearance
-  queries before anything stops, each tracked live or replay engine group is
+  queries before anything stops, each tracked live, session-owner, or replay
+  engine group is
   stopped with SIGSTOP (`Registry.StopAll`), and then the REPL's own group is
   stopped (SIGTSTP cannot be re-raised once `signal.Notify` has taken it; only
   `Registry.StopAll` reaches the detached engine, and the self-stop then stops
@@ -359,7 +406,9 @@ owns the invariants that walkthrough must not contradict.
   Uncatchable SIGSTOP and a REPL killed while stopped are best-effort and
   documented, never implied.
 - **Replay isolation.** Replay is read-only and must not alter the session run
-  mode or create a new session. Its late events are discarded after `Ctrl+N`,
+  mode or create a new session. It stays independent of a live serve owner:
+  `cake replay` takes no session lock, and serve control frames never enter the
+  stream-json record decoder. Its late events are discarded after `Ctrl+N`,
   and a canceled replay is drained before another cake process starts. While
   hydration is live, a prompt or retarget is refused with
   `waiting for session history to load…` / `wait for session history to load
@@ -371,12 +420,20 @@ owns the invariants that walkthrough must not contradict.
 
 ## Verification focus
 
-- `just ci` for any change to the run-mode state machine, subprocess lifecycle,
-  native compaction rendering, or debug log.
+- `just ci` for any change to the run-mode state machine, session-owner or
+  subprocess lifecycle, native compaction rendering, or debug log.
 - Drive the REPL against a real `cake` and watch the transitions by hand: a
   live turn that succeeds and one that fails both pin the session to resume; a
   failure without a session id does not advance the target; `Ctrl+N` stops
   applying records and rejects a prompt or retarget until the drain settles.
+- For serve, drive a fake engine through tmux: ready validation and rejection,
+  three prompts on one owner, interrupt keeping the child, queued cancellation,
+  rejected prompts with and without `prompt_id`, setup failure, mid-turn exit
+  settling as failure without retry, fallback modes, new-session retirement
+  and old-UUID resume, `/model` change, startup resume, startup context mismatch
+  falling back to the exit-3 fork retry, active exit, and unknown records and
+  fields. Confirm the debug log holds raw owner stdout and no timeout leaves a
+  live owner behind.
 - For native compaction, verify success, failure, cancellation, and resume with
   offline streams, including start/end pairing, skipped/no-fit and failed
   outcomes, an interrupted start warning, a bare checkpoint estimate, and a
@@ -393,6 +450,19 @@ owns the invariants that walkthrough must not contradict.
 
 ## Common failure modes
 
+- **Retrying an unknown owner outcome or skipping the stopping gate.** A serve
+  owner that exits mid-turn or reports a fatal error settles the turn as a
+  failure; never resend the prompt. Only pre-prompt startup, protocol/version,
+  missing-feature, and fatal startup errors fall back to one-shot. Refuse
+  prompts and retargets until a retiring owner is reaped so two owners never
+  race for one session lock.
+- **Sending a prompt to a rejected owner.** Validate `ready` protocol, version,
+  `features`, `resumed`/`session_id`, and canonical `cwd` before the first
+  prompt; an identity or cwd mismatch retires the owner without sending a
+  prompt.
+- **Correlating serve errors only by `prompt_id`.** Cake can omit `prompt_id`
+  on a rejected prompt validation error; match `request_type: "prompt"` or a
+  validation code while the prompt is sent and not yet accepted.
 - **Reintroducing the hijack.** Selecting an unrelated latest session after a
   completion that did not report a session id, instead of leaving the current
   run mode unchanged or requiring an explicit `/resume`.
@@ -410,8 +480,8 @@ owns the invariants that walkthrough must not contradict.
   newer complete `turn_usage` has replaced it.
 - **Reintroducing a second writer or compaction gate.** Never discover or run
   `cake-compact` and never hold a separate compaction operation: native
-  compaction runs inside Cake's one-shot run, and active-run gating covers it
-  through `task_complete`.
+  compaction runs inside Cake's run (one-shot or live owner), and active-turn
+  gating covers it through `task_complete`.
 - **Leaving a native compaction start unresolved.** A live start must resolve
   into exactly one outcome or marker: a checkpoint under it adds no second row,
   an end resolves it, and an interrupted start becomes a canceled or incomplete

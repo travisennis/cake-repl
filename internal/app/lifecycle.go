@@ -45,6 +45,7 @@ const (
 	refuseBrowserOpen
 	refuseRunActive
 	refuseRunDraining
+	refuseServeStopping
 	refuseReplayLoading
 	refuseReplayDraining
 )
@@ -198,6 +199,12 @@ func (m Model) admit(retarget bool) admission {
 			return admission{reason: refuseRunDraining, text: "wait for the canceled task to exit first"}
 		}
 		return admission{reason: refuseRunDraining, text: "the canceled task is still stopping — wait for it to exit"}
+	}
+	if m.serveStopping() {
+		if retarget {
+			return admission{reason: refuseServeStopping, text: "wait for the previous session owner to exit first"}
+		}
+		return admission{reason: refuseServeStopping, text: "the previous session owner is still stopping — wait for it to exit"}
 	}
 	if p := m.replay.phase(); p != replayIdle {
 		if p == replayDraining {

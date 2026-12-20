@@ -160,6 +160,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncViewport()
 		return m, waitForRun(m.run, msg.key)
 
+	case serveEventsMsg:
+		return m.handleServeEvents(msg)
+
+	case serveDoneMsg:
+		return m.handleServeDone(msg)
+
 	case runDoneMsg:
 		return m.finishRunMsg(msg)
 
@@ -250,7 +256,21 @@ func (m Model) quit() (Model, tea.Cmd) {
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "canceling prompt suggestion, then exiting…"})
 		}
 	}
-	statusCmd := m.cancelRun()
+	var statusCmd tea.Cmd
+	if m.serve != nil {
+		if turn := m.serve.turn; turn != nil && !turn.settled {
+			turn.silent = true
+		}
+		if m.runOp.active() || m.runOp.draining() {
+			if m.runOp.cancelFn != nil {
+				m.runOp.cancelFn = nil
+			}
+			statusCmd = m.cancelRun()
+		}
+		m.retireServe()
+	} else {
+		statusCmd = m.cancelRun()
+	}
 	m.cancelReplay()
 	m.cancelSuggestion()
 	m.cancelSessionList()
@@ -278,7 +298,7 @@ func (m Model) maybeQuit() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.runBusy() || m.replayBusy() || m.suggestionBusy() ||
-		len(m.sessionListDone) > 0 || m.themePendingMode != "" {
+		len(m.sessionListDone) > 0 || m.themePendingMode != "" || m.serve != nil {
 		return m, nil
 	}
 	return m, tea.Quit
@@ -447,11 +467,22 @@ func (m Model) handleBrowserKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) startNewSession() (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
-	busy := m.runBusy() || m.replayBusy()
+	busy := m.runBusy() || m.replayBusy() || m.serve != nil
 	m.session.Reset()
 	m.watch.queue = nil
 	var statusCmd tea.Cmd
-	if m.runBusy() {
+	if m.serve != nil {
+		if turn := m.serve.turn; turn != nil && !turn.settled {
+			turn.silent = true
+		}
+		if m.runOp.active() || m.runOp.draining() {
+			if m.runOp.cancelFn != nil {
+				m.runOp.cancelFn = nil
+			}
+			statusCmd = m.cancelRun()
+		}
+		m.retireServe()
+	} else if m.runBusy() {
 		statusCmd = m.cancelRun()
 	}
 	if m.replayBusy() {
@@ -604,7 +635,7 @@ func (m Model) submit() (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	return m.startRun(text)
+	return m.startTurn(text, m.runOptions(text), true)
 }
 
 func needsIdle(kind CommandKind) bool {
@@ -640,6 +671,12 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 
 	case CmdNew:
 		m.clearSuggestion()
+		if m.serve != nil {
+			if turn := m.serve.turn; turn != nil && !turn.settled {
+				turn.silent = true
+			}
+			m.retireServe()
+		}
 		m.session.Reset()
 		m.watch.queue = nil
 		m.native.reset()
@@ -663,10 +700,18 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 		case "":
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.modelSelectionStatus()})
 		case "default":
+			before := m.turn.Model
 			m.selectModel("")
+			if before != "" {
+				m.retireServe()
+			}
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.selectionClearedText("model")})
 		default:
+			before := m.turn.Model
 			m.selectModel(cmd.Arg)
+			if before != cmd.Arg {
+				m.retireServe()
+			}
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt model: " + cmd.Arg})
 		}
 
@@ -675,10 +720,18 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 		case "":
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.profileSelectionStatus()})
 		case "default":
+			before := m.turn.Profile
 			m.selectProfile("")
+			if before != "" {
+				m.retireServe()
+			}
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.selectionClearedText("profile")})
 		default:
+			before := m.turn.Profile
 			m.selectProfile(cmd.Arg)
+			if before != cmd.Arg {
+				m.retireServe()
+			}
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt profile: " + cmd.Arg})
 		}
 
@@ -741,6 +794,21 @@ func (m Model) selectionClearedText(kind string) string {
 
 func (m Model) resumeSession(id string) (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
+	if m.serve != nil {
+		current := m.serve.ready && strings.EqualFold(m.serve.sessionID, id)
+		if !current {
+			if turn := m.serve.turn; turn != nil && !turn.settled {
+				turn.silent = true
+			}
+			if m.runOp.active() || m.runOp.draining() {
+				if m.runOp.cancelFn != nil {
+					m.runOp.cancelFn = nil
+				}
+				m.cancelRun()
+			}
+			m.retireServe()
+		}
+	}
 	m.session.UseResume(id)
 	m.watch.queue = nil
 	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt resumes session " + id})
@@ -817,13 +885,6 @@ func (m Model) runOptionsFor(mode cake.RunMode, resumeID, prompt string) cake.Op
 		opts.SystemPrompt = m.cfg.SystemPrompt
 	}
 	return opts
-}
-
-func (m Model) startRun(prompt string) (Model, tea.Cmd) {
-	if m.exiting() || m.runBusy() {
-		return m, nil
-	}
-	return m.startRunCmd(prompt, m.runOptions(prompt), true)
 }
 
 func (m Model) startRunCmd(prompt string, opts cake.Options, record bool) (Model, tea.Cmd) {
@@ -1202,6 +1263,10 @@ func (m Model) finishRunKey(key operationKey, res cake.Result) (tea.Model, tea.C
 	m.session.OnRunEnded()
 
 	m.syncViewport()
+	return m.completeTurn(statusState, statusMessage)
+}
+
+func (m Model) completeTurn(statusState programstatus.State, statusMessage string) (Model, tea.Cmd) {
 	statusCmd := m.reportProgramStatus(statusState, statusMessage)
 	if m.exiting() {
 		next, cmd := m.maybeQuit()

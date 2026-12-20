@@ -16,21 +16,31 @@ files:
   before size, for example `context compaction started · threshold, ~118k before`.
 - A live checkpoint under that start adds no second row. A `committed`
   `compaction_end` resolves the start into exactly one
-  `context compacted ~118k -> ~24k, 4 records retained` marker and immediately
-  updates the estimated context from the end's after figure. Estimated token
-  counts in the start notice, marker, and status context carry a `~` prefix.
+  `context compacted ~118k -> ~24k, 4 records retained · 1.5s` marker and
+  immediately updates the estimated context from the end's after figure. The
+  elapsed suffix uses the end's reported `elapsed_ms` (or the start-to-end wall
+  time when it is absent); a bare live checkpoint without a start uses its
+  `summary_time_ms` when present. Estimated token counts in the start notice,
+  marker, and status context carry a `~` prefix.
 - `no_op` and `no_fit` resolve it into one `context compaction skipped: …` row,
-  and `failed` into one warning. An end-only record from a request that never
-  prepared a candidate is shown the same way, because it has no start row to
-  resolve.
+  and `failed` into one warning; both carry the same elapsed suffix when a
+  duration is reported. An end-only record from a request that never prepared a
+  candidate is shown the same way, because it has no start row to resolve.
+- The debug log records compaction diagnostics only: trigger, cause, strategy
+  and fallback, summary target and estimate, summary usage counters (input,
+  cached, output, reasoning, visible, and total tokens plus the cached/reasoning
+  reported markers), summary time, elapsed time, and failure class. The summary
+  text is never rendered as a timeline item.
 - If a run ends before the end record arrives, the start row becomes a canceled
   or incomplete warning so it never stays pending. An unknown future status
   becomes a generic info row instead of disappearing.
 - Replay ignores `compaction_start`, keeps the `compaction` checkpoint as the one
   marker and estimate seed, and adds nothing for a committed end. A non-committed
   replay outcome is still rendered. Older Cake streams with only a bare
-  checkpoint keep the marker and estimate-seed behavior.
-- Native compaction happens inside the run, so task progress, input gating, and
+  checkpoint keep the marker and estimate-seed behavior. Elapsed time is shown
+  for live outcomes only.
+- Native compaction happens inside the run (one-shot or live serve owner), so
+  task progress, input gating, and
   cancellation through `task_complete` remain those of the task: prompt
   submission and session retargeting stay blocked while Cake is working,
   `Ctrl+C` cancels the task, and there is no separate compaction control.
