@@ -19,7 +19,6 @@ type serveState struct {
 	client          *cake.Serve
 	key             operationKey
 	ready           bool
-	handshake       bool
 	stopping        bool
 	sessionID       string
 	resumeRequested string
@@ -46,6 +45,9 @@ type serveTurn struct {
 	interruptionRequested bool
 	settled               bool
 	silent                bool
+	fallback              bool
+	fallbackReason        string
+	fallbackDisable       bool
 }
 
 type serveTurnResult struct {
@@ -288,7 +290,7 @@ func (m Model) startServeTurn(prompt string, opts cake.Options, record bool) (Mo
 	statusCmd := m.reportProgramStatus(programstatus.Working, "")
 	if serve.ready {
 		if err := serve.client.Prompt(turn.promptID, prompt); err != nil {
-			serve.client.Cancel()
+			m.stopServeOwner()
 			next, cmd := m.settleServeTurn(turn, serveTurnResult{
 				outcome:       outcomeFailure,
 				failureText:   "cake serve: sending prompt: " + err.Error(),
@@ -323,6 +325,44 @@ func (m *Model) retireServe() {
 	}
 }
 
+func (m *Model) stopServeOwner() {
+	if m.serve == nil || m.serve.stopping {
+		return
+	}
+	m.serve.stopping = true
+	if m.serve.client != nil {
+		m.serve.client.Cancel()
+	}
+}
+
+func (m *Model) retireServeIfModelChanged() {
+	if m.serve == nil || m.serve.stopping {
+		return
+	}
+	if m.runOptions("").Model != m.serve.options.Model {
+		m.retireServe()
+	}
+}
+
+func (m *Model) retireServeIfProfileChanged() {
+	if m.serve == nil || m.serve.stopping {
+		return
+	}
+	if m.runOptions("").Profile != m.serve.options.Profile {
+		m.retireServe()
+	}
+}
+
+func (m Model) serveTurnStale(serve *serveState, turn *serveTurn) bool {
+	if turn == nil || turn.settled {
+		return false
+	}
+	if m.exiting() || turn.silent || (serve != nil && serve.stopping) {
+		return true
+	}
+	return turn.key.generation != m.session.Generation()
+}
+
 func (m Model) handleServeEvents(msg serveEventsMsg) (tea.Model, tea.Cmd) {
 	if m.serve == nil || m.serve.client != msg.client || m.serve.key != msg.key {
 		return m, waitForServe(msg.client, msg.key)
@@ -344,6 +384,9 @@ func (m *Model) handleServeEvent(ev cake.Event) tea.Cmd {
 		return nil
 	}
 	turn := serve.turn
+	if turn != nil && !turn.settled && turn.fallback {
+		return nil
+	}
 	switch e := ev.(type) {
 	case cake.ServeReady:
 		return m.handleServeReady(serve, e)
@@ -357,7 +400,9 @@ func (m *Model) handleServeEvent(ev cake.Event) tea.Cmd {
 	case cake.ServeQueued:
 		if turn != nil && !turn.settled && e.ID == turn.promptID {
 			turn.accepted = true
-			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: fmt.Sprintf("prompt queued (position %d, depth %d)", e.Position, e.QueueDepth)})
+			if !turn.silent && turn.key.generation == m.session.Generation() {
+				m.appendItem(ui.Item{Kind: ui.KindInfo, Text: fmt.Sprintf("prompt queued (position %d, depth %d)", e.Position, e.QueueDepth)})
+			}
 			return nil
 		}
 		m.logDebug("serve queued for unknown prompt: " + e.ID)
@@ -380,11 +425,15 @@ func (m *Model) handleServeEvent(ev cake.Event) tea.Cmd {
 }
 
 func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
-	serve.handshake = true
-	turn := serve.turn
 	if serve.ready {
 		m.logDebug("serve: duplicate ready frame")
 		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "cake serve sent a duplicate ready frame"})
+		return nil
+	}
+	turn := serve.turn
+	if m.serveTurnStale(serve, turn) || serve.stopping || m.exiting() {
+		m.abandonServeTurn(turn)
+		m.retireServe()
 		return nil
 	}
 	if e.Protocol != "cake-serve" || e.Version != 1 || e.Features == nil {
@@ -455,7 +504,7 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 		return withTrust(cmd)
 	}
 	if err := serve.client.Prompt(turn.promptID, turn.prompt); err != nil {
-		serve.client.Cancel()
+		m.stopServeOwner()
 		next, cmd := m.settleServeTurn(turn, serveTurnResult{
 			outcome:       outcomeFailure,
 			failureText:   "cake serve: sending prompt: " + err.Error(),
@@ -470,6 +519,18 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 }
 
 func (m *Model) failServeReady(serve *serveState, turn *serveTurn, text string) tea.Cmd {
+	if turn != nil && !turn.settled && (turn.interruptionRequested || m.runOp.draining()) {
+		next, cmd := m.settleServeTurn(turn, serveTurnResult{
+			outcome:     outcomeCanceled,
+			warningText: "canceled",
+			statusState: programstatus.Idle,
+		})
+		*m = next
+		if m.serve == serve {
+			m.retireServe()
+		}
+		return cmd
+	}
 	next, cmd := m.settleServeTurn(turn, serveTurnResult{
 		outcome:       outcomeFailure,
 		failureText:   text,
@@ -488,21 +549,39 @@ func (m *Model) fallbackFromServe(turn *serveTurn, reason string, disable bool) 
 	if disable {
 		m.serveUnsupported = true
 	}
-	if m.serve != nil && m.serve.client != nil {
-		m.serve.client.Cancel()
-	}
-	m.serve = nil
 	if turn == nil || turn.settled {
+		if m.serve != nil && m.serve.client != nil {
+			m.serve.client.Cancel()
+		}
+		m.serve = nil
 		return nil
 	}
-	turn.settled = true
-	if m.runOp.key == turn.key {
-		m.runOp.cancelFn = nil
-		m.runOp.settle(turn.key)
+	if m.serveTurnStale(m.serve, turn) {
+		if m.serve != nil && m.serve.client != nil {
+			m.serve.client.Cancel()
+		}
+		m.serve = nil
+		m.abandonServeTurn(turn)
+		return nil
 	}
-	next, cmd := m.startRunCmd(turn.prompt, turn.opts, false)
-	*m = next
-	return cmd
+	if turn.interruptionRequested || m.runOp.draining() {
+		if m.serve != nil && m.serve.client != nil {
+			m.serve.client.Cancel()
+		}
+		m.serve = nil
+		next, cmd := m.settleServeTurn(turn, serveTurnResult{
+			outcome:     outcomeCanceled,
+			warningText: "canceled",
+			statusState: programstatus.Idle,
+		})
+		*m = next
+		return cmd
+	}
+	turn.fallback = true
+	turn.fallbackReason = reason
+	turn.fallbackDisable = disable
+	m.stopServeOwner()
+	return nil
 }
 
 func servePromptErrorMatches(turn *serveTurn, e cake.ServeError) bool {
@@ -523,6 +602,11 @@ func servePromptErrorMatches(turn *serveTurn, e cake.ServeError) bool {
 
 func (m *Model) handleServeError(serve *serveState, e cake.ServeError) tea.Cmd {
 	turn := serve.turn
+	if m.serveTurnStale(serve, turn) || serve.stopping || m.exiting() {
+		m.abandonServeTurn(turn)
+		m.retireServe()
+		return nil
+	}
 	text := fmt.Sprintf("cake serve error (%s): %s", e.Code, e.Message)
 	if servePromptErrorMatches(turn, e) {
 		if !turn.accepted && !turn.taskStarted {
@@ -591,7 +675,7 @@ func (m *Model) handleServeIdle(serve *serveState, e cake.ServeIdle) tea.Cmd {
 		m.logDebug("serve idle with no active prompt: outcome=" + e.Outcome)
 		return nil
 	}
-	if turn.silent {
+	if m.serveTurnStale(serve, turn) {
 		m.abandonServeTurn(turn)
 		return nil
 	}
@@ -807,7 +891,7 @@ func (m Model) handleServeDone(msg serveDoneMsg) (tea.Model, tea.Cmd) {
 	}
 	if turn != nil && !turn.settled {
 		switch {
-		case m.exiting() || serve.stopping || turn.silent || turn.key.generation != m.session.Generation():
+		case m.exiting() || turn.silent || turn.key.generation != m.session.Generation() || (serve.stopping && !turn.fallback):
 			m.abandonServeTurn(turn)
 		case turn.interruptionRequested:
 			next, cmd := m.settleServeTurn(turn, serveTurnResult{
@@ -818,10 +902,14 @@ func (m Model) handleServeDone(msg serveDoneMsg) (tea.Model, tea.Cmd) {
 			m = next
 			m.syncViewport()
 			return m, cmd
+		case turn.fallback:
+			reason := turn.fallbackReason
+			if reason == "" {
+				reason = serveExitSummary(msg.res)
+			}
+			return m.handleServeFallbackDone(turn, reason, turn.fallbackDisable)
 		case !turn.sent:
-			disable := serveUnsupportedStderr(msg.res.Stderr)
-			reason := serveExitSummary(msg.res)
-			return m.handleServeFallbackDone(turn, reason, disable)
+			return m.handleServeFallbackDone(turn, serveExitSummary(msg.res), true)
 		default:
 			next, cmd := m.settleServeTurn(turn, serveOwnerExitResult(turn, msg.res))
 			m = next
@@ -895,22 +983,6 @@ func serveOwnerExitText(res cake.Result) string {
 		return "cake serve owner stopped"
 	}
 	return "cake serve owner exited unexpectedly: " + serveExitSummary(res)
-}
-
-func serveUnsupportedStderr(stderr string) bool {
-	text := strings.ToLower(stderr)
-	for _, phrase := range []string{
-		"unrecognized subcommand",
-		"unknown subcommand",
-		"unexpected argument",
-		"no such subcommand",
-		"unknown command",
-	} {
-		if strings.Contains(text, phrase) {
-			return true
-		}
-	}
-	return false
 }
 
 func hasServeFeature(features []string, name string) bool {

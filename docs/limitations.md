@@ -25,9 +25,12 @@ scheduler keys (`strategy`, `soft_tokens`, `mid_task_tokens`) require a Cake
 build that includes adaptive scheduling (after 0.2.0).
 
 A long-lived `cake serve --stdio` owner needs a Cake build with `serve`,
-protocol version 1, and the `prompt_cancelled` feature. `-no-session`, an
-initial `--fork`, an older build, or an unsupported `ready` frame fall back to
-one-shot runs for that REPL process. While an owner is alive it holds the
+protocol version 1, and the `prompt_cancelled` feature. `-no-session` stays
+one-shot, an initial `--fork` runs one-shot for its first prompt, and an older
+build or an unsupported `ready` frame keeps later prompts one-shot for that
+REPL process. A fatal startup error before the prompt is sent falls back to a
+one-shot run for that prompt only, after the owner exits. While an owner is
+alive it holds the
 session's exclusive lock, so another `cake --resume <uuid>` for that session
 fails until the owner stops; the REPL sends text-only prompts and does not use
 `serve` image attachments. An owner that exits mid-turn is reported as a

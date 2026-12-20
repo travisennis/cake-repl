@@ -58,9 +58,12 @@ consumes cake events. This is the project's core external contract.
   `prompt_cancelled`; `resumed` must be false for fresh and true with the
   matching `session_id` for a resume; `cwd` must canonically match the working
   directory, except that a startup resume may adopt the stored directory
-  first. A protocol, version, or missing-feature mismatch selects the one-shot
-  fallback and disables serve for the process; an identity or cwd mismatch
-  fails the turn and retires the owner without sending the prompt. Client
+  first; a later retarget, `/new`, or `Ctrl+N` clears that permission. A
+  protocol, version, or missing-feature mismatch selects the one-shot fallback
+  and disables serve for the process; an owner that exits before `ready` with
+  no fatal `serve_error` (an older cake without `serve`) does the same. An
+  identity or cwd mismatch fails the turn and retires the owner without
+  sending the prompt. Client
   frames are `{"type":"prompt","id":"pN","content":...}`,
   `{"type":"interrupt"}` (omit `keep_queue`; the REPL never queues a second
   prompt), and `{"type":"shutdown"}` followed by closing stdin. Prompt ids
@@ -80,9 +83,15 @@ consumes cake events. This is the project's core external contract.
   retarget, and a `/model` or `/profile` change retire it with `shutdown`,
   close stdin, and cancel/kill after a three-second deadline. Prompts and
   retargets are refused while an owner is stopping. An owner exit mid-turn is
-  a failure and is never retried automatically; a fatal error or startup
-  failure before the prompt is sent falls back to one-shot without replaying
-  unknown work. `-no-session` and an initial `--fork` stay one-shot. Raw owner
+  a failure and is never retried automatically; a fatal startup `serve_error`
+  before the prompt is sent waits for the owner to exit, falls back to one-shot
+  for that prompt without replaying unknown work, and leaves serve enabled so
+  a resumed context mismatch reaches the exit-3 fork retry and the next prompt
+  can start an owner on the forked session. `-no-session` stays one-shot; an
+  initial `--fork` is one-shot for its first prompt and later prompts serve the
+  forked session id. A prompt the user canceled, discarded, or is exiting over
+  never starts a fallback one-shot, and the one-shot starts only after the
+  owner is reaped so it never races the session lock. Raw owner
   stdout lines go only to `-debug-log`; malformed lines become `ParseError`
   events like any stream.
 - **Context-mismatch fork fallback.** `Result.ContextMismatch` is the one
@@ -280,9 +289,12 @@ consumes cake events. This is the project's core external contract.
   owner, interrupt without process exit, queued cancellation, rejection with
   and without `prompt_id`, setup failure, mid-turn exit, fallback modes
   (missing `serve`, bad protocol/version, missing feature, bad ready), new
-  session retirement and old-UUID resume, `/model` change, startup resume,
-  startup context-mismatch falling back to the exit-3 fork retry, unknown
-  record types/fields, `-no-session`, `-fork`, and exit while active.
+  session retirement and old-UUID resume, `/model` change against the owner's
+  options, startup resume, startup context-mismatch falling back to the exit-3
+  fork retry, unknown record types/fields, `-no-session`, `-fork`, and exit
+  while active. Also confirm a canceled, discarded, or exiting handshake starts
+  no one-shot, the fallback one-shot starts only after the owner exits, and an
+  older cake whose stderr lacks a known phrase still stays one-shot.
 - Validate serve control frames against Cake's published
   `docs/schemas/cake-serve-1.schema.json` with an out-of-tree script. There is
   no vendored stream-json schema yet (`cake#197`); do not fabricate
@@ -303,6 +315,13 @@ consumes cake events. This is the project's core external contract.
   the announced session so the next prompt starts a new owner with `--session
   <id>`. Only a pre-prompt startup or protocol/version/feature failure may fall
   back to one-shot.
+- **Falling back early, after cancellation, or by reading stderr.** A fallback
+  from an unsupported `ready` or fatal startup `serve_error` starts its one-shot
+  only after the owner exits, so it cannot race the session lock. A prompt the
+  user canceled, discarded with `Ctrl+N`, or is exiting over while the owner
+  starts never runs one-shot. Detect an older cake without `serve` by an owner
+  exiting before `ready` with no fatal `serve_error`; never scan cake's stderr
+  text for a subcommand phrase.
 - **Correlating serve errors only by `prompt_id`.** Cake's rejected-prompt
   validation errors can omit `prompt_id`; match `request_type: "prompt"` or a
   validation code while the prompt is sent and not yet accepted, or a

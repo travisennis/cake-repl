@@ -227,15 +227,16 @@ func (e *Compaction) UnmarshalJSON(data []byte) error {
 		decodeOptionalField(summaryUsage["reasoning_tokens"], &usage.ReasoningTokens)
 		decodeOptionalField(summaryUsage["summary_visible_tokens"], &usage.SummaryVisibleTokens)
 		decodeOptionalField(summaryUsage["total_tokens"], &usage.TotalTokens)
-		var reported bool
+		var cachedReported bool
 		if raw := summaryUsage["cached_tokens_reported"]; len(raw) > 0 && strings.TrimSpace(string(raw)) != "null" {
-			if json.Unmarshal(raw, &reported) == nil {
-				usage.CachedTokensReported = &reported
+			if json.Unmarshal(raw, &cachedReported) == nil {
+				usage.CachedTokensReported = &cachedReported
 			}
 		}
+		var reasoningReported bool
 		if raw := summaryUsage["reasoning_tokens_reported"]; len(raw) > 0 && strings.TrimSpace(string(raw)) != "null" {
-			if json.Unmarshal(raw, &reported) == nil {
-				usage.ReasoningTokensReported = &reported
+			if json.Unmarshal(raw, &reasoningReported) == nil {
+				usage.ReasoningTokensReported = &reasoningReported
 			}
 		}
 		e.SummaryUsage = usage

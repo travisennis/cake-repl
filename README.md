@@ -39,8 +39,9 @@ cake-repl
 - `cake` on `PATH`, or `-cake-bin <path>`. Native compaction lifecycle
   rendering needs Cake 0.2.0 or newer; adaptive scheduling needs a Cake build
   that includes it. A Cake build with `serve --stdio` keeps one session owner
-  per conversation; older builds, `-no-session`, and an initial `-fork` use
-  one-shot runs. Replay, the picker, and the startup trust warning need
+  per conversation; older builds and `-no-session` use one-shot runs, and an
+  initial `-fork` uses one-shot for its first prompt. Replay, the picker, and
+  the startup trust warning need
   optional cake commands; older builds warn and remain usable. See
   [sessions](docs/sessions.md#live-session-owner) and
   [compaction](docs/features.md#native-compaction).
@@ -108,9 +109,12 @@ to exit before the next prompt. An owner that exits mid-turn settles as a
 failure and is never retried automatically.
 
 One-shot `cake --output-format stream-json` runs remain the path for
-`-no-session`, an initial `-fork`, an older cake without `serve`, and an owner
-whose `ready` protocol, version, or required capability is unsupported. Once
-the REPL falls back it stays one-shot for that process.
+`-no-session`, an initial `-fork` (later prompts serve the forked session), a
+cake binary without `serve`, and an owner whose `ready` protocol, version, or
+required capability is unsupported. A build without `serve` or an unsupported
+`ready` keeps later prompts one-shot for that process; a fatal startup error
+before the prompt is sent falls back for that prompt only, after the owner
+exits.
 
 Once cake reports a session id, later prompts pass `--resume <id>` (or
 `--session <id>` to the owner), so a newer session in the same directory cannot

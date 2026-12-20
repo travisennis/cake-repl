@@ -385,6 +385,7 @@ func StartServe(opts ServeOptions) (*Serve, error) {
 		}
 
 		waitErr := cmd.Wait()
+		serve.closeStdin()
 		cancelRequested := serve.currentPhase().cancelRequested()
 		serve.markReaped()
 		close(done)

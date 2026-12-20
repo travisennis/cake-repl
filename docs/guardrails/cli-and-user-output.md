@@ -411,9 +411,11 @@ renders it in plain text like every other surface.
   `cake serve rejected prompt (<code>): <message>` and leaves the owner usable;
   a fatal error, ready identity/cwd error, or owner exit appends the generated
   failure row and retires the owner. An interruption appends the usual
-  `canceled` warning, never `task failed`. A stopping owner shows
-  `stopping session` with hint `Ctrl+C exit` and title marker `[stopping]`;
-  prompts and retargets are refused until it exits. Live compaction rows and
+  `canceled` warning, never `task failed`. A draining canceled task
+  (`stopping task`, hint `Ctrl+N new session`) takes precedence over a retiring
+  owner; once the run settles, the stopping owner shows `stopping session` with
+  hint `Ctrl+C exit` and title marker `[stopping]`, and prompts and retargets
+  are refused until it exits. Live compaction rows and
   their elapsed suffix follow the rules above; diagnostics stay in the debug
   log and summary text is never rendered. Fallback to one-shot is silent, and
   the fallback turn's answer renders normally. `-no-color` keeps all of these
@@ -509,7 +511,8 @@ renders it in plain text like every other surface.
   timeline: accepted and queued prompts show `prompt queued (position N, depth
   M)` once, a rejected prompt is an error row while the owner stays usable, an
   interrupted turn is `canceled` not `task failed`, an owner exit is a failure
-  row, and a stopping owner shows `stopping session` with `Ctrl+C exit`. Keep
+  row, and a stopping owner shows `stopping session` with `Ctrl+C exit` once no
+  draining task state is showing. Keep
   compaction elapsed on the outcome row and diagnostics in the debug log.
 - **Docs drift.** Flags and config behavior must agree across `README.md`,
   `docs/config.md`, `docs/features.md`, this guardrail, and `AGENTS.md`. Slash

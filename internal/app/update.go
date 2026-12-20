@@ -469,6 +469,7 @@ func (m Model) startNewSession() (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
 	busy := m.runBusy() || m.replayBusy() || m.serve != nil
 	m.session.Reset()
+	m.cfg.RestoreCwd = false
 	m.watch.queue = nil
 	var statusCmd tea.Cmd
 	if m.serve != nil {
@@ -678,6 +679,7 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 			m.retireServe()
 		}
 		m.session.Reset()
+		m.cfg.RestoreCwd = false
 		m.watch.queue = nil
 		m.native.reset()
 		m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt starts a fresh cake session"})
@@ -700,18 +702,12 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 		case "":
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.modelSelectionStatus()})
 		case "default":
-			before := m.turn.Model
 			m.selectModel("")
-			if before != "" {
-				m.retireServe()
-			}
+			m.retireServeIfModelChanged()
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.selectionClearedText("model")})
 		default:
-			before := m.turn.Model
 			m.selectModel(cmd.Arg)
-			if before != cmd.Arg {
-				m.retireServe()
-			}
+			m.retireServeIfModelChanged()
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt model: " + cmd.Arg})
 		}
 
@@ -720,18 +716,12 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 		case "":
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.profileSelectionStatus()})
 		case "default":
-			before := m.turn.Profile
 			m.selectProfile("")
-			if before != "" {
-				m.retireServe()
-			}
+			m.retireServeIfProfileChanged()
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.selectionClearedText("profile")})
 		default:
-			before := m.turn.Profile
 			m.selectProfile(cmd.Arg)
-			if before != cmd.Arg {
-				m.retireServe()
-			}
+			m.retireServeIfProfileChanged()
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt profile: " + cmd.Arg})
 		}
 
@@ -809,7 +799,11 @@ func (m Model) resumeSession(id string) (tea.Model, tea.Cmd) {
 			m.retireServe()
 		}
 	}
+	changed := m.session.NextMode != cake.RunResume || !strings.EqualFold(m.session.ResumeID, id)
 	m.session.UseResume(id)
+	if changed {
+		m.cfg.RestoreCwd = false
+	}
 	m.watch.queue = nil
 	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt resumes session " + id})
 	return m, nil

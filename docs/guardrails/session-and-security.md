@@ -48,26 +48,34 @@ owns the invariants that walkthrough must not contradict.
   conversation. The `ready` frame is validated before a prompt is sent:
   `cake-serve` version 1, non-empty `session_id`, `features` present with
   `prompt_cancelled`, `resumed`/`session_id` matching the request, and a
-  canonically matching `cwd` (a startup resume may restore the stored session
-  directory first). An invalid or unsupported `ready` must never receive a
-  prompt: protocol/version/missing-feature mismatch selects the one-shot
-  fallback and disables serve for the process; an identity or cwd mismatch fails
-  the turn and retires the owner. The ready `session_id` announces the session
-  and is pinned when the turn ends, preserving hijack prevention. One owner
-  serves at most one turn at a time; the REPL never sends a second prompt while
-  a turn is active. Prompt ids (`pN` per owner) correlate accepted, queued,
-  cancelled, rejected, and completed outcomes, with the validation-error
-  fallback for errors that omit `prompt_id` before acceptance. `Ctrl+C` sends
-  an `interrupt` frame and keeps the owner usable; retiring (quit, `/new`,
-  `Ctrl+N`, a different `/resume` target, or a `/model`/`/profile` change) sends
-  `shutdown`, closes stdin, and cancels/kills the group after three seconds.
-  Prompts and retargets stay refused while a stopping owner is unreaped, like a
-  draining run. An owner that exits mid-turn is a failure, never a one-shot
-  retry; a fatal `serve_error` or a startup failure before the prompt is sent
-  follows the one-shot fallback (which lets a resumed context mismatch reach
-  the existing exit-3 fork retry). The owner is registered with the process
-  registry and suspend coordination, shares the detached child terminal
-  boundary, and raw owner stdout lines go only to `-debug-log`.
+  canonically matching `cwd` (a startup `-resume` may restore the stored session
+  directory first; a later `/resume` target, `/new`, or `Ctrl+N` clears that
+  permission). An invalid or unsupported `ready` must never receive a prompt:
+  protocol/version/missing-feature mismatch selects the one-shot fallback and
+  disables serve for the process; an owner that exits before `ready` with no
+  fatal `serve_error` (an older cake without `serve`) does the same; an identity
+  or cwd mismatch fails the turn and retires the owner. The ready `session_id`
+  announces the session and is pinned when the turn ends, preserving hijack
+  prevention. One owner serves at most one turn at a time; the REPL never sends
+  a second prompt while a turn is active. Prompt ids (`pN` per owner) correlate
+  accepted, queued, cancelled, rejected, and completed outcomes, with the
+  validation-error fallback for errors that omit `prompt_id` before acceptance.
+  `Ctrl+C` sends an `interrupt` frame and keeps the owner usable; retiring
+  (quit, `/new`, `Ctrl+N`, a different `/resume` target, or a `/model`/`/profile`
+  change) sends `shutdown`, closes stdin, and cancels/kills the group after
+  three seconds. A `/model` or `/profile` change retires only when the resulting
+  next-prompt options differ from the owner's startup options, so re-selecting
+  the owner's value keeps it. Prompts and retargets stay refused while a
+  stopping owner is unreaped, like a draining run. An owner that exits mid-turn
+  is a failure, never a one-shot retry. A fatal startup `serve_error` before the
+  prompt is sent waits for the owner to exit and falls back to one-shot for that
+  prompt only, leaving serve enabled so a resumed context mismatch reaches the
+  existing exit-3 fork retry. A prompt the user canceled, discarded, or is
+  exiting over while the owner starts never starts a fallback one-shot; the
+  fallback one-shot starts only after the owner is reaped, so it never races the
+  session lock. The owner is registered with the process registry and suspend
+  coordination, shares the detached child terminal boundary, and raw owner
+  stdout lines go only to `-debug-log`.
 - **Prompt history is bounded and self-healing.** `-history-file` (when set)
   stores one JSONL record per submission — the `\x02` prefix, a JSON-encoded
   prompt, and a newline — keeps the file at `0o600` by creation, appends with
@@ -120,8 +128,8 @@ owns the invariants that walkthrough must not contradict.
 - **Project trust preflight is read-only and advisory.** During startup, one
   `cake trust --status --json` probe inspects the effective working directory,
   which a startup `-resume <uuid>` may replace with the session's stored
-  `working_directory` (or a serve `ready` frame may adopt when replay did not
-  restore it). The probe waits for that choice. When it
+  `working_directory` (or a serve `ready` frame may adopt for that startup
+  resume when replay did not restore it). The probe waits for that choice. When it
   returns, an `untrusted`, `changed`, `invalid`, or unrecognized state appends
   one warning naming the authority-bearing files or changes, canonical project
   root, and the `cake trust` command; `trusted` and `not_required` are silent.
@@ -429,11 +437,14 @@ owns the invariants that walkthrough must not contradict.
 - For serve, drive a fake engine through tmux: ready validation and rejection,
   three prompts on one owner, interrupt keeping the child, queued cancellation,
   rejected prompts with and without `prompt_id`, setup failure, mid-turn exit
-  settling as failure without retry, fallback modes, new-session retirement
-  and old-UUID resume, `/model` change, startup resume, startup context mismatch
-  falling back to the exit-3 fork retry, active exit, and unknown records and
-  fields. Confirm the debug log holds raw owner stdout and no timeout leaves a
-  live owner behind.
+  settling as failure without retry, fallback modes (including an owner exiting
+  before `ready` without a fatal `serve_error` and without a known stderr
+  phrase), new-session retirement and old-UUID resume, `/model` change against
+  the owner's options, startup resume, startup context mismatch falling back to
+  the exit-3 fork retry, active exit, and unknown records and fields. Confirm a
+  canceled, discarded, or exiting handshake starts no one-shot, the fallback
+  starts only after the owner exits, the debug log holds raw owner stdout, and
+  no timeout leaves a live owner behind.
 - For native compaction, verify success, failure, cancellation, and resume with
   offline streams, including start/end pairing, skipped/no-fit and failed
   outcomes, an interrupted start warning, a bare checkpoint estimate, and a
@@ -452,10 +463,13 @@ owns the invariants that walkthrough must not contradict.
 
 - **Retrying an unknown owner outcome or skipping the stopping gate.** A serve
   owner that exits mid-turn or reports a fatal error settles the turn as a
-  failure; never resend the prompt. Only pre-prompt startup, protocol/version,
-  missing-feature, and fatal startup errors fall back to one-shot. Refuse
-  prompts and retargets until a retiring owner is reaped so two owners never
-  race for one session lock.
+  failure; never resend the prompt. Only protocol/version/missing-feature
+  mismatches (which disable serve), an owner that exits before `ready` without a
+  fatal `serve_error`, and a fatal startup `serve_error` before the prompt is
+  sent fall back to one-shot; the latter starts only after the owner is reaped
+  and never for a canceled, discarded, or exiting turn. Refuse prompts and
+  retargets until a retiring owner is reaped so two owners never race for one
+  session lock.
 - **Sending a prompt to a rejected owner.** Validate `ready` protocol, version,
   `features`, `resumed`/`session_id`, and canonical `cwd` before the first
   prompt; an identity or cwd mismatch retires the owner without sending a

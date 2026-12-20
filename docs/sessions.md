@@ -148,11 +148,14 @@ owner. The interrupted task is reported as canceled and the same owner stays
 ready for the next prompt.
 - **Queued and rejected prompts.** If the owner reports a prompt queued, the
 timeline shows `prompt queued (position N, depth M)` and `Ctrl+C` still cancels
-it. A non-fatal `serve_error` that rejects a prompt settles the turn with
-`cake serve rejected prompt (<code>): <message>` and leaves the owner usable.
-A fatal error or an owner that exits mid-turn settles the turn as a failure
-and retires the owner; the next prompt starts a new owner on the pinned session
-id. An unknown outcome is never retried automatically.
+it. A non-fatal `serve_error` that rejects an unaccepted prompt settles the
+turn with `cake serve rejected prompt (<code>): <message>` and leaves the owner
+usable; a non-fatal error after acceptance (for example `task_setup_failed`)
+is recorded and settles on the following `idle` with
+`cake serve error (<code>): <message>`. A fatal error or an owner that exits
+mid-turn settles the turn as a failure and retires the owner; the next prompt
+starts a new owner on the pinned session id. An unknown outcome is never
+retried automatically.
 - **New session.** `/new` and `Ctrl+N` retire the owner with a `shutdown`
 frame, close its stdin, and wait for it to exit. The next prompt requests
 `--session new`. The old session remains resumable by its UUID through
@@ -167,12 +170,17 @@ owner. `/model` and `/profile` remain idle-only.
 - **Quit and exit.** Quitting writes `shutdown` and waits for the owner to exit
 (falling back to cancel/kill after a short deadline). A serve owner is stopped
 and continued across an external suspend like any other engine child.
-- **Fallback.** `-no-session`, an initial `--fork`, a cake binary without
-`serve`, an unsupported `ready` protocol/version, a missing `prompt_cancelled`
-feature, or a fatal startup error before the prompt is sent use the one-shot
-`cake --output-format stream-json` path for that turn. Once serve is disabled,
-later prompts stay one-shot. History hydration for `-resume` and `-fork`
-remains the read-only `replay` stream.
+- **Fallback.** `-no-session` is always one-shot, and an initial `--fork` uses
+one-shot for that prompt before later prompts serve the forked session. A cake
+binary without `serve` (the owner exits before `ready` without a fatal
+`serve_error`), an unsupported `ready` protocol/version, or a missing
+`prompt_cancelled` feature disables serve and keeps later prompts one-shot for
+this REPL process. A fatal `serve_error` before the prompt is sent (for example
+a resumed context mismatch) waits for the owner to exit and runs that prompt
+one-shot without disabling serve; the exit-3 fork retry above then pins the
+forked session for the next owner. A prompt the user canceled, discarded, or
+interrupted while the owner was starting never falls back. History hydration
+for `-resume` and `-fork` remains the read-only `replay` stream.
 
 ## Status line
 

@@ -28,10 +28,14 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   `prompt_accepted`, `queued`, `prompt_cancelled`, `serve_error`) are serve
   frames and never reach the stream-json record decoder, while unknown stream
   types stay `Unknown` and unknown fields are ignored. Require a `cake-serve`
-  v1 `ready` with the `prompt_cancelled` feature; fall back to one-shot for
-  `-no-session`, an initial `--fork`, an older cake without `serve`, an
-  unsupported ready, or a fatal startup failure before the prompt is sent, and
-  stay one-shot for the process. `Ctrl+C` sends `interrupt` without killing the
+  v1 `ready` with the `prompt_cancelled` feature. `-no-session` stays one-shot
+  and an initial `--fork` runs one-shot only for its first prompt; an older
+  cake without `serve` (owner exits before `ready` with no fatal `serve_error`)
+  or an unsupported `ready` disables serve and stays one-shot for the process.
+  A fatal startup `serve_error` before the prompt is sent waits for the owner
+  to exit and falls back for that prompt only, leaving serve available for the
+  exit-3 fork retry's next prompt. A canceled, discarded, or exiting turn never
+  falls back to one-shot. `Ctrl+C` sends `interrupt` without killing the
   child; quit, `/new`, `Ctrl+N`, a different `/resume` target, and a
   `/model`/`/profile` change retire the owner with `shutdown` and wait for it
   to exit. Never auto-retry an unknown outcome; a mid-turn owner exit settles
