@@ -46,6 +46,9 @@ func queryTerminalBackground() (ui.RGB, bool) {
 	}
 
 	deadline := time.Now().Add(backgroundQueryTimeout)
+	if err := unix.SetNonblock(fd, true); err != nil {
+		return ui.RGB{}, false
+	}
 	data := make([]byte, 0, 128)
 	chunk := make([]byte, 128)
 	var rgb ui.RGB
@@ -90,15 +93,23 @@ func queryTerminalBackground() (ui.RGB, bool) {
 }
 
 func readTerminal(fd int, buf []byte, timeout time.Duration) (int, error) {
-	tv := unix.NsecToTimeval(timeout.Nanoseconds())
-	var readfds unix.FdSet
-	readfds.Set(fd)
-	n, err := unix.Select(fd+1, &readfds, nil, nil, &tv)
-	if err != nil {
-		return 0, err
-	}
-	if n == 0 {
+	if timeout <= 0 {
 		return 0, nil
 	}
-	return unix.Read(fd, buf)
+	deadline := time.Now().Add(timeout)
+	for {
+		n, err := unix.Read(fd, buf)
+		if err == unix.EAGAIN {
+			remaining := time.Until(deadline)
+			if remaining <= 0 {
+				return 0, nil
+			}
+			if remaining > 5*time.Millisecond {
+				remaining = 5 * time.Millisecond
+			}
+			time.Sleep(remaining)
+			continue
+		}
+		return n, err
+	}
 }

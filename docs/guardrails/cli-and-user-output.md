@@ -102,13 +102,15 @@ commands or help text (`internal/app/commands.go`), key bindings
   terminal gate shared with suspend, releases Bubble Tea's terminal before
   reading `/dev/tty`, restores it through the shared restore helper so mouse
   reporting is re-enabled before the result is delivered, and never runs from
-  Update/View while Bubble Tea owns input. A resolved appearance change rebuilds
-  `Model.theme`, updates the textarea's focused and blurred prompt/placeholder
-  styles, invalidates the Markdown renderer through its appearance cache key,
-  and re-renders every cached timeline row (including offscreen rows) through
-  the timeline owner's invalidation path, preserving the viewport offset and
-  composer value/cursor; an asynchronous change never clears a composer draft
-  or the timeline.
+  Update/View while Bubble Tea owns input. The probe reads `/dev/tty`
+  nonblocking against a deadline instead of using `select`/`FdSet`, so a
+  `/dev/tty` descriptor at or above `FD_SETSIZE` cannot panic. A resolved
+  appearance change rebuilds `Model.theme`, updates the textarea's focused
+  and blurred prompt/placeholder styles, invalidates the Markdown renderer
+  through its appearance cache key, and re-renders every cached timeline row
+  (including offscreen rows) through the timeline owner's invalidation path,
+  preserving the viewport offset and composer value/cursor; an asynchronous
+  change never clears a composer draft or the timeline.
   `-no-color`/`NO_COLOR` still resolve neutral and stay styling-free; runtime
   queries validate RGB before use and never render raw response bytes. A
   model-requested quit, such as `/exit`, waits for a pending runtime theme query
@@ -493,8 +495,9 @@ renders it in plain text like every other surface.
   issue no query, an auto change must re-render cached rows and composer styles
   without clearing the draft, raw OSC response bytes must not appear in
   rendered output, and no focus-report enable sequence (`\x1b[?1004h`) is
-  emitted. Also verify a forced startup mode issues no OSC query and that an
-  idle session polls no queries.
+  emitted. Also verify a forced startup mode issues no OSC query, that an
+  idle session polls no queries, and that `/theme auto` with `/dev/tty` opened
+  above `FD_SETSIZE` resolves without a panic.
 - For inline-mode changes, drive the real binary in a terminal at 80x24 and
   after a resize: check that history stays visible above the region, that the
   region respects the cap, and that exit leaves the timeline region and no

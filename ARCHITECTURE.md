@@ -76,7 +76,7 @@ scope unless the cake contract itself has changed. See
 ```
 cmd/cake-repl/main.go    Entry point: flag parsing, validation, Bubble Tea program startup.
 cmd/cake-repl/appearance.go  `-theme`/`/theme` appearance resolution and terminal-background probes (tmux/OSC 11/COLORFGBG).
-cmd/cake-repl/background_*.go  Platform terminal-background probe (OSC 11 query termios/read).
+cmd/cake-repl/background_*.go  Platform terminal-background probe (OSC 11 query, termios, nonblocking read).
 cmd/cake-repl/init.go    `init` command: writes the commented default XDG config file.
 cmd/cake-repl/suspend.go Terminal release/restore around an external SIGTSTP and SIGCONT resume notification (POSIX).
 cmd/cake-repl/terminal.go Shared terminal restore that re-enables mouse reporting through Bubble Tea.
