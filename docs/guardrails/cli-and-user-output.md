@@ -313,9 +313,10 @@ renders it in plain text like every other surface.
   `Ctrl+C exit · Ctrl+N new session` during history hydration; the browser's
   move, resume, and close keys while it is open; and a wait notice while
   exiting. While the TUI is running, the terminal
-  title is `cake-repl: <absolute working directory>`, using the directory
-  selected by `-cwd` or the startup directory by default.
-  The title carries `[working]` while a task is in flight, `[loading]` while
+  title is `cake: <working directory>`, using the directory
+  selected by `-cwd` or the startup directory by default, with the home
+  directory prefix shortened to `~`.
+  The title carries `●` while a task is in flight, `[loading]` while
   history hydrates, `[stopping]` while a canceled run, replay, or retiring
   session owner drains,
   `[browsing]` while the session browser is open, and `[exiting]` while the

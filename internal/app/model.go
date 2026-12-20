@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -389,11 +390,33 @@ func (m Model) Init() tea.Cmd {
 }
 
 func windowTitle(cwd, marker string) string {
-	title := "cake-repl: " + ui.Sanitize(cwd)
+	title := "cake: " + ui.Sanitize(homeRelativePath(cwd))
 	if marker != "" {
 		title = marker + " " + title
 	}
 	return title
+}
+
+func homeRelativePath(path string) string {
+	if path == "" {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	home = filepath.Clean(home)
+	if filepath.Dir(home) == home {
+		return path
+	}
+	rel, err := filepath.Rel(home, filepath.Clean(path))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return path
+	}
+	if rel == "." {
+		return "~"
+	}
+	return filepath.Join("~", rel)
 }
 
 func (m Model) titleCmd() tea.Cmd {

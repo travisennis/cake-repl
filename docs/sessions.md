@@ -361,10 +361,11 @@ down. Use `/session` to inspect the reported id and next-run target.
 ### Title
 
 While running, cake-repl sets the terminal title to
-`cake-repl: <absolute working directory>`. A marker prefixes that title while an
-operation is active:
+`cake: <working directory>`. A home-directory prefix is shortened to `~`;
+other paths stay absolute. A marker prefixes that title while an operation is
+active:
 
-- `[working]` for a task.
+- `●` for a task.
 - `[loading]` for history hydration.
 - `[stopping]` for a canceled child or a retiring session owner that is still
   draining.
