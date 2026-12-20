@@ -78,7 +78,7 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   turn starts one suggestion. Only trusted config may enable it, select the
   executable, or tune its model or effort; the automatic project-local layer
   may only disable it.
-- **stream-json schema** (`internal/cake/events.go`): decode forward-compatibly.
+- **stream-json schema** (`internal/cake/events.go`, `internal/cake/schema/stream-json-1.schema.json`): decode forward-compatibly; the vendored schema is a development oracle, not a runtime gate.
 - **CLI flags, the `init` command, and config shape**, mirrored in `README.md`,
   `docs/config.md`, and the guardrails.
 - **Slash commands and key bindings**, mirrored in `README.md` and `HelpText`.

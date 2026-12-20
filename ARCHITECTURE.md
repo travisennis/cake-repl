@@ -85,6 +85,8 @@ internal/childproc/      POSIX session boundary, shared child outcome classifica
 internal/cake/           cake-as-engine: subprocess lifecycle + stream-json decoding.
   events.go              Typed live and replay event structs and the Event interface (the wire schema).
   parser.go              ParseLine: one NDJSON line -> typed Event (forward-compatible).
+  schema/stream-json-1.schema.json  Vendored Cake stream-json/1 schema (development oracle).
+  schema/ORIGIN.json     Source, tag, commit, path, and SHA-256 provenance for the vendored schema.
   runner.go              Start/Replay: subprocess lifecycle, group cancellation, stderr tail, ParseError events.
   serve.go               Serve protocol: control frames, ParseServeLine type dispatch, Serve process client (prompt/interrupt/shutdown).
   trust.go               ReadTrustStatus: bounded read-only project trust-status client and envelope decoding.
@@ -160,7 +162,11 @@ best-effort stdout emitter. Keep it that way.
   stdout lines go only to the debug log.
 - **Forward-compatible decoding.** Unknown event types decode to `Unknown` and
   unknown fields are ignored, so a newer cake never breaks the stream. Malformed
-  lines surface as synthetic `ParseError` events; the stream keeps flowing.
+  lines surface as synthetic `ParseError` events; the stream keeps flowing. The
+  vendored `internal/cake/schema/stream-json-1.schema.json` is a development
+  oracle, not a runtime gate; dispatch on `type` first because serve control
+  frames follow the separate `cake-serve/1` contract and must not be validated
+  as stream records.
 - **Replay stays read-only.** Startup `-resume <uuid>` or `-fork [<uuid>]`
   hydrates the timeline from cake's supported replay stream before accepting a
   new prompt. Replay runs in a separate hydration state, so it does not appear

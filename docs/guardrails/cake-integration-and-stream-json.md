@@ -112,7 +112,11 @@ consumes cake events. This is the project's core external contract.
   `reasoning`, `function_call`, `function_call_output`, `hook_event`,
   `skill_activated`, `task_complete` + `usage`, `turn_usage` + `usage`,
   `compaction`, `compaction_start`, `compaction_end`, and `replay_error`) mirror
-  cake's wire format. `message_delta`
+  cake's wire format. The vendored contract is
+  `internal/cake/schema/stream-json-1.schema.json`, with provenance in
+  `ORIGIN.json` (source, tag, commit, path, SHA-256). It is a development
+  oracle, not a runtime gate, and serve control frames must never be validated
+  against it. `message_delta`
   updates one live assistant item; `message_aborted` removes a partial item
   that never became a completed `message`. The completed `message` remains
   authoritative, and replay never emits either transient record.
@@ -304,9 +308,12 @@ consumes cake events. This is the project's core external contract.
   exit, and an
   older cake whose stderr lacks a known phrase still stays one-shot.
 - Validate serve control frames against Cake's published
-  `docs/schemas/cake-serve-1.schema.json` with an out-of-tree script. There is
-  no vendored stream-json schema yet (`cake#197`); do not fabricate
-  `internal/cake/schema/` or `ORIGIN.json`.
+  `docs/schemas/cake-serve-1.schema.json` and stream records against the
+  vendored `internal/cake/schema/stream-json-1.schema.json` with an out-of-tree
+  script. Dispatch on `type` first: control frames use the serve contract and
+  are never validated against `$defs/record`; stream records validate as
+  `live_record`, `replay_record`, or `record`. Record the result in the
+  handoff; validation is a development oracle, not a runtime gate.
 - For the trust preflight, confirm startup stays silent on a probe failure,
   warns only for a successful document with an attention state, and a startup
   resume probes once for the adopted `ready` directory when replay did not
