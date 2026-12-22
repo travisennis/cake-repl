@@ -135,19 +135,30 @@ assuming dark.
 changes it for the current REPL without restarting the session or clearing the
 timeline, and does not write the config file; `/theme` with no argument shows
 the selected mode and resolved palette (for example `theme: auto (light)`). A
-forced `light` or `dark` stays pinned until changed. `/theme auto` starts a
-fresh background resolution now, and while the mode is `auto` a resume after
-suspend re-resolves the background; there is no periodic polling. At runtime,
-outside tmux with a non-ASCII profile, the eligible query is sent once through
-Bubble Tea's background-color request and decoded from its input stream
-without releasing the terminal; a reply updates light/dark and the TrueColor
-background, while no reply leaves the current appearance unchanged. Forced
-modes send no query, and tmux, `COLORFGBG`, probe-suppressed, and no-color paths
-resolve immediately as at startup. A resolved appearance change rebuilds the
-theme, composer styles, Markdown renderer cache, and every cached timeline row,
-including offscreen rows, without disturbing the viewport or composer text.
-Queried RGB is validated before use and raw responses never reach rendered
-output.
+forced `light` or `dark` stays pinned until changed and sends no query.
+`/theme auto` starts a fresh background resolution now, and while the mode is
+`auto` a resume after suspend re-resolves the background; there is no periodic
+polling. At runtime, outside tmux with a non-ASCII profile, the eligible query
+is sent through Bubble Tea's `RequestBackgroundColor` command and decoded from
+its input stream without releasing the terminal; a reply updates light/dark and
+the TrueColor background, while no reply leaves the current appearance
+unchanged. When `auto` is selected on such a terminal, cake-repl also tests DEC
+mode 2031 with one DECRQM query; if recognized, it enables mode 2031 and
+requests the current light/dark report (`CSI ? 996 n`), then consumes
+`CSI ? 997 ; 1 n` (dark) and `CSI ? 997 ; 2 n` (light) reports through Bubble
+Tea's input handling. A report only triggers a fresh background query and is
+never trusted as the palette or shown in input or rendered output.
+Unrecognized, permanently reset, or unanswered mode probes do not enable
+reporting and leave the existing startup, resume, and `/theme` paths unchanged,
+with no polling. Reporting is disabled after the terminal is released for a
+suspend and before cake-repl stops, and on exit when cake-repl enabled it, and
+restored on an `auto` resume while the usual background query runs. Forced
+modes trigger no mode or background query, and tmux, `COLORFGBG`,
+probe-suppressed, and no-color paths resolve immediately as at startup. A
+resolved appearance change rebuilds the theme, composer styles, Markdown
+renderer cache, and every cached timeline row, including offscreen rows,
+without disturbing the viewport or composer text. Queried RGB is
+validated before use and raw responses never reach rendered output.
 
 Light and dark palettes give every semantic role explicit values, and Markdown
 and syntax-highlighted code blocks are generated from the resolved palette.

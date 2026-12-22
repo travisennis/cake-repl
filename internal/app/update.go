@@ -13,6 +13,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/programstatus"
 	"github.com/travisennis/cake-repl/internal/ui"
@@ -105,7 +106,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return next, cmd
 
 	case TerminalResumedMsg:
-		return m.refreshAutoTheme()
+		return m.handleTerminalResumed()
+
+	case tea.ModeReportMsg:
+		return m.finishThemeModeReport(msg)
+
+	case uv.DarkColorSchemeEvent, uv.LightColorSchemeEvent:
+		return m.handleThemeColorSchemeChange()
 
 	case themeResolvedMsg:
 		return m.finishThemeResolved(msg)

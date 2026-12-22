@@ -420,6 +420,12 @@ owns the invariants that walkthrough must not contradict.
   `RequestBackgroundColor` command and `BackgroundColorMsg` through its input
   handling; they do not take the suspend gate, release the terminal, cancel the
   input reader, or open `/dev/tty`, and a pending query does not block quitting.
+  An owned DEC mode 2031 light/dark subscription is disabled after
+  `ReleaseTerminal` and before the group stops so the shell does not receive
+  its reports, and an `auto` resume restores it after `RestoreTerminal`;
+  `main` also clears it after `Program.Run` returns when still owned. Bubble
+  Tea's `RestoreTerminal` does not restore this mode because it is outside the
+  last `View`.
   A release that fails abandons the cycle before either stop and leaves the REPL
   running rather than stopping with raw mode still enabled. The short-lived
   read-only listing and project-trust probe are not tracked; they cannot touch
@@ -469,7 +475,9 @@ owns the invariants that walkthrough must not contradict.
   cake-repl `[compaction]` settings warn clearly.
 - `just vuln` (govulncheck) when changing dependencies that touch process or I/O.
 - Terminal behavior around a suspend needs a driven session in
-  [cli-and-user-output.md](cli-and-user-output.md), in both render modes.
+  [cli-and-user-output.md](cli-and-user-output.md), in both render modes,
+  including an owned DEC mode 2031 subscription cleared before the stop and
+  restored for an `auto` resume.
 - For path watches, drive the REPL with a temporary watched directory and an
   explicit `-config`: confirm first-scan baseline, an idle automatic turn, a
   busy arrival queued without interruption, a non-empty composer holding the
@@ -569,6 +577,8 @@ owns the invariants that walkthrough must not contradict.
   themselves, and Windows console handles remain reachable.
 - **Stopping or exiting with the terminal still owned.** Stopping before
   releasing raw mode, the cursor, mouse reporting, or the alternate screen;
+  leaving an owned DEC mode 2031 light/dark subscription enabled across a
+  suspend or exit;
   assuming `RestoreTerminal` restores modes outside the last `View` (in
   Bubble Tea v2 it re-applies the last `View`'s alt screen, mouse reporting,
   cursor, title, bracketed paste, and keyboard enhancements);

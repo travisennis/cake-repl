@@ -64,6 +64,7 @@ type Config struct {
 	Background            *ui.RGB
 	ResolveAppearance     func(ThemeMode) (ui.Appearance, *ui.RGB)
 	NativeBackgroundQuery bool
+	TerminalNotifications *TerminalNotifications
 	Inline                bool
 	Suggestions           SuggestionConfig
 	Watch                 WatchConfig
@@ -139,6 +140,7 @@ type Model struct {
 	themeQuerySeq      uint64
 	themePendingMode   ThemeMode
 	themePendingNotify bool
+	themeNotifyState   terminalNotifyState
 
 	width  int
 	height int
@@ -225,21 +227,26 @@ func New(cfg Config) Model {
 	if themeMode == "" {
 		themeMode = ThemeAuto
 	}
+	themeNotifyState := terminalNotifyIdle
+	if themeMode == ThemeAuto && cfg.NativeBackgroundQuery && cfg.TerminalNotifications != nil {
+		themeNotifyState = terminalNotifyChecking
+	}
 
 	m := Model{
-		cfg:             cfg,
-		theme:           th,
-		themeMode:       themeMode,
-		themeBackground: cloneRGB(cfg.Background),
-		keys:            defaultKeyMap(),
-		input:           input,
-		spin:            spin,
-		sessionList:     newSessionList(th.Appearance),
-		sessionListDone: map[uint64]chan struct{}{},
-		pendingCalls:    map[string]*ui.ToolBlock{},
-		toolOutputMode:  ui.ToolOutputIntent,
-		session:         newSessionState(cfg.InitialMode, cfg.ResumeID),
-		status:          initialProgramStatusState(),
+		cfg:              cfg,
+		theme:            th,
+		themeMode:        themeMode,
+		themeBackground:  cloneRGB(cfg.Background),
+		themeNotifyState: themeNotifyState,
+		keys:             defaultKeyMap(),
+		input:            input,
+		spin:             spin,
+		sessionList:      newSessionList(th.Appearance),
+		sessionListDone:  map[uint64]chan struct{}{},
+		pendingCalls:     map[string]*ui.ToolBlock{},
+		toolOutputMode:   ui.ToolOutputIntent,
+		session:          newSessionState(cfg.InitialMode, cfg.ResumeID),
+		status:           initialProgramStatusState(),
 		turn: turnSelection{
 			Model:           cfg.Model,
 			Profile:         cfg.Profile,
@@ -395,6 +402,9 @@ func (m Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{
 		textarea.Blink,
 		m.initialProgramStatusCmd(),
+	}
+	if m.themeNotifyState == terminalNotifyChecking {
+		cmds = append(cmds, tea.Raw(ansi.RequestModeLightDark))
 	}
 	if !m.trustDeferred {
 		if cmd := startTrustProbeCmd(m.cfg); cmd != nil {

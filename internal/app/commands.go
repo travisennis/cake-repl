@@ -135,6 +135,7 @@ func parseTurnSelectionArg(rest string) (string, bool) {
 
 const HelpText = `appearance
   -theme <mode>     auto (default), light, or dark; auto follows the terminal background
+                    and terminal light/dark notifications where supported
   -no-color         disable styling (NO_COLOR is also honored)
 
 commands
@@ -152,7 +153,7 @@ commands
   /profile [name]  show or set the profile override for the next prompt
                    (default clears the override; a resumed session keeps its stored profile)
   /theme [mode]    show or set appearance: auto, light, or dark
-                   (auto re-detects the terminal background on resume)
+                   (auto follows terminal light/dark changes and re-detects on resume)
   /clear           clear the timeline (session state is kept)
 
   /new, /resume, /sessions, /model, and /profile require an idle REPL

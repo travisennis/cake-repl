@@ -310,6 +310,9 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, profile colorpro
 	cfg.Appearance, cfg.Background = resolveAppearance(theme, profile)
 	cfg.ResolveAppearance = runtimeAppearanceResolver(profile)
 	cfg.NativeBackgroundQuery = nativeBackgroundQueryAvailable(profile)
+	if cfg.NativeBackgroundQuery {
+		cfg.TerminalNotifications = app.NewTerminalNotifications()
+	}
 
 	suggestions := config.MergeSuggestions(config.DefaultSuggestions(), cfgFile)
 	if validateErr := suggestions.Validate(); validateErr != nil {
@@ -434,10 +437,11 @@ func run() (err error) {
 	p := tea.NewProgram(app.New(cfg), opts...)
 	if stdoutIsTerminal() {
 		var suspendGate sync.Mutex
-		stopSuspend := watchSuspend(p, *f.inline, runs, &suspendGate, logf)
+		stopSuspend := watchSuspend(p, *f.inline, runs, &suspendGate, cfg.TerminalNotifications, logf)
 		defer stopSuspend()
 	}
 	m, err := p.Run()
+	clearTerminalNotifications(cfg.TerminalNotifications)
 	mod, ok, shutdownErr := shutdownAfterProgram(m, children)
 	if shutdownErr != nil {
 		if cfg.DebugLog != nil {
@@ -776,6 +780,21 @@ func resetTerminalTitle(cwd string) {
 		return
 	}
 	fmt.Fprint(os.Stdout, app.IdleTitleSequence(cwd))
+}
+
+func clearTerminalNotifications(notifications *app.TerminalNotifications) {
+	if notifications == nil || !notifications.Enabled() {
+		return
+	}
+	writeTerminal(ansi.ResetModeLightDark)
+	notifications.SetEnabled(false)
+}
+
+func writeTerminal(seq string) {
+	if seq == "" || !stdoutIsTerminal() {
+		return
+	}
+	_, _ = os.Stdout.WriteString(seq)
 }
 
 func stdoutIsTerminal() bool {

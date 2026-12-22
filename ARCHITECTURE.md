@@ -112,7 +112,7 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   history.go             In-memory prompt history.
   sessions.go            /sessions browser state, rows, and layout.
   trust.go               Startup project-trust probe result and advisory warning.
-  theme.go               Theme selection state, `/theme` resolution, native background query, and appearance invalidation.
+  theme.go               Theme selection state, `/theme` resolution, native background query, light/dark notifications, and appearance invalidation.
   watch.go               Path-watch tick, coalescing queue, and automatic-turn start.
   view.go                Top-level View composition.
 internal/ui/             Pure rendering: timeline, status line, tool blocks, theme.
@@ -311,8 +311,20 @@ best-effort stdout emitter. Keep it that way.
   terminal or opening `/dev/tty`; requests are tagged with mode and sequence so
   stale replies cannot override a newer selection, the RGB is converted and
   validated for the weighted-luma threshold and TrueColor surface, and no reply
-  leaves the current appearance unchanged. tmux, `COLORFGBG`, probe-suppressed,
-  and no-color paths resolve immediately. A changed appearance rebuilds
+  leaves the current appearance unchanged. When `auto` is selected on an
+  eligible terminal, `internal/app` sends one DECRQM request for DEC mode 2031.
+  A recognized mode enables mode 2031 and sends the `CSI ? 996 n` report
+  request; Bubble Tea's input decoder consumes `CSI ? 997 ; 1 n` and
+  `CSI ? 997 ; 2 n` as ultraviolet events that only trigger a fresh
+  `RequestBackgroundColor` command, never as a palette choice or rendered
+  text. Unrecognized, permanently reset, or unanswered probes leave the
+  existing paths with no polling, and reports never enter input, the timeline,
+  or SGR. The owned mode is cleared after `ReleaseTerminal` and before the
+  process stops, and after the program exits; it is restored on an `auto`
+  resume without adding a second background query, and its ownership is
+  shared through `TerminalNotifications`. tmux, `COLORFGBG`,
+  probe-suppressed, and no-color paths resolve immediately. A changed
+  appearance rebuilds
   `Model.theme`, textarea styles, the Markdown cache key, and every cached
   timeline row through the timeline invalidation path, preserving the composer
   and viewport. `-no-color` remains neutral and styling-free.
@@ -425,12 +437,14 @@ best-effort stdout emitter. Keep it that way.
   continued, the terminal is re-acquired through Bubble Tea's `RestoreTerminal`,
   which re-applies the last `View`'s alt screen, mouse reporting, cursor, title,
   bracketed paste, and keyboard enhancements, and the same signal notifies the
-  model so an `auto` appearance re-resolves the background on resume. Runtime
-  auto appearance queries use Bubble Tea's native background request and never
-  release the terminal. The read-only listing and project-trust probe are not
-  tracked. Nothing else in the model changes, so the conversation survives,
-  and the engine is paused rather than killed. Inline mode parks the
-  suspension on the alternate screen.
+  model so an `auto` appearance re-resolves the background on resume. An owned
+  DEC mode 2031 subscription is cleared after the terminal is released and
+  before the process group stops, and restored on resume; it is also cleared
+  after `Program.Run` returns when still owned. Runtime auto appearance queries
+  use Bubble Tea's native background request and never release the terminal.
+  The read-only listing and project-trust probe are not tracked. Nothing else
+  in the model changes, so the conversation survives, and the engine is paused
+  rather than killed. Inline mode parks the suspension on the alternate screen.
   and [`docs/guardrails/session-and-security.md`](docs/guardrails/session-and-security.md).
 
 ## Related docs

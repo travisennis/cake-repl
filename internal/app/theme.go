@@ -3,12 +3,14 @@ package app
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/travisennis/cake-repl/internal/ui"
 )
 
@@ -34,6 +36,33 @@ func NormalizeTheme(value string) (ThemeMode, error) {
 }
 
 type TerminalResumedMsg struct{}
+
+type terminalNotifyState uint8
+
+const (
+	terminalNotifyIdle terminalNotifyState = iota
+	terminalNotifyChecking
+	terminalNotifyUnsupported
+	terminalNotifySupported
+)
+
+type TerminalNotifications struct {
+	enabled atomic.Bool
+}
+
+func NewTerminalNotifications() *TerminalNotifications {
+	return &TerminalNotifications{}
+}
+
+func (n *TerminalNotifications) Enabled() bool {
+	return n != nil && n.enabled.Load()
+}
+
+func (n *TerminalNotifications) SetEnabled(enabled bool) {
+	if n != nil {
+		n.enabled.Store(enabled)
+	}
+}
 
 const themeQueryTimeout = 300 * time.Millisecond
 
@@ -111,11 +140,71 @@ func (m Model) themeStatus() string {
 	return "theme: " + string(m.themeMode)
 }
 
+func (m Model) ensureThemeNotifications() (Model, tea.Cmd) {
+	if m.exiting() || !m.cfg.NativeBackgroundQuery || m.cfg.TerminalNotifications == nil {
+		return m, nil
+	}
+	switch m.themeNotifyState {
+	case terminalNotifyIdle:
+		m.themeNotifyState = terminalNotifyChecking
+		return m, tea.Raw(ansi.RequestModeLightDark)
+	case terminalNotifySupported:
+		if !m.cfg.TerminalNotifications.Enabled() {
+			m.cfg.TerminalNotifications.SetEnabled(true)
+			return m, tea.Raw(ansi.SetModeLightDark + ansi.RequestLightDarkReport)
+		}
+	}
+	return m, nil
+}
+
+func (m Model) finishThemeModeReport(msg tea.ModeReportMsg) (Model, tea.Cmd) {
+	if msg.Mode != ansi.ModeLightDark || m.themeNotifyState != terminalNotifyChecking || m.cfg.TerminalNotifications == nil {
+		return m, nil
+	}
+	switch msg.Value {
+	case ansi.ModeSet, ansi.ModeReset, ansi.ModePermanentlySet:
+		m.themeNotifyState = terminalNotifySupported
+		if m.themeMode != ThemeAuto {
+			return m, nil
+		}
+		m.cfg.TerminalNotifications.SetEnabled(true)
+		return m, tea.Raw(ansi.SetModeLightDark + ansi.RequestLightDarkReport)
+	default:
+		m.themeNotifyState = terminalNotifyUnsupported
+		return m, nil
+	}
+}
+
+func (m Model) resumeThemeNotifications() (Model, tea.Cmd) {
+	if m.exiting() || m.themeMode != ThemeAuto || !m.cfg.NativeBackgroundQuery || m.themeNotifyState != terminalNotifySupported || m.cfg.TerminalNotifications == nil || m.cfg.TerminalNotifications.Enabled() {
+		return m, nil
+	}
+	m.cfg.TerminalNotifications.SetEnabled(true)
+	return m, tea.Raw(ansi.SetModeLightDark)
+}
+
+func (m Model) handleTerminalResumed() (Model, tea.Cmd) {
+	next, notifyCmd := m.resumeThemeNotifications()
+	next, themeCmd := next.refreshAutoTheme()
+	return next, tea.Batch(notifyCmd, themeCmd)
+}
+
+func (m Model) handleThemeColorSchemeChange() (Model, tea.Cmd) {
+	if m.exiting() || m.themeNotifyState != terminalNotifySupported {
+		return m, nil
+	}
+	return m.refreshAutoTheme()
+}
+
 func (m Model) startThemeChange(mode ThemeMode, notify bool) (Model, tea.Cmd) {
 	m.themeMode = mode
+	var notifyCmd tea.Cmd
+	if mode == ThemeAuto {
+		m, notifyCmd = m.ensureThemeNotifications()
+	}
 	if m.themePendingMode == mode {
 		m.themePendingNotify = m.themePendingNotify || notify
-		return m, nil
+		return m, notifyCmd
 	}
 	m.themeSeq++
 	seq := m.themeSeq
@@ -123,13 +212,13 @@ func (m Model) startThemeChange(mode ThemeMode, notify bool) (Model, tea.Cmd) {
 	m.themePendingNotify = notify
 	if mode == ThemeAuto && m.cfg.NativeBackgroundQuery {
 		m.themeQuerySeq = seq
-		return m, tea.Batch(tea.RequestBackgroundColor, tea.Tick(themeQueryTimeout, func(time.Time) tea.Msg {
+		return m, tea.Batch(notifyCmd, tea.RequestBackgroundColor, tea.Tick(themeQueryTimeout, func(time.Time) tea.Msg {
 			return themeQueryTimeoutMsg{seq: seq}
 		}))
 	}
 	m.themeQuerySeq = 0
 	resolver := m.cfg.ResolveAppearance
-	return m, func() tea.Msg {
+	return m, tea.Batch(notifyCmd, func() tea.Msg {
 		appearance := defaultAppearance(mode)
 		var background *ui.RGB
 		if resolver != nil {
@@ -141,7 +230,7 @@ func (m Model) startThemeChange(mode ThemeMode, notify bool) (Model, tea.Cmd) {
 			appearance: appearance,
 			background: background,
 		}
-	}
+	})
 }
 
 func (m Model) finishBackgroundColor(msg tea.BackgroundColorMsg) (Model, tea.Cmd) {

@@ -14,13 +14,14 @@ import (
 	"github.com/travisennis/cake-repl/internal/cake"
 )
 
-func suspendOnce(prog *tea.Program, inline bool, runs *cake.Registry, gate *sync.Mutex, logf func(string, ...any)) bool {
+func suspendOnce(prog *tea.Program, inline bool, runs *cake.Registry, gate *sync.Mutex, notifications *app.TerminalNotifications, logf func(string, ...any)) bool {
 	gate.Lock()
 	defer gate.Unlock()
 	if err := prog.ReleaseTerminal(); err != nil {
 		logf("suspend: releasing the terminal failed: %v; leaving the REPL running", err)
 		return false
 	}
+	clearTerminalNotifications(notifications)
 	writeTerminal(parkSequence(inline))
 	if runs != nil {
 		runs.StopAll()
@@ -38,7 +39,7 @@ func suspendOnce(prog *tea.Program, inline bool, runs *cake.Registry, gate *sync
 	return true
 }
 
-func watchSuspend(prog *tea.Program, inline bool, runs *cake.Registry, gate *sync.Mutex, logf func(string, ...any)) func() {
+func watchSuspend(prog *tea.Program, inline bool, runs *cake.Registry, gate *sync.Mutex, notifications *app.TerminalNotifications, logf func(string, ...any)) func() {
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, syscall.SIGTSTP, syscall.SIGCONT)
 	done := make(chan struct{})
@@ -54,7 +55,7 @@ func watchSuspend(prog *tea.Program, inline bool, runs *cake.Registry, gate *syn
 					continue
 				}
 			}
-			suspendOnce(prog, inline, runs, gate, logf)
+			suspendOnce(prog, inline, runs, gate, notifications, logf)
 		}
 	}()
 
@@ -76,11 +77,4 @@ func leaveParkSequence(inline bool) string {
 		return ""
 	}
 	return ansi.ResetMode(ansi.ModeAltScreenSaveCursor)
-}
-
-func writeTerminal(seq string) {
-	if seq == "" || !stdoutIsTerminal() {
-		return
-	}
-	_, _ = os.Stdout.WriteString(seq)
 }
