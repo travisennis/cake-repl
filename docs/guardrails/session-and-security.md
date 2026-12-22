@@ -314,7 +314,11 @@ owns the invariants that walkthrough must not contradict.
   the status line reflects the new selection until the next
   run reports its own. The status model uses cake's reported identity for the
   active turn, including the first fresh turn, rather than waiting for the
-  session to switch to resume mode.
+  session to switch to resume mode. The exit hint emits the current selection
+  instead of the startup `-model`/`-profile` flags once a selection command ran,
+  using an explicit empty value (`-model ''` / `-profile ''`) for a cleared
+  selection so resuming cannot reload a config-supplied value; without a
+  selection command, the startup controls stay unchanged.
 - **Secret handling.** Raw stream lines may contain prompts, tool output, and
   secrets. They go **only** to `-debug-log` (opened `0o600`; the mode applies
   at creation — an existing file's permissions are not narrowed), never to the

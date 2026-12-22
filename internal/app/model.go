@@ -73,6 +73,15 @@ type turnSelection struct {
 	Profile         string
 	ModelExplicit   bool
 	ProfileExplicit bool
+	ModelChanged    bool
+	ProfileChanged  bool
+}
+
+type TurnSelection struct {
+	Model          string
+	Profile        string
+	ModelChanged   bool
+	ProfileChanged bool
 }
 
 type ProjectHelpers struct {
@@ -369,6 +378,15 @@ func (m Model) SessionData() (sessionID, cwd string) {
 		return m.session.ResumeID, m.cfg.Cwd
 	}
 	return "", m.cfg.Cwd
+}
+
+func (m Model) TurnSelection() TurnSelection {
+	return TurnSelection{
+		Model:          m.turn.Model,
+		Profile:        m.turn.Profile,
+		ModelChanged:   m.turn.ModelChanged,
+		ProfileChanged: m.turn.ProfileChanged,
+	}
 }
 
 func (m Model) Init() tea.Cmd {

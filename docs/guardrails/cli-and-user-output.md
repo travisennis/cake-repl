@@ -193,9 +193,12 @@ renders it in plain text like every other surface.
   `-resume <id>` is therefore the normal hint. Display-only flags (`-inline`,
   `-theme`, `-no-color`, `-debug-log`, `-history-file`, `-output-limit`,
   `-max-timeline-items`, and `-tool-color`) are never emitted; boolean display
-  flags do not consume the following token while the hint is reconstructed. The
-  hint reflects the startup controls; a later `/model` or `/profile` change is
-  not reflected.
+  flags do not consume the following token while the hint is reconstructed.
+  When `/model` or `/profile` changed the selection, the hint replaces any
+  startup `-model`/`-profile` flag with the effective selection (`-model <name>`
+  / `-profile <name>`, or an explicit `-model ''` / `-profile ''` after
+  `default`) so a pasted hint cannot restore a startup or config-supplied value;
+  with no selection command, the startup controls are echoed unchanged.
 - **Startup project-trust check.** During startup, one read-only
   `cake trust --status --json` probe inspects the effective working directory:
   the configured `-cwd`, or the session's stored working directory once a

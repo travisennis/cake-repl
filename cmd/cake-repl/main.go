@@ -462,7 +462,7 @@ func run() (err error) {
 	if ok {
 		if sessionID, _ := mod.SessionData(); sessionID != "" {
 			fmt.Fprintf(os.Stderr, "\nResume this session with:\n")
-			fmt.Fprintln(os.Stderr, resumeCommand(args, cfg.Cwd, sessionID))
+			fmt.Fprintln(os.Stderr, resumeCommand(args, cfg.Cwd, sessionID, mod.TurnSelection()))
 		}
 	}
 	return nil
@@ -662,7 +662,7 @@ var resumeHintDisplayFlags = map[string]bool{
 	"max-timeline-items": true,
 }
 
-func resumeCommand(args []string, cwd, sessionID string) string {
+func resumeCommand(args []string, cwd, sessionID string, selection app.TurnSelection) string {
 	parts := []string{"cake-repl"}
 	cwdExplicit := false
 	for i := 0; i < len(args); i++ {
@@ -689,6 +689,11 @@ func resumeCommand(args []string, cwd, sessionID string) string {
 				i++
 			}
 			continue
+		case name == "model" && selection.ModelChanged, name == "profile" && selection.ProfileChanged:
+			if !inlineValue && i+1 < len(args) {
+				i++
+			}
+			continue
 		case resumeHintDisplayFlags[name]:
 			if !inlineValue && resumeFlagTakesValue(name) && i+1 < len(args) {
 				i++
@@ -703,6 +708,12 @@ func resumeCommand(args []string, cwd, sessionID string) string {
 	}
 	if cwdExplicit {
 		parts = append(parts, "-cwd", shellQuote(cwd))
+	}
+	if selection.ModelChanged {
+		parts = append(parts, "-model", shellQuote(selection.Model))
+	}
+	if selection.ProfileChanged {
+		parts = append(parts, "-profile", shellQuote(selection.Profile))
 	}
 	parts = append(parts, "-resume", shellQuote(sessionID))
 	return strings.Join(parts, " ")

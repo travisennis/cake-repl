@@ -346,14 +346,18 @@ as an override. Display-only startup flags (`-inline`, `-no-color`,
 that follows them.
 
 Config-derived model and profile defaults are not echoed and are ignored on
-resume unless set explicitly. Empty pass-through values are omitted, so
-`-tools ''` and `-system-prompt ''` behave as unset and cannot clear a stored
-choice; start a new session to change it permanently. Suggestions use the same
-effective model/profile as the resumed turn, not config defaults. A resumed
-session whose stored `run_config` has no profile keeps no profile; the config
-profile is not a fallback there, and `/profile` reports cake's default. The
-hint reflects the startup controls; a later `/model` or `/profile` change is
-not reflected.
+resume unless set explicitly. When `/model` or `/profile` changed the selection
+during the run, the hint emits that selection instead of the startup flags —
+`-model <name>` / `-profile <name>`, or an explicit `-model ''` / `-profile ''`
+after `default` — so a pasted hint reproduces the replaced or cleared value and
+does not reload a config-supplied one. With no selection command, the startup
+controls are echoed unchanged. An empty pass-through value is omitted when
+cake is invoked, so `-tools ''` and `-system-prompt ''` behave as unset and
+cannot clear a stored choice; start a new session to change it permanently.
+Suggestions use the same effective model/profile as the resumed turn, not
+config defaults. A resumed session whose stored `run_config` has no profile
+keeps no profile; the config profile is not a fallback there, and `/profile`
+reports cake's default.
 
 ## Clipboard
 

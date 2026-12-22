@@ -784,6 +784,7 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 func (m *Model) selectModel(model string) {
 	m.turn.Model = model
 	m.turn.ModelExplicit = model != ""
+	m.turn.ModelChanged = true
 	if mode, _ := m.session.RunOptions(); mode != cake.RunResume {
 		m.session.Model = ""
 	}
@@ -793,6 +794,7 @@ func (m *Model) selectModel(model string) {
 func (m *Model) selectProfile(profile string) {
 	m.turn.Profile = profile
 	m.turn.ProfileExplicit = profile != ""
+	m.turn.ProfileChanged = true
 	if mode, _ := m.session.RunOptions(); mode != cake.RunResume {
 		m.session.Model = ""
 		m.session.Profile = ""
