@@ -197,10 +197,15 @@ func (m Model) handleThemeColorSchemeChange() (Model, tea.Cmd) {
 }
 
 func (m Model) startThemeChange(mode ThemeMode, notify bool) (Model, tea.Cmd) {
+	wasForced := m.themeForced
 	m.themeMode = mode
 	var notifyCmd tea.Cmd
 	if mode == ThemeAuto {
+		m.themeForced = false
 		m, notifyCmd = m.ensureThemeNotifications()
+	} else {
+		m.themeRefreshQueued = false
+		m.themeAutoAfterForced = false
 	}
 	if m.themePendingMode == mode {
 		m.themePendingNotify = m.themePendingNotify || notify
@@ -212,9 +217,14 @@ func (m Model) startThemeChange(mode ThemeMode, notify bool) (Model, tea.Cmd) {
 	m.themePendingNotify = notify
 	if mode == ThemeAuto && m.cfg.NativeBackgroundQuery {
 		m.themeQuerySeq = seq
-		return m, tea.Batch(notifyCmd, tea.RequestBackgroundColor, tea.Tick(themeQueryTimeout, func(time.Time) tea.Msg {
+		timeout := tea.Tick(themeQueryTimeout, func(time.Time) tea.Msg {
 			return themeQueryTimeoutMsg{seq: seq}
-		}))
+		})
+		if wasForced {
+			m.themeAutoAfterForced = true
+			return m, tea.Sequence(notifyCmd, tea.Raw(ansi.ResetBackgroundColor+ansi.ResetForegroundColor), tea.RequestBackgroundColor, timeout)
+		}
+		return m, tea.Batch(notifyCmd, tea.RequestBackgroundColor, timeout)
 	}
 	m.themeQuerySeq = 0
 	resolver := m.cfg.ResolveAppearance
@@ -253,14 +263,37 @@ func (m Model) finishBackgroundColor(msg tea.BackgroundColorMsg) (Model, tea.Cmd
 	})
 }
 
-func (m Model) finishThemeQueryTimeout(msg themeQueryTimeoutMsg) Model {
+func (m Model) finishThemeQueryTimeout(msg themeQueryTimeoutMsg) (Model, tea.Cmd) {
 	if msg.seq != m.themeSeq || m.themeQuerySeq != msg.seq {
-		return m
+		return m, nil
 	}
+	notify := m.themePendingNotify
 	m.themeQuerySeq = 0
 	m.themePendingMode = ""
 	m.themePendingNotify = false
-	return m
+	if m.themeRefreshQueued {
+		m.themeRefreshQueued = false
+		if m.themeMode == ThemeAuto && !m.exiting() {
+			return m.startThemeChange(ThemeAuto, notify)
+		}
+		return m, nil
+	}
+	if m.themeAutoAfterForced && m.themeMode == ThemeAuto {
+		m.themeAutoAfterForced = false
+		if m.exiting() {
+			return m.maybeQuit()
+		}
+		appearance := defaultAppearance(ThemeAuto)
+		if resolver := m.cfg.ResolveAppearance; resolver != nil {
+			appearance, _ = resolver(ThemeAuto)
+		}
+		return m.finishThemeResolved(themeResolvedMsg{
+			seq:        m.themeSeq,
+			mode:       ThemeAuto,
+			appearance: appearance,
+		})
+	}
+	return m, nil
 }
 
 func (m Model) refreshAutoTheme() (Model, tea.Cmd) {
@@ -268,17 +301,15 @@ func (m Model) refreshAutoTheme() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.cfg.NativeBackgroundQuery && m.themePendingMode == ThemeAuto {
-		notify := m.themePendingNotify
-		m.themePendingMode = ""
-		m.themePendingNotify = false
-		m.themeQuerySeq = 0
-		return m.startThemeChange(ThemeAuto, notify)
+		m.themeRefreshQueued = true
+		return m, nil
 	}
 	return m.startThemeChange(ThemeAuto, false)
 }
 
 func (m *Model) applyTheme(mode ThemeMode, appearance ui.Appearance, background *ui.RGB) bool {
 	m.themeMode = mode
+	m.themeForced = mode == ThemeLight || mode == ThemeDark
 	if m.theme.Appearance == appearance && sameRGB(m.themeBackground, background) {
 		return false
 	}
@@ -299,14 +330,25 @@ func (m Model) finishThemeResolved(msg themeResolvedMsg) (Model, tea.Cmd) {
 	m.themePendingNotify = false
 	m.themeQuerySeq = 0
 	if m.exiting() {
+		m.themeRefreshQueued = false
+		m.themeAutoAfterForced = false
 		return m.maybeQuit()
 	}
 	changed := m.applyTheme(msg.mode, msg.appearance, msg.background)
+	if msg.mode == ThemeAuto {
+		m.themeAutoAfterForced = false
+	}
 	if notify {
 		m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.themeStatus()})
 	}
 	if changed || notify {
 		m.syncViewport()
+	}
+	if m.themeRefreshQueued {
+		m.themeRefreshQueued = false
+		if m.themeMode == ThemeAuto {
+			return m.startThemeChange(ThemeAuto, false)
+		}
 	}
 	return m, nil
 }

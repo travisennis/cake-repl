@@ -134,13 +134,16 @@ type Model struct {
 	theme ui.Theme
 	keys  keyMap
 
-	themeMode          ThemeMode
-	themeBackground    *ui.RGB
-	themeSeq           uint64
-	themeQuerySeq      uint64
-	themePendingMode   ThemeMode
-	themePendingNotify bool
-	themeNotifyState   terminalNotifyState
+	themeMode            ThemeMode
+	themeBackground      *ui.RGB
+	themeSeq             uint64
+	themeQuerySeq        uint64
+	themePendingMode     ThemeMode
+	themePendingNotify   bool
+	themeNotifyState     terminalNotifyState
+	themeForced          bool
+	themeRefreshQueued   bool
+	themeAutoAfterForced bool
 
 	width  int
 	height int
@@ -238,6 +241,7 @@ func New(cfg Config) Model {
 		themeMode:        themeMode,
 		themeBackground:  cloneRGB(cfg.Background),
 		themeNotifyState: themeNotifyState,
+		themeForced:      themeMode == ThemeLight || themeMode == ThemeDark,
 		keys:             defaultKeyMap(),
 		input:            input,
 		spin:             spin,

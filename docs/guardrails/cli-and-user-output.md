@@ -100,42 +100,50 @@ commands or help text (`internal/app/commands.go`), key bindings
   clears the timeline. With no argument it reports the selected mode and
   resolved appearance (`theme: auto (light)`, `theme: light`, `theme: dark`);
   one mode sets the selection for the current REPL without writing config.
-  Forced `light`/`dark` stays pinned across resume and sends no query. `/theme`
-  with `auto` re-resolves now, and while the selected mode is `auto` a resume
-  after suspend (`SIGCONT`) starts a fresh resolution; there is no periodic
-  polling and no focus-regain refresh (`View.ReportFocus` stays false). When
-  eligible outside tmux with a non-ASCII profile, `/theme auto` and SIGCONT
-  refresh send one Bubble Tea `RequestBackgroundColor` query through its input
-  handling and consume `BackgroundColorMsg`; the request is tagged with mode
-  and sequence so stale replies cannot override a newer selection, its color
-  is converted to `ui.RGB`, classified with the weighted-luma threshold, and
-  retained for the TrueColor user surface. No reply leaves the current
-  appearance unchanged; tmux, `COLORFGBG`, probe-suppressed, and neutral paths
-  resolve immediately. The runtime query runs in a command without releasing
-  Bubble Tea's terminal, opening `/dev/tty`, or cancelling its input reader;
-  raw response bytes never reach rendered output. When `auto` is selected on a
-  native-query-eligible terminal, one DECRQM query tests DEC mode 2031;
-  recognized modes enable mode 2031 and request `CSI ? 996 n`. Bubble Tea's
-  decoder turns `CSI ? 997 ; 1 n` (dark) and `CSI ? 997 ; 2 n` (light) into
-  events; cake-repl treats either only as a trigger for a fresh
-  `RequestBackgroundColor` query, never as the palette. Reports never reach
-  input, the timeline, or SGR. Unrecognized, permanently reset, or unanswered
-  mode probes leave the existing paths with no polling. Owned mode 2031 is
-  disabled after the suspend terminal release and before the process stops,
-  and after the program exits, and restored on an `auto` resume without a
-  second background query. Forced modes trigger no mode or background query.
-  A resolved
-  appearance change rebuilds `Model.theme`, updates the textarea's focused
-  and blurred prompt/placeholder styles, invalidates the Markdown renderer
-  through its appearance cache key, and re-renders every cached timeline row
-  (including offscreen rows) through the timeline owner's invalidation path,
-  preserving the viewport offset and composer value/cursor; an asynchronous
-  change never clears a composer draft or the timeline.
-  `-no-color`/`NO_COLOR` still resolve neutral and stay styling-free; queried
-  RGB is validated before use and raw response bytes never render. A
-  model-requested quit, such as `/exit`, is not blocked by a pending background
-  query. A canceled child still
-  gates prompt submission and session retargeting until it has been reaped.
+  Forced `light`/`dark` stays pinned across resume and sends no mode or
+  background query, but its `View` sets the terminal background and foreground
+  from the palette (Bubble Tea emits OSC 11/10 and resets them on exit and
+  suspend), so `/theme dark` and `/theme light` change the canvas as well as
+  the palette. `/theme` with `auto` resets those terminal colors with raw OSC
+  111/110 ahead of the background query and re-resolves now, and while the
+  selected mode is `auto` a resume after suspend (`SIGCONT`) starts a fresh
+  resolution; there is no periodic polling and no focus-regain refresh
+  (`View.ReportFocus` stays false). When eligible outside tmux with a
+  non-ASCII profile, `/theme auto` and SIGCONT refresh send one Bubble Tea
+  `RequestBackgroundColor` query through its input handling and consume
+  `BackgroundColorMsg`; the request is tagged with mode and sequence so stale
+  replies cannot override a newer selection, its color is converted to
+  `ui.RGB`, classified with the weighted-luma threshold, and retained for the
+  `TrueColor` user surface. No reply leaves the current appearance unchanged,
+  except that leaving a forced mode for `auto` falls back to the non-query
+  resolver instead of keeping the forced palette on a reset terminal; tmux,
+  `COLORFGBG`, probe-suppressed, and neutral paths resolve immediately. The
+  runtime query runs in a command without releasing Bubble Tea's terminal,
+  opening `/dev/tty`, or cancelling its input reader; raw response bytes never
+  reach rendered output. When `auto` is selected on a native-query-eligible
+  terminal, one DECRQM query tests DEC mode 2031; recognized modes enable
+  mode 2031 and request `CSI ? 996 n`. Bubble Tea's decoder turns
+  `CSI ? 997 ; 1 n` (dark) and `CSI ? 997 ; 2 n` (light) into events;
+  cake-repl treats either only as a trigger for a fresh
+  `RequestBackgroundColor` query, never as the palette. A report or resume
+  that arrives while an `auto` query is pending queues one follow-up refresh
+  after the in-flight query resolves or times out rather than cancelling it.
+  Reports never reach input, the timeline, or SGR. Unrecognized, permanently
+  reset, or unanswered mode probes leave the existing paths with no polling.
+  Owned mode 2031 is disabled after the suspend terminal release and before
+  the process stops, and after the program exits, and restored on an `auto`
+  resume without a second background query. Forced modes trigger no mode or
+  background query. A resolved appearance change rebuilds `Model.theme`,
+  updates the textarea's focused and blurred prompt/placeholder styles,
+  invalidates the Markdown renderer through its appearance cache key, and
+  re-renders every cached timeline row (including offscreen rows) through the
+  timeline owner's invalidation path, preserving the viewport offset and
+  composer value/cursor; an asynchronous change never clears a composer draft
+  or the timeline. `-no-color`/`NO_COLOR` still resolve neutral and stay
+  styling-free; queried RGB is validated before use and raw response bytes
+  never render. A model-requested quit, such as `/exit`, is not blocked by a
+  pending background query. A canceled child still gates prompt submission
+  and session retargeting until it has been reaped.
 - **Key bindings.** `Enter` (newline), `Ctrl+S` (insert a shown suggestion
   when the input is empty; otherwise submit), `Ctrl+C`
   (cancel/quit), `Ctrl+N` (new session), `Ctrl+U` (clear input), `Ctrl+O` (cycle
@@ -257,9 +265,15 @@ renders it in plain text like every other surface.
   a runtime appearance change rebuilds the theme, composer prompt/placeholder
   styles, Markdown cache, and every cached timeline row through the timeline
   owner's invalidation path. In TrueColor, a queried background derives the
-  user-message surface; when no background is known that fill is omitted.
-  ANSI-256 uses the palette's light/dark surface for those appearances, while
-  ANSI-16 and neutral omit it. `-no-color` and a non-empty `NO_COLOR` win and
+  user-message surface only when it matches the resolved appearance and the
+  derived color keeps that luma classification; otherwise the theme uses the
+  palette's light or dark surface, so a light palette never keeps a dark
+  user-message block and a known appearance always keeps a fill. ANSI-256
+  always uses the palette's light/dark surface for those appearances, while
+  ANSI-16 and neutral omit it. Forced `light`/`dark` also
+  set the terminal background and foreground from the palette through `View`,
+  so the canvas and user-message fill match the palette; `auto` leaves the
+  terminal canvas alone. `-no-color` and a non-empty `NO_COLOR` win and
   emit no styling, including for runtime `/theme` changes. Query-derived RGB is
   strictly validated before any SGR is generated; raw terminal response bytes
   are never embedded in output. Runtime `/theme auto` and SIGCONT refreshes
@@ -267,12 +281,12 @@ renders it in plain text like every other surface.
   `RequestBackgroundColor` command and `BackgroundColorMsg` through its input
   handling; the terminal is not released or `/dev/tty` opened, forced modes
   send no mode-2031 or background query, and no reply leaves the current
-  appearance unchanged. With `auto` on a native-query-eligible terminal, DEC
-  mode 2031 light/dark reports are decoded through Bubble Tea's input path and
-  only trigger the same native background query; they never select a palette
-  from the OS preference or appear in output. Reporting is enabled only after
-  a DECRQM mode check recognizes the mode, and is cleared on suspend or exit
-  when owned.
+  appearance unchanged (except the forced-to-`auto` timeout fallback). With
+  `auto` on a native-query-eligible terminal, DEC mode 2031 light/dark reports
+  are decoded through Bubble Tea's input path and only trigger the same native
+  background query; they never select a palette from the OS preference or
+  appear in output. Reporting is enabled only after a DECRQM mode check
+  recognizes the mode, and is cleared on suspend or exit when owned.
   The project and primary shortcut are bold. Separators and secondary hints are
   dim. Expanded tool output uses the terminal's normal intensity by default.
   A live reasoning event briefly changes the activity to `Thinking` until the
@@ -525,22 +539,30 @@ renders it in plain text like every other surface.
   `-no-color`, including an OSC 11 response when probing changes. For live
   switching, capture `/theme auto|light|dark` with existing timeline rows and a
   composer draft, plus SIGTSTP/SIGCONT resume under `auto`: forced modes must
-  issue no mode-2031 or background query, an auto change must re-render cached
-  rows and composer styles without clearing the draft, a runtime auto query
-  must issue one native OSC 11 query without releasing or re-acquiring the
-  alternate screen or opening `/dev/tty` (a SIGCONT resume still re-acquires
-  the terminal through `RestoreTerminal`), a no-reply query must leave the
-  appearance unchanged, raw OSC response bytes must not appear in rendered
-  output, one clean refresh must follow resume, and no focus-report enable
-  sequence (`\x1b[?1004h`) is emitted. Also verify DEC mode 2031 (DECRQM): a
+  issue no mode-2031 or background query but must set OSC 10/11 from the
+  palette and reset them (OSC 110/111) on exit, on suspend, and before an
+  `/theme auto` background query; a forced or unknown-background theme must
+  fill the user-message block with the palette surface rather than omitting it
+  or keeping the other appearance's surface, an auto change must re-render
+  cached rows and composer styles without clearing the draft, a runtime auto
+  query must issue one native OSC 11 query without releasing or re-acquiring
+  the alternate screen or opening `/dev/tty` (a SIGCONT resume still
+  re-acquires the terminal through `RestoreTerminal`), a no-reply query must
+  leave the appearance unchanged except that leaving a forced mode falls back
+  to the non-query resolver, raw OSC response bytes must not appear in
+  rendered output, one clean refresh must follow resume, overlapping 997
+  reports must leave one query in flight with one queued follow-up, and no
+  focus-report enable sequence (`\x1b[?1004h`) is emitted. Also verify DEC mode
+  2031 (DECRQM): a
   recognized reply emits `\x1b[?2031h` and `\x1b[?996n`, while an
   unrecognized, permanently reset, or unanswered reply emits neither and never
   polls; `\x1b[?997;1n` and `\x1b[?997;2n` trigger one fresh background query
   and never enter input, the timeline, or SGR; an owned mode is cleared on
   suspend and exit and restored on `auto` resume without an extra background
-  query. Also verify a forced startup mode issues no OSC query, that an
-  idle session polls no queries, and that the startup `/dev/tty` probe with a
-  descriptor above `FD_SETSIZE` resolves without a panic.
+  query. Also verify a forced startup mode issues no background or mode query
+  (but sets its terminal colors), that `-no-color` emits neither OSC 10/11 nor
+  SGR, that an idle session polls no queries, and that the startup `/dev/tty`
+  probe with a descriptor above `FD_SETSIZE` resolves without a panic.
 - For inline-mode changes, drive the real binary in a terminal at 80x24 and
   after a resize: check that history stays visible above the region, that the
   region respects the cap, and that exit leaves the timeline region and no
@@ -583,14 +605,21 @@ renders it in plain text like every other surface.
   appearance explicitly from the resolved `colorprofile.Profile` rather than
   relying on lipgloss background detection or assuming dark when unknown. Keep
   the user surface to ANSI-256/TrueColor and preserve the gutter and `You`
-  without color. Runtime
+  without color; the surface must follow the resolved palette in every
+  non-neutral full-color profile (derive from a matching queried background or
+  use the palette surface), never stay dark under a light palette or drop out
+  when forced. Runtime
   appearance changes must update `Model.theme`, both textarea styles, the
   Markdown cache, and every cached timeline row through the timeline owner's
   invalidation path; never perform terminal I/O from Update/View, use Bubble
   Tea's `RequestBackgroundColor` command for runtime auto refresh, and keep a
   pending reply from overriding a newer selection. Forced modes stay pinned and
-  send no mode-2031 or background query; only `auto` re-resolves on `/theme
-  auto` and resume, never on focus events (`View.ReportFocus` stays false).
+  send no mode-2031 or background query, but set the terminal background and
+  foreground through Bubble Tea's `View`; reset those colors with raw OSC
+  110/111 ahead of any `auto` background query and fall back to the resolver
+  when that query times out. Only `auto` re-resolves on `/theme auto` and
+  resume, never on focus events (`View.ReportFocus` stays false); queue a
+  follow-up refresh instead of cancelling an in-flight query.
   When adding terminal light/dark notifications, use Bubble Tea's input
   decoding rather than a second reader, treat `997` values only as re-query
   triggers, probe mode 2031 before enabling it, never poll, clear an owned

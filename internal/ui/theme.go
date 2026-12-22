@@ -35,6 +35,9 @@ type Theme struct {
 	Appearance Appearance
 	Profile    colorprofile.Profile
 
+	TerminalBackground color.Color
+	TerminalForeground color.Color
+
 	UserAccent  lipgloss.Style
 	UserSurface color.Color
 	Assistant   lipgloss.Style
@@ -167,11 +170,16 @@ func userSurface(profile colorprofile.Profile, appearance Appearance, palette th
 		return nil
 	}
 	if profile == colorprofile.TrueColor {
-		if background == nil {
+		if background != nil && AppearanceFromRGB(*background) == appearance {
+			s := deriveSurface(*background, appearance)
+			if AppearanceFromRGB(s) == appearance {
+				return lipgloss.Color(fmt.Sprintf("#%02X%02X%02X", s.R, s.G, s.B))
+			}
+		}
+		if palette.surface.trueColor == "" {
 			return nil
 		}
-		s := deriveSurface(*background, appearance)
-		return lipgloss.Color(fmt.Sprintf("#%02X%02X%02X", s.R, s.G, s.B))
+		return lipgloss.Color(palette.surface.trueColor)
 	}
 	if profile != colorprofile.ANSI256 {
 		return nil
@@ -222,27 +230,38 @@ func NewTheme(appearance Appearance, background *RGB, profile colorprofile.Profi
 		return style.Foreground(lipgloss.Color(value))
 	}
 	muted := mutedStyle(profile, palette)
+	var terminalBackground, terminalForeground color.Color
+	switch appearance {
+	case AppearanceLight:
+		terminalBackground = lipgloss.Color("#FFFFFF")
+		terminalForeground = lipgloss.Color(palette.text.trueColor)
+	case AppearanceDark:
+		terminalBackground = lipgloss.Color("#171512")
+		terminalForeground = lipgloss.Color(palette.text.trueColor)
+	}
 	return Theme{
-		Appearance:   appearance,
-		Profile:      profile,
-		UserAccent:   foreground(plain, palette.accent).Bold(true),
-		UserSurface:  userSurface(profile, appearance, palette, background),
-		Assistant:    foreground(plain, palette.assistant).Bold(true),
-		ToolHeader:   foreground(plain, palette.toolHeader),
-		ToolArgs:     plain,
-		ToolDetail:   muted,
-		ToolOutput:   plain,
-		Hook:         foreground(plain, palette.hook),
-		Complete:     muted,
-		Error:        foreground(plain, palette.errorColor).Bold(true),
-		Warning:      foreground(plain, palette.warning),
-		Info:         foreground(plain, palette.info),
-		Debug:        muted,
-		Activity:     foreground(plain, palette.toolHeader).Bold(true),
-		Emphasis:     plain.Bold(true),
-		ModelName:    foreground(plain, palette.assistant),
-		PromptBorder: muted,
-		PromptHint:   muted,
-		Placeholder:  muted,
+		Appearance:         appearance,
+		Profile:            profile,
+		TerminalBackground: terminalBackground,
+		TerminalForeground: terminalForeground,
+		UserAccent:         foreground(plain, palette.accent).Bold(true),
+		UserSurface:        userSurface(profile, appearance, palette, background),
+		Assistant:          foreground(plain, palette.assistant).Bold(true),
+		ToolHeader:         foreground(plain, palette.toolHeader),
+		ToolArgs:           plain,
+		ToolDetail:         muted,
+		ToolOutput:         plain,
+		Hook:               foreground(plain, palette.hook),
+		Complete:           muted,
+		Error:              foreground(plain, palette.errorColor).Bold(true),
+		Warning:            foreground(plain, palette.warning),
+		Info:               foreground(plain, palette.info),
+		Debug:              muted,
+		Activity:           foreground(plain, palette.toolHeader).Bold(true),
+		Emphasis:           plain.Bold(true),
+		ModelName:          foreground(plain, palette.assistant),
+		PromptBorder:       muted,
+		PromptHint:         muted,
+		Placeholder:        muted,
 	}
 }

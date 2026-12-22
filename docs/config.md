@@ -135,15 +135,26 @@ assuming dark.
 changes it for the current REPL without restarting the session or clearing the
 timeline, and does not write the config file; `/theme` with no argument shows
 the selected mode and resolved palette (for example `theme: auto (light)`). A
-forced `light` or `dark` stays pinned until changed and sends no query.
+forced `light` or `dark` stays pinned until changed and sends no query. A
+forced mode also sets the terminal background and foreground through Bubble
+Tea's `View` (`#FFFFFF` and `#24211E` for light, `#171512` and `#E6DFD7` for
+dark), including at startup, so the canvas and palette change together;
+Bubble Tea resets those terminal colors on exit and suspend, and `/theme auto`
+resets them before its background query. If that reset-to-auto query gets no
+reply before the timeout, the appearance falls back to the non-query resolver
+(tmux, `COLORFGBG`, then neutral) rather than leaving the forced palette on a
+reset terminal.
 `/theme auto` starts a fresh background resolution now, and while the mode is
 `auto` a resume after suspend re-resolves the background; there is no periodic
 polling. At runtime, outside tmux with a non-ASCII profile, the eligible query
 is sent through Bubble Tea's `RequestBackgroundColor` command and decoded from
 its input stream without releasing the terminal; a reply updates light/dark and
 the TrueColor background, while no reply leaves the current appearance
-unchanged. When `auto` is selected on such a terminal, cake-repl also tests DEC
-mode 2031 with one DECRQM query; if recognized, it enables mode 2031 and
+unchanged. A report that arrives while an `auto` query is already pending
+queues one follow-up query instead of cancelling the in-flight request, so an
+overlapping or stale report cannot drop the latest resolution. When `auto` is
+selected on such a terminal, cake-repl also tests DEC mode 2031 with one
+DECRQM query; if recognized, it enables mode 2031 and
 requests the current light/dark report (`CSI ? 996 n`), then consumes
 `CSI ? 997 ; 1 n` (dark) and `CSI ? 997 ; 2 n` (light) reports through Bubble
 Tea's input handling. A report only triggers a fresh background query and is
@@ -163,8 +174,11 @@ validated before use and raw responses never reach rendered output.
 Light and dark palettes give every semantic role explicit values, and Markdown
 and syntax-highlighted code blocks are generated from the resolved palette.
 In TrueColor, the user-message surface is derived from a queried background
-and omitted when no background is known; ANSI-256 uses the palette's light or
-dark surface for those appearances, ANSI-16 uses faint for muted theme roles
+when that background matches the resolved appearance and the derived color
+keeps the same light/dark classification; otherwise it uses the palette's
+light or dark surface, so a light palette never keeps a dark user-message
+block. ANSI-256 uses the palette's light or dark surface for those appearances,
+ANSI-16 uses faint for muted theme roles
 and the ANSI muted color for Markdown roles, and the neutral appearance omits
 the fill. `-no-color` and a non-empty `NO_COLOR` environment variable disable
 styling and take priority over `theme`, including runtime `/theme` changes.

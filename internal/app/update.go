@@ -118,7 +118,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.finishThemeResolved(msg)
 
 	case themeQueryTimeoutMsg:
-		return m.finishThemeQueryTimeout(msg), nil
+		return m.finishThemeQueryTimeout(msg)
 
 	case tea.BackgroundColorMsg:
 		return m.finishBackgroundColor(msg)

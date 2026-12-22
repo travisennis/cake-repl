@@ -14,6 +14,10 @@ func (m Model) View() tea.View {
 	v := tea.NewView("starting cake-repl…")
 	v.AltScreen = !m.cfg.Inline
 	v.MouseMode = tea.MouseModeCellMotion
+	if m.themeForced {
+		v.BackgroundColor = m.theme.TerminalBackground
+		v.ForegroundColor = m.theme.TerminalForeground
+	}
 	if !m.ready {
 		return v
 	}

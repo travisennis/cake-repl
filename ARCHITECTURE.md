@@ -302,16 +302,28 @@ best-effort stdout emitter. Keep it that way.
   background RGB; startup terminal probing stays in `cmd/cake-repl`, and
   `internal/ui` renders purely from that state. At runtime
   `/theme [auto|light|dark]` changes the selected mode in `internal/app`
-  without restarting the session. Forced modes stay pinned and send no query;
-  `auto` re-resolves on `/theme auto` and resume (`SIGCONT`), with no periodic
-  polling and no focus-regain trigger, and focus reporting stays off. When
-  eligible outside tmux with a non-ASCII profile, a runtime refresh sends
-  Bubble Tea v2's `RequestBackgroundColor` command and consumes
-  `BackgroundColorMsg` from Bubble Tea's input handling without releasing the
-  terminal or opening `/dev/tty`; requests are tagged with mode and sequence so
-  stale replies cannot override a newer selection, the RGB is converted and
-  validated for the weighted-luma threshold and TrueColor surface, and no reply
-  leaves the current appearance unchanged. When `auto` is selected on an
+  without restarting the session. Forced modes stay pinned and send no
+  background or mode query, but their `View` carries the palette's terminal
+  background and foreground (`ui.Theme.TerminalBackground` and
+  `TerminalForeground`), which Bubble Tea applies as OSC 11/10 and resets on
+  exit and suspend (then re-applies on resume from the last `View`);
+  `Model.themeForced` tracks that state. `auto` re-resolves on `/theme auto`
+  and resume (`SIGCONT`), with no periodic polling and no focus-regain trigger,
+  and focus reporting stays off. When eligible outside tmux with a non-ASCII
+  profile, a runtime refresh sends Bubble Tea v2's `RequestBackgroundColor`
+  command and consumes `BackgroundColorMsg` from Bubble Tea's input handling
+  without releasing the terminal or opening `/dev/tty`; requests are tagged
+  with mode and sequence so stale replies cannot override a newer selection,
+  the RGB is converted and validated for the weighted-luma threshold and
+  TrueColor surface, and no reply leaves the current appearance unchanged.
+  Leaving a forced mode for `auto` sends a raw OSC 111/110 reset ahead of the
+  `RequestBackgroundColor` query (Bubble Tea flushes command output before the
+  renderer frame) and marks the request in `Model.themeAutoAfterForced`; if it
+  times out, the non-query resolver supplies the appearance instead of leaving
+  the forced palette on a reset terminal. A 2031 report or resume that arrives
+  while an `auto` query is pending sets `Model.themeRefreshQueued` and starts
+  one follow-up refresh when the in-flight query resolves or times out, rather
+  than cancelling and restarting the query. When `auto` is selected on an
   eligible terminal, `internal/app` sends one DECRQM request for DEC mode 2031.
   A recognized mode enables mode 2031 and sends the `CSI ? 996 n` report
   request; Bubble Tea's input decoder consumes `CSI ? 997 ; 1 n` and
@@ -323,7 +335,11 @@ best-effort stdout emitter. Keep it that way.
   process stops, and after the program exits; it is restored on an `auto`
   resume without adding a second background query, and its ownership is
   shared through `TerminalNotifications`. tmux, `COLORFGBG`,
-  probe-suppressed, and no-color paths resolve immediately. A changed
+  probe-suppressed, and no-color paths resolve immediately. `ui.NewTheme`
+  exposes the light/dark terminal canvas colors and, for the TrueColor user
+  surface, derives from the queried RGB only when it matches the resolved
+  appearance and the derived color keeps that luma classification, otherwise
+  using the palette's light/dark surface. A changed
   appearance rebuilds
   `Model.theme`, textarea styles, the Markdown cache key, and every cached
   timeline row through the timeline invalidation path, preserving the composer

@@ -446,7 +446,8 @@ timeline, and the composer are all still there. When the appearance mode is
 `auto`, cake-repl disables an owned DEC mode 2031 light/dark subscription after
 releasing the terminal and before stopping, restores it on resume, and
 re-detects the terminal background once; a forced `light` or `dark` stays
-pinned.
+pinned, with its terminal background and foreground reset for the stop and
+re-applied from the last `View` on resume.
 
 A cake run that was in flight is paused with the REPL rather than killed, and
 its output arrives after the resume. In `-inline` mode the suspension happens on

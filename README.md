@@ -83,8 +83,9 @@ cake-repl -cake-bin ../cake/target/debug/cake
 The alternate screen is the default; `-inline` keeps recent history visible
 above the REPL. `-theme auto` (the default) follows the terminal background
 and supported terminal light/dark notifications; `-theme light` or `-theme
-dark` forces a palette at startup, and `/theme` switches it at runtime (`auto`
-re-detects on resume).
+dark` forces a palette at startup and sets the terminal background and
+foreground to match, and `/theme` switches it at runtime (`auto` resets those
+terminal colors when selected and re-detects on resume).
 `-no-color`/`NO_COLOR` disable styling. A bare `-resume`/`-fork` needs cake's
 read-only session listing; older builds warn and stay usable. `/sessions`
 browses this directory's sessions. On a terminal, cake-repl emits OSC 7501
@@ -167,7 +168,10 @@ automatic detection is tmux-aware, queries the terminal background when
 appropriate at startup, follows supported terminal light/dark notifications,
 and falls back to `COLORFGBG`, then a neutral terminal-palette appearance when
 unknown; runtime `/theme auto` and resume refreshes use Bubble Tea's
-background query without releasing the terminal.
+background query without releasing the terminal. Forced `light`/`dark` also
+set the terminal background and foreground through Bubble Tea's `View` until
+changed or exit, and user-message blocks use a surface that matches the
+resolved palette.
 `/theme [mode]` changes the appearance for the
 current REPL without restarting it or writing config, and `/theme` shows the
 selected mode and resolved palette. Full keys, init behavior, appearance
@@ -186,7 +190,7 @@ behavior, and the exact trusted rule: [configuration](docs/config.md).
 | `-no-session` | do not save the cake session to disk |
 | `-model <name>` | initial model for the first prompt; `/model` changes it |
 | `-profile <name>` | initial profile for the first prompt; `/profile` changes it |
-| `-theme <mode>` | startup appearance: `auto` (detect background and follow supported terminal light/dark changes), `light`, or `dark` (default: `auto`); `/theme` changes it at runtime |
+| `-theme <mode>` | startup appearance: `auto` (detect background and follow supported terminal light/dark changes), `light`, or `dark` (default: `auto`); forced modes set the terminal background and foreground; `/theme` changes it at runtime |
 | `-add-dir <dir>` | add a read-only directory to cake's sandbox; repeatable |
 | `-toolbox <dir>` | add a directory of user-defined cake tools; repeatable |
 | `-sandbox <policy>` | sandbox policy passed to cake (default: `workspace-write-interactive`) |
@@ -239,7 +243,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `/session copy` | copy the full session id to the clipboard |
 | `/model [name]` | show or set the model for the next prompt; `default` clears it |
 | `/profile [name]` | show or set the profile for the next prompt; `default` clears it |
-| `/theme [mode]` | show or set the appearance: `auto`, `light`, or `dark`; `auto` follows terminal light/dark changes and re-detects on resume |
+| `/theme [mode]` | show or set the appearance: `auto`, `light`, or `dark`; forced modes set the terminal background and foreground; `auto` resets them, follows terminal light/dark changes, and re-detects on resume |
 | `/clear` | clear the timeline (session state is kept) |
 
 ## Limitations

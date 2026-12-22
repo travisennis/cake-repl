@@ -412,7 +412,9 @@ owns the invariants that walkthrough must not contradict.
   SIGCONT the engine groups are continued (`Registry.ContinueAll`), then the
   terminal is re-acquired through Bubble Tea's `RestoreTerminal`, which
   re-applies the last `View`'s alt screen, mouse reporting, cursor, title,
-  bracketed paste, and keyboard enhancements before `TerminalResumedMsg` is
+  bracketed paste, keyboard enhancements, and terminal background/foreground
+  colors (a forced appearance is reset when the renderer releases the
+  terminal and re-applied here) before `TerminalResumedMsg` is
   delivered; Bubble Tea v2 reapplies the mouse mode from the last `View`, so no
   separate mouse re-enable helper is needed. The same SIGCONT delivery sends
   `TerminalResumedMsg` to the model, so an `auto` appearance re-resolves the
