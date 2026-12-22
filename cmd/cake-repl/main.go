@@ -189,6 +189,7 @@ type startupFlags struct {
 	cakeBin          *string
 	resume           optionalString
 	fork             optionalString
+	prompt           *string
 	noSession        *bool
 	model            *string
 	profile          *string
@@ -219,6 +220,7 @@ func bindFlags(fs *flag.FlagSet) *startupFlags {
 	f.cakeBin = fs.String("cake-bin", "cake", "cake executable to run")
 	fs.Var(&f.resume, "resume", "resume a specific cake session and reload its visible history, or pick one at startup when no UUID is given")
 	fs.Var(&f.fork, "fork", "fork the latest cake session, or the specified session UUID, and replay its visible history")
+	f.prompt = fs.String("prompt", "", "submit this prompt once the TUI is ready")
 	f.noSession = fs.Bool("no-session", false, "do not save the cake session to disk")
 	f.model = fs.String("model", "", "model name passed through to cake")
 	f.profile = fs.String("profile", "", "behavior profile passed through to cake")
@@ -279,6 +281,7 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, warnings io.Writ
 		ForkID:           f.fork.value,
 		HydrateID:        f.fork.value,
 		HydrateFork:      f.fork.set,
+		InitialPrompt:    strings.TrimSpace(*f.prompt),
 		NoSession:        *f.noSession,
 		HistoryFile:      *f.historyFile,
 		OutputLimit:      *f.outputLimit,
@@ -673,6 +676,11 @@ func resumeCommand(args []string, cwd, sessionID string) string {
 		name, inlineValue := resumeFlagName(arg)
 		switch {
 		case name == "resume" || name == "fork":
+			continue
+		case name == "prompt":
+			if !inlineValue && i+1 < len(args) {
+				i++
+			}
 			continue
 		case name == "cwd":
 			cwdExplicit = true

@@ -76,6 +76,7 @@ cake-repl
 cake-repl -resume                 # pick a past session
 cake-repl -resume <uuid>          # replay history, then resume
 cake-repl -fork [<uuid>]          # replay history, then fork on the first prompt
+cake-repl -prompt "summarize the working tree"   # submit an initial prompt once ready
 cake-repl -cake-bin ../cake/target/debug/cake
 ```
 
@@ -177,6 +178,7 @@ behavior, and the exact trusted rule: [configuration](docs/config.md).
 | `-cake-bin <path>` | cake executable to run (default `cake`) |
 | `-fork [<uuid>]` | replay the latest or named session, then fork it on the first prompt |
 | `-resume [<uuid>]` | replay and resume the named session, or pick one at startup |
+| `-prompt <text>` | submit this prompt once the TUI is ready and startup hydration or the picker has finished |
 | `-no-session` | do not save the cake session to disk |
 | `-model <name>` | initial model for the first prompt; `/model` changes it |
 | `-profile <name>` | initial profile for the first prompt; `/profile` changes it |

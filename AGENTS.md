@@ -75,9 +75,9 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   in the composer unedited. Typing and history recall hide the ghost and
   clearing the composer restores it; completion, submit, retarget, and quit
   discard it. A clean startup `-resume <uuid>` hydration ending at a completed
-  turn starts one suggestion. Only trusted config may enable it, select the
-  executable, or tune its model or effort; the automatic project-local layer
-  may only disable it.
+  turn starts one suggestion unless an initial `-prompt` is pending. Only
+  trusted config may enable it, select the executable, or tune its model or
+  effort; the automatic project-local layer may only disable it.
 - **stream-json schema** (`internal/cake/events.go`, `internal/cake/schema/stream-json-1.schema.json`): decode forward-compatibly; the vendored schema is a development oracle, not a runtime gate.
 - **CLI flags, the `init` command, and config shape**, mirrored in `README.md`,
   `docs/config.md`, and the guardrails.

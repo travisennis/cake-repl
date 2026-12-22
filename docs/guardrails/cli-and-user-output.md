@@ -8,6 +8,7 @@ commands or help text (`internal/app/commands.go`), key bindings
 ## Compatibility surfaces
 
 - **CLI flags.** `-cake-bin`, `-fork [<uuid>]`, `-resume [<uuid>]`,
+  `-prompt <text>`,
   `-no-session`, `-model`, `-profile`, `-tools <names>`, `-no-tools`,
   `-add-dir <dir>` (repeatable), `-toolbox <dir>` (repeatable),
   `-sandbox <policy>`, `-no-skills`, `-skills <names>`,
@@ -37,6 +38,12 @@ commands or help text (`internal/app/commands.go`), key bindings
   target an unset `-sandbox` is omitted so cake restores the session's stored
   policy. An explicit empty value is omitted too and is treated as unset, so it
   cannot clear a stored policy.
+  `-prompt <text>` submits one initial prompt once the TUI is initialized (the
+  first layout) and the prompt admission gate allows it: startup replay has
+  settled and the startup session picker is closed. It uses the normal submit
+  path (history, user timeline item, and slash-command parsing); whitespace-only
+  text is ignored. While it is pending, the post-hydration suggestion is skipped.
+  It is not a config key and never appears in the exit resume hint.
   `-version` prints the release version followed by the embedded
   `vcs.revision` and `vcs.time` when available; a dirty build is marked
   `(modified)`.

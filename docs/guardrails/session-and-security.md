@@ -110,7 +110,9 @@ owns the invariants that walkthrough must not contradict.
   automatic watch turn can start. A malformed or invalid restored project file
   disables automatic suggestions and adds one warning; it never aborts the
   resume. An unavailable stored working directory marks hydration warned, so
-  the launch project cannot start an automatic suggestion in its place.
+  the launch project cannot start an automatic suggestion in its place. A
+  pending `-prompt` submits only after hydration settles (or its replay fails)
+  and suppresses the post-hydration suggestion while it waits.
 - **Fork-source hydration is display-only.** `-fork [<uuid>]` replays the
   session that will be forked so its transcript is visible, but nothing from
   that session becomes current state: the source session and task ids, model,
@@ -128,7 +130,9 @@ owns the invariants that walkthrough must not contradict.
   so a pin appears only after the user selects a row. Closing the picker leaves
   the REPL at `RunFresh`. The startup listing is the same model-owned,
   cancellable, `WaitDelay`-bounded operation as a `/sessions` listing,
-  and a failed listing is a non-fatal warning that leaves the prompt usable.
+  and a failed listing is a non-fatal warning that leaves the prompt usable. A
+  pending `-prompt` waits for the picker to close, then submits on the picked
+  session or the fresh session after dismissal.
 - **Project trust preflight is read-only and advisory.** During startup, one
   `cake trust --status --json` probe inspects the effective working directory,
   which a startup `-resume <uuid>` may replace with the session's stored

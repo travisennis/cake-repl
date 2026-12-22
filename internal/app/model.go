@@ -44,6 +44,7 @@ type Config struct {
 	ForkID               string
 	HydrateID            string
 	HydrateFork          bool
+	InitialPrompt        string
 	NoSession            bool
 	InitialMode          cake.RunMode
 	ResumeID             string
@@ -177,7 +178,8 @@ type Model struct {
 	browser     sessionBrowser
 	sessionList list.Model
 
-	startupCmd tea.Cmd
+	startupCmd    tea.Cmd
+	pendingPrompt string
 
 	sessionListSeq    uint64
 	sessionListReq    uint64
@@ -233,6 +235,7 @@ func New(cfg Config) Model {
 		},
 		watch:         newWatchState(cfg.Watch),
 		trustDeferred: cfg.RestoreCwd,
+		pendingPrompt: cfg.InitialPrompt,
 	}
 	m.watch.prime(m.watchSessionID(), m.cfg.Cwd)
 	if cfg.HydrateID != "" {

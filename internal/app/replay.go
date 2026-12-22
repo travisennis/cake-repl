@@ -170,7 +170,9 @@ func (m Model) finishReplayStart(msg replayStartedMsg) (tea.Model, tea.Cmd) {
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "session replay unavailable: " + err.Error()})
 			m.syncViewport()
 		}
-		return m.afterPresentationChange()
+		next, cmd := m.afterPresentationChange()
+		next, cmd = next.maybeStartInitialPromptAfter(cmd)
+		return next, cmd
 	}
 
 	m.replay.run = msg.run
@@ -213,7 +215,9 @@ func (m Model) finishReplay(msg replayDoneMsg) (tea.Model, tea.Cmd) {
 	current := msg.key.generation == m.session.Generation() &&
 		msg.key.sessionID == m.cfg.HydrateID
 	if !current {
-		return m.afterPresentationChange()
+		next, cmd := m.afterPresentationChange()
+		next, cmd = next.maybeStartInitialPromptAfter(cmd)
+		return next, cmd
 	}
 
 	if !m.replay.warned {
@@ -239,7 +243,8 @@ func (m Model) finishReplay(msg replayDoneMsg) (tea.Model, tea.Cmd) {
 	m.finishPendingTools()
 	m.syncViewport()
 	next, cmd := m.afterPresentationChange()
-	if !hydratedCompletion {
+	next, cmd = next.maybeStartInitialPromptAfter(cmd)
+	if !hydratedCompletion || next.pendingPrompt != "" {
 		return next, cmd
 	}
 	next, suggestionCmd := next.maybeStartSuggestion()

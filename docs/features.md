@@ -207,13 +207,13 @@ session actions discard it.
 ### Startup
 
 A clean startup `-resume <uuid>` replay that ends at a completed, non-errored
-turn starts one suggestion after hydration settles. A failed, canceled,
-incomplete, or warned replay does not. An unavailable replayed working directory
-marks the replay warned, so the launch project cannot trigger an automatic
-suggestion. A bare `-resume` picker hydrates nothing and keeps the
-no-suggestion-until-first-turn behavior. Reloaded project helper settings are
-validated before the helpers are enabled; invalid settings disable automatic
-suggestions with one warning.
+turn starts one suggestion after hydration settles, unless an initial `-prompt`
+is pending. A failed, canceled, incomplete, or warned replay does not. An
+unavailable replayed working directory marks the replay warned, so the launch
+project cannot trigger an automatic suggestion. A bare `-resume` picker hydrates
+nothing and keeps the no-suggestion-until-first-turn behavior. Reloaded project
+helper settings are validated before the helpers are enabled; invalid settings
+disable automatic suggestions with one warning.
 
 ### Requirements and scope
 

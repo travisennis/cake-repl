@@ -19,6 +19,17 @@ Agent-facing invariants stay in
 
 `-fork` and `-resume` are mutually exclusive in both forms.
 
+### Initial prompt
+
+`-prompt <text>` submits one prompt as soon as the TUI is initialized and any
+startup hydration or session picker has finished. It uses the normal submit
+path: the text is added to prompt history, rendered as a user message, and a
+leading slash command runs as a command. With `-resume <uuid>` or `-fork`, the
+prompt waits for replay to settle. With the bare `-resume` picker, it waits for
+the picker to close and then submits on the picked session (or the fresh session
+when the picker is dismissed). `-prompt` is startup-only, empty or whitespace
+input is ignored, and the exit hint does not repeat it.
+
 ### Fresh start
 
 A fresh start uses no session flag. Once cake reports a session id, future

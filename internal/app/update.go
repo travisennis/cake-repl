@@ -101,7 +101,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		m.layout()
 		m.syncViewport()
-		return m, nil
+		next, cmd := m.maybeStartInitialPrompt()
+		return next, cmd
 
 	case TerminalResumedMsg:
 		return m.refreshAutoTheme()
@@ -445,7 +446,8 @@ func (m Model) handleBrowserKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "q", "ctrl+c":
 		m.closeBrowser()
-		return m, m.titleCmd()
+		next, promptCmd := m.maybeStartInitialPrompt()
+		return next, tea.Batch(next.titleCmd(), promptCmd)
 	case "enter":
 		if !m.browserSelectable() {
 			return m, nil
@@ -454,7 +456,8 @@ func (m Model) handleBrowserKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.closeBrowser()
 			next, _ := m.resumeSession(it.summary.SessionID)
 			model := next.(Model)
-			return model, model.titleCmd()
+			model, promptCmd := model.maybeStartInitialPrompt()
+			return model, tea.Batch(model.titleCmd(), promptCmd)
 		}
 		return m, nil
 	case "up", "down", "pgup", "pgdown", "home", "end":
@@ -611,25 +614,35 @@ func (m Model) submit() (tea.Model, tea.Cmd) {
 	if text == "" {
 		return m, nil
 	}
-
-	fromSuggestion := m.filledSuggestion()
-	if !fromSuggestion {
-		if cmd, ok, err := ParseCommand(text); ok {
-			if m.history.Add(text) && m.persistHistory(text) {
-				m.appendItem(ui.Item{Kind: ui.KindWarning, Text: historyTooLargeWarning()})
-			}
-			m.input.Reset()
-			m.clearSuggestion()
-			m.layout()
-			m.followComposerCursor()
-			if err != nil {
-				m.appendItem(ui.Item{Kind: ui.KindError, Text: err.Error()})
-				return m, nil
-			}
-			return m.execCommand(cmd)
-		}
+	if m.filledSuggestion() {
+		return m.submitPrompt(text)
 	}
+	return m.submitText(text)
+}
 
+func (m Model) submitText(raw string) (tea.Model, tea.Cmd) {
+	text := strings.TrimSpace(raw)
+	if text == "" {
+		return m, nil
+	}
+	if cmd, ok, err := ParseCommand(text); ok {
+		if m.history.Add(text) && m.persistHistory(text) {
+			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: historyTooLargeWarning()})
+		}
+		m.input.Reset()
+		m.clearSuggestion()
+		m.layout()
+		m.followComposerCursor()
+		if err != nil {
+			m.appendItem(ui.Item{Kind: ui.KindError, Text: err.Error()})
+			return m, nil
+		}
+		return m.execCommand(cmd)
+	}
+	return m.submitPrompt(text)
+}
+
+func (m Model) submitPrompt(text string) (tea.Model, tea.Cmd) {
 	if gate := m.admitPrompt(); !gate.allowed {
 		if gate.text != "" {
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: gate.text})
@@ -637,6 +650,35 @@ func (m Model) submit() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m.startTurn(text, m.runOptions(text), true)
+}
+
+func (m Model) maybeStartInitialPrompt() (Model, tea.Cmd) {
+	if m.pendingPrompt == "" || !m.ready {
+		return m, nil
+	}
+	if gate := m.admitPrompt(); !gate.allowed {
+		return m, nil
+	}
+	prompt := m.pendingPrompt
+	m.pendingPrompt = ""
+	next, cmd := m.submitText(prompt)
+	model := next.(Model)
+	model.syncViewport()
+	return model, cmd
+}
+
+func (m Model) maybeStartInitialPromptAfter(tail tea.Cmd) (Model, tea.Cmd) {
+	if m.pendingPrompt == "" {
+		return m, tail
+	}
+	next, promptCmd := m.maybeStartInitialPrompt()
+	if promptCmd == nil {
+		return next, tail
+	}
+	if tail == nil {
+		return next, promptCmd
+	}
+	return next, tea.Batch(tail, promptCmd)
 }
 
 func needsIdle(kind CommandKind) bool {
