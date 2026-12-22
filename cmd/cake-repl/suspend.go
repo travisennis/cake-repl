@@ -32,7 +32,7 @@ func suspendOnce(prog *tea.Program, inline bool, runs *cake.Registry, gate *sync
 		runs.ContinueAll()
 	}
 	writeTerminal(leaveParkSequence(inline))
-	if err := restoreTerminal(prog); err != nil {
+	if err := prog.RestoreTerminal(); err != nil {
 		logf("suspend: restoring the terminal failed: %v", err)
 	}
 	return true

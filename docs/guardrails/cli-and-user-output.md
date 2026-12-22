@@ -100,30 +100,30 @@ commands or help text (`internal/app/commands.go`), key bindings
   clears the timeline. With no argument it reports the selected mode and
   resolved appearance (`theme: auto (light)`, `theme: light`, `theme: dark`);
   one mode sets the selection for the current REPL without writing config.
-  Forced `light`/`dark` stays pinned across resume. `/theme`
+  Forced `light`/`dark` stays pinned across resume and sends no query. `/theme`
   with `auto` re-resolves now, and while the selected mode is `auto` a resume
   after suspend (`SIGCONT`) starts a fresh resolution; there is no periodic
-  polling and no focus-regain refresh (`View.ReportFocus` stays false because
-  a focus-triggered refresh releases the terminal and flickers the alternate
-  screen). A runtime OSC background query runs in a command, acquires the
-  terminal gate shared with suspend, releases Bubble Tea's terminal before
-  reading `/dev/tty`, restores it through the shared restore helper (Bubble Tea
-  re-applies the last `View`'s alt screen, mouse mode, cursor, title, bracketed
-  paste, and keyboard enhancements when its renderer restarts) before the
-  result is delivered, and never runs from Update/View while Bubble Tea owns
-  input. The probe reads `/dev/tty`
-  nonblocking against a deadline instead of using `select`/`FdSet`, so a
-  `/dev/tty` descriptor at or above `FD_SETSIZE` cannot panic. A resolved
+  polling and no focus-regain refresh (`View.ReportFocus` stays false). When
+  eligible outside tmux with a non-ASCII profile, `/theme auto` and SIGCONT
+  refresh send one Bubble Tea `RequestBackgroundColor` query through its input
+  handling and consume `BackgroundColorMsg`; the request is tagged with mode
+  and sequence so stale replies cannot override a newer selection, its color
+  is converted to `ui.RGB`, classified with the weighted-luma threshold, and
+  retained for the TrueColor user surface. No reply leaves the current
+  appearance unchanged; tmux, `COLORFGBG`, probe-suppressed, and neutral paths
+  resolve immediately. The runtime query runs in a command without releasing
+  Bubble Tea's terminal, opening `/dev/tty`, or cancelling its input reader;
+  raw response bytes never reach rendered output. A resolved
   appearance change rebuilds `Model.theme`, updates the textarea's focused
   and blurred prompt/placeholder styles, invalidates the Markdown renderer
   through its appearance cache key, and re-renders every cached timeline row
   (including offscreen rows) through the timeline owner's invalidation path,
   preserving the viewport offset and composer value/cursor; an asynchronous
   change never clears a composer draft or the timeline.
-  `-no-color`/`NO_COLOR` still resolve neutral and stay styling-free; runtime
-  queries validate RGB before use and never render raw response bytes. A
-  model-requested quit, such as `/exit`, waits for a pending runtime theme query
-  to settle and restore the terminal before quitting. A canceled child still
+  `-no-color`/`NO_COLOR` still resolve neutral and stay styling-free; queried
+  RGB is validated before use and raw response bytes never render. A
+  model-requested quit, such as `/exit`, is not blocked by a pending background
+  query. A canceled child still
   gates prompt submission and session retargeting until it has been reaped.
 - **Key bindings.** `Enter` (newline), `Ctrl+S` (insert a shown suggestion
   when the input is empty; otherwise submit), `Ctrl+C`
@@ -232,10 +232,10 @@ renders it in plain text like every other surface.
   without restarting it. An asynchronous appearance change never clears a
   composer draft or the timeline. A forced choice stays pinned; `auto`
   re-resolves on `/theme auto` and suspend resume, without polling. In `auto`,
-  inside tmux cake-repl reads tmux's
-  detected client theme and does not send an OSC query; outside tmux it
-  queries the terminal background with OSC 11. Either path falls back to
-  `COLORFGBG` when unknown. An unknown result resolves to a neutral
+  inside tmux cake-repl reads tmux's detected client theme and does not send an
+  OSC query; startup outside tmux queries the terminal background with OSC 11,
+  and either startup path falls back to `COLORFGBG` when unknown. An unknown
+  result resolves to a neutral
   terminal-palette appearance (default foreground, ANSI colors, bold/underline,
   no hardcoded RGB or filled surfaces), never dark by assumption. Light and
   dark palettes give every `ui.Theme` semantic role explicit per-profile
@@ -249,11 +249,13 @@ renders it in plain text like every other surface.
   user-message surface; when no background is known that fill is omitted.
   ANSI-256 uses the palette's light/dark surface for those appearances, while
   ANSI-16 and neutral omit it. `-no-color` and a non-empty `NO_COLOR` win and
-  emit no styling, including for runtime `/theme` changes. OSC-derived RGB is
+  emit no styling, including for runtime `/theme` changes. Query-derived RGB is
   strictly validated before any SGR is generated; raw terminal response bytes
-  are never embedded in output. Runtime OSC probing releases Bubble Tea's
-  terminal first and is serialized with suspend through the shared terminal
-  gate, so it cannot race the input reader.
+  are never embedded in output. Runtime `/theme auto` and SIGCONT refreshes
+  outside tmux and with a non-ASCII profile use Bubble Tea's
+  `RequestBackgroundColor` command and `BackgroundColorMsg` through its input
+  handling; the terminal is not released or `/dev/tty` opened, forced modes
+  send no query, and no reply leaves the current appearance unchanged.
   The project and primary shortcut are bold. Separators and secondary hints are
   dim. Expanded tool output uses the terminal's normal intensity by default.
   A live reasoning event briefly changes the activity to `Thinking` until the
@@ -507,11 +509,15 @@ renders it in plain text like every other surface.
   switching, capture `/theme auto|light|dark` with existing timeline rows and a
   composer draft, plus SIGTSTP/SIGCONT resume under `auto`: forced modes must
   issue no query, an auto change must re-render cached rows and composer styles
-  without clearing the draft, raw OSC response bytes must not appear in
-  rendered output, and no focus-report enable sequence (`\x1b[?1004h`) is
+  without clearing the draft, a runtime auto query must issue one native
+  OSC 11 query without releasing or re-acquiring the alternate screen or
+  opening `/dev/tty` (a SIGCONT resume still re-acquires the terminal through
+  `RestoreTerminal`), a no-reply query must leave the appearance unchanged,
+  raw OSC response bytes must not appear in rendered output, one clean refresh
+  must follow resume, and no focus-report enable sequence (`\x1b[?1004h`) is
   emitted. Also verify a forced startup mode issues no OSC query, that an
-  idle session polls no queries, and that `/theme auto` with `/dev/tty` opened
-  above `FD_SETSIZE` resolves without a panic.
+  idle session polls no queries, and that the startup `/dev/tty` probe with a
+  descriptor above `FD_SETSIZE` resolves without a panic.
 - For inline-mode changes, drive the real binary in a terminal at 80x24 and
   after a resize: check that history stays visible above the region, that the
   region respects the cap, and that exit leaves the timeline region and no
@@ -557,11 +563,11 @@ renders it in plain text like every other surface.
   without color. Runtime
   appearance changes must update `Model.theme`, both textarea styles, the
   Markdown cache, and every cached timeline row through the timeline owner's
-  invalidation path; never re-query the terminal from Update/View or while
-  Bubble Tea owns the input reader. Forced modes stay pinned; only `auto`
-  re-resolves on resume, never on focus events (`View.ReportFocus` stays false
-  because a focus refresh releases the terminal and flickers the alternate
-  screen).
+  invalidation path; never perform terminal I/O from Update/View, use Bubble
+  Tea's `RequestBackgroundColor` command for runtime auto refresh, and keep a
+  pending reply from overriding a newer selection. Forced modes stay pinned and
+  send no query; only `auto` re-resolves on `/theme auto` and resume, never on
+  focus events (`View.ReportFocus` stays false).
 - **Width/layout regressions.** The timeline owner keeps the items and their
   cached renders in step; width changes rebuild every row, `/clear` and a new
   session drop both, and `Ctrl+O` re-renders only tool rows. Don't bypass the

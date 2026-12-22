@@ -6,10 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"sync"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/travisennis/cake-repl/internal/app"
 	"github.com/travisennis/cake-repl/internal/ui"
@@ -40,7 +38,7 @@ func resolveAppearanceWithProbe(theme app.ThemeMode, allowTerminalQuery bool, pr
 		}
 	} else if allowTerminalQuery && !probeSuppressed() {
 		if rgb, ok := queryTerminalBackground(); ok {
-			return appearanceFromRGB(rgb), &rgb
+			return ui.AppearanceFromRGB(rgb), &rgb
 		}
 	}
 	if appearance, ok := appearanceFromColorFGBG(os.Getenv("COLORFGBG")); ok {
@@ -49,27 +47,14 @@ func resolveAppearanceWithProbe(theme app.ThemeMode, allowTerminalQuery bool, pr
 	return ui.AppearanceNeutral, nil
 }
 
-func runtimeAppearanceQuery(prog **tea.Program, gate *sync.Mutex, profile colorprofile.Profile, logf func(string, ...any)) func(app.ThemeMode) (ui.Appearance, *ui.RGB) {
+func runtimeAppearanceResolver(profile colorprofile.Profile) func(app.ThemeMode) (ui.Appearance, *ui.RGB) {
 	return func(mode app.ThemeMode) (ui.Appearance, *ui.RGB) {
-		return resolveRuntimeAppearance(*prog, gate, mode, profile, logf)
+		return resolveAppearanceWithProbe(mode, false, profile)
 	}
 }
 
-func resolveRuntimeAppearance(prog *tea.Program, gate *sync.Mutex, mode app.ThemeMode, profile colorprofile.Profile, logf func(string, ...any)) (ui.Appearance, *ui.RGB) {
-	if mode != app.ThemeAuto || profile <= colorprofile.ASCII || inTmux() || probeSuppressed() || prog == nil {
-		return resolveAppearanceWithProbe(mode, false, profile)
-	}
-	gate.Lock()
-	defer gate.Unlock()
-	if err := prog.ReleaseTerminal(); err != nil {
-		logf("theme: releasing the terminal failed: %v", err)
-		return resolveAppearanceWithProbe(mode, false, profile)
-	}
-	appearance, background := resolveAppearanceWithProbe(mode, true, profile)
-	if err := restoreTerminal(prog); err != nil {
-		logf("theme: restoring the terminal failed: %v", err)
-	}
-	return appearance, background
+func nativeBackgroundQueryAvailable(profile colorprofile.Profile) bool {
+	return profile > colorprofile.ASCII && !inTmux() && !probeSuppressed()
 }
 
 func inTmux() bool {
@@ -111,7 +96,7 @@ func appearanceFromColorFGBG(value string) (ui.Appearance, bool) {
 	if !ok {
 		return ui.AppearanceNeutral, false
 	}
-	return appearanceFromRGB(ansiIndexRGB(index)), true
+	return ui.AppearanceFromRGB(ansiIndexRGB(index)), true
 }
 
 func parseANSIIndex(raw string) (uint8, bool) {
@@ -132,14 +117,6 @@ func parseANSIIndex(raw string) (uint8, bool) {
 		index = index*10 + digit
 	}
 	return index, true
-}
-
-func appearanceFromRGB(c ui.RGB) ui.Appearance {
-	luma := 299*int(c.R) + 587*int(c.G) + 114*int(c.B)
-	if luma >= 128000 {
-		return ui.AppearanceLight
-	}
-	return ui.AppearanceDark
 }
 
 func ansiIndexRGB(index uint8) ui.RGB {

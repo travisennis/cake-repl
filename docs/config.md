@@ -125,10 +125,11 @@ interval = "1s"
 overrides the config value. In `auto`, cake-repl resolves the appearance from
 the terminal background, not the operating system appearance. Inside tmux it
 first reads tmux's detected client theme and does not send an OSC query;
-outside tmux it queries the terminal background with OSC 11. If either path is
-unknown, it falls back to `COLORFGBG`. If detection is still unknown, it uses a
-neutral terminal-palette appearance with default foreground, ANSI colors,
-bold/underline, and no filled surfaces instead of assuming dark.
+outside tmux startup queries the terminal background with OSC 11. If either
+startup path is unknown, it falls back to `COLORFGBG`. If detection is still
+unknown, it uses a neutral terminal-palette appearance with default
+foreground, ANSI colors, bold/underline, and no filled surfaces instead of
+assuming dark.
 
 `-theme` and config `theme` select the startup appearance. `/theme [mode]`
 changes it for the current REPL without restarting the session or clearing the
@@ -136,12 +137,17 @@ timeline, and does not write the config file; `/theme` with no argument shows
 the selected mode and resolved palette (for example `theme: auto (light)`). A
 forced `light` or `dark` stays pinned until changed. `/theme auto` starts a
 fresh background resolution now, and while the mode is `auto` a resume after
-suspend re-resolves the background; there is no periodic polling. A resolved
-appearance change rebuilds the theme, composer styles, Markdown renderer
-cache, and every cached timeline row, including offscreen rows, without
-disturbing the viewport or composer text. Runtime terminal queries release
-Bubble Tea's terminal first, so they do not race its input reader; queried RGB
-is validated before use and raw responses never reach rendered output.
+suspend re-resolves the background; there is no periodic polling. At runtime,
+outside tmux with a non-ASCII profile, the eligible query is sent once through
+Bubble Tea's background-color request and decoded from its input stream
+without releasing the terminal; a reply updates light/dark and the TrueColor
+background, while no reply leaves the current appearance unchanged. Forced
+modes send no query, and tmux, `COLORFGBG`, probe-suppressed, and no-color paths
+resolve immediately as at startup. A resolved appearance change rebuilds the
+theme, composer styles, Markdown renderer cache, and every cached timeline row,
+including offscreen rows, without disturbing the viewport or composer text.
+Queried RGB is validated before use and raw responses never reach rendered
+output.
 
 Light and dark palettes give every semantic role explicit values, and Markdown
 and syntax-highlighted code blocks are generated from the resolved palette.

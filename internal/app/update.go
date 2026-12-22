@@ -110,6 +110,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case themeResolvedMsg:
 		return m.finishThemeResolved(msg)
 
+	case themeQueryTimeoutMsg:
+		return m.finishThemeQueryTimeout(msg), nil
+
+	case tea.BackgroundColorMsg:
+		return m.finishBackgroundColor(msg)
+
 	case trustStatusMsg:
 		m.handleTrustStatus(msg)
 		m.syncViewport()
@@ -297,7 +303,7 @@ func (m Model) maybeQuit() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.runBusy() || m.replayBusy() || m.suggestionBusy() ||
-		len(m.sessionListDone) > 0 || m.themePendingMode != "" || m.serve != nil {
+		len(m.sessionListDone) > 0 || m.serve != nil {
 		return m, nil
 	}
 	return m, tea.Quit

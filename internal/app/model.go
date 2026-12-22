@@ -26,46 +26,47 @@ import (
 )
 
 type Config struct {
-	CakeBin              string
-	Cwd                  string
-	RestoreCwd           bool
-	Explicit             map[string]bool
-	ReloadProjectHelpers func(cwd string) (ProjectHelpers, error)
-	Model                string
-	Profile              string
-	Tools                string
-	NoTools              bool
-	AddDirs              []string
-	ToolboxDirs          []string
-	Sandbox              string
-	NoSkills             bool
-	Skills               string
-	SystemPrompt         string
-	Fork                 bool
-	ForkID               string
-	HydrateID            string
-	HydrateFork          bool
-	InitialPrompt        string
-	NoSession            bool
-	InitialMode          cake.RunMode
-	ResumeID             string
-	StartupPicker        bool
-	DebugLog             io.Writer
-	Runs                 *cake.Registry
-	Children             *childproc.Registry
-	ProgramStatus        *programstatus.Emitter
-	HistoryFile          string
-	OutputLimit          int
-	MaxTimelineItems     int
-	ToolColor            bool
-	Theme                ThemeMode
-	ColorProfile         colorprofile.Profile
-	Appearance           ui.Appearance
-	Background           *ui.RGB
-	QueryAppearance      func(ThemeMode) (ui.Appearance, *ui.RGB)
-	Inline               bool
-	Suggestions          SuggestionConfig
-	Watch                WatchConfig
+	CakeBin               string
+	Cwd                   string
+	RestoreCwd            bool
+	Explicit              map[string]bool
+	ReloadProjectHelpers  func(cwd string) (ProjectHelpers, error)
+	Model                 string
+	Profile               string
+	Tools                 string
+	NoTools               bool
+	AddDirs               []string
+	ToolboxDirs           []string
+	Sandbox               string
+	NoSkills              bool
+	Skills                string
+	SystemPrompt          string
+	Fork                  bool
+	ForkID                string
+	HydrateID             string
+	HydrateFork           bool
+	InitialPrompt         string
+	NoSession             bool
+	InitialMode           cake.RunMode
+	ResumeID              string
+	StartupPicker         bool
+	DebugLog              io.Writer
+	Runs                  *cake.Registry
+	Children              *childproc.Registry
+	ProgramStatus         *programstatus.Emitter
+	HistoryFile           string
+	OutputLimit           int
+	MaxTimelineItems      int
+	ToolColor             bool
+	Theme                 ThemeMode
+	ColorProfile          colorprofile.Profile
+	Appearance            ui.Appearance
+	Background            *ui.RGB
+	ResolveAppearance     func(ThemeMode) (ui.Appearance, *ui.RGB)
+	NativeBackgroundQuery bool
+	Inline                bool
+	Suggestions           SuggestionConfig
+	Watch                 WatchConfig
 }
 
 type turnSelection struct {
@@ -135,6 +136,7 @@ type Model struct {
 	themeMode          ThemeMode
 	themeBackground    *ui.RGB
 	themeSeq           uint64
+	themeQuerySeq      uint64
 	themePendingMode   ThemeMode
 	themePendingNotify bool
 

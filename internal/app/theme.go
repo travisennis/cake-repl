@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
@@ -33,6 +34,12 @@ func NormalizeTheme(value string) (ThemeMode, error) {
 }
 
 type TerminalResumedMsg struct{}
+
+const themeQueryTimeout = 300 * time.Millisecond
+
+type themeQueryTimeoutMsg struct {
+	seq uint64
+}
 
 type themeResolvedMsg struct {
 	seq        uint64
@@ -114,19 +121,20 @@ func (m Model) startThemeChange(mode ThemeMode, notify bool) (Model, tea.Cmd) {
 	seq := m.themeSeq
 	m.themePendingMode = mode
 	m.themePendingNotify = notify
-	query := m.cfg.QueryAppearance
-	if query == nil {
-		appearance := defaultAppearance(mode)
-		return m, func() tea.Msg {
-			return themeResolvedMsg{
-				seq:        seq,
-				mode:       mode,
-				appearance: appearance,
-			}
-		}
+	if mode == ThemeAuto && m.cfg.NativeBackgroundQuery {
+		m.themeQuerySeq = seq
+		return m, tea.Batch(tea.RequestBackgroundColor, tea.Tick(themeQueryTimeout, func(time.Time) tea.Msg {
+			return themeQueryTimeoutMsg{seq: seq}
+		}))
 	}
+	m.themeQuerySeq = 0
+	resolver := m.cfg.ResolveAppearance
 	return m, func() tea.Msg {
-		appearance, background := query(mode)
+		appearance := defaultAppearance(mode)
+		var background *ui.RGB
+		if resolver != nil {
+			appearance, background = resolver(mode)
+		}
 		return themeResolvedMsg{
 			seq:        seq,
 			mode:       mode,
@@ -136,9 +144,46 @@ func (m Model) startThemeChange(mode ThemeMode, notify bool) (Model, tea.Cmd) {
 	}
 }
 
+func (m Model) finishBackgroundColor(msg tea.BackgroundColorMsg) (Model, tea.Cmd) {
+	if m.themePendingMode != ThemeAuto || m.themeQuerySeq == 0 || m.themeQuerySeq != m.themeSeq {
+		return m, nil
+	}
+	if msg.Color == nil {
+		return m, nil
+	}
+	r, g, b, a := msg.RGBA()
+	if a == 0 {
+		return m, nil
+	}
+	rgb := ui.RGB{R: uint8((r >> 8) & 0xff), G: uint8((g >> 8) & 0xff), B: uint8((b >> 8) & 0xff)}
+	return m.finishThemeResolved(themeResolvedMsg{
+		seq:        m.themeQuerySeq,
+		mode:       ThemeAuto,
+		appearance: ui.AppearanceFromRGB(rgb),
+		background: &rgb,
+	})
+}
+
+func (m Model) finishThemeQueryTimeout(msg themeQueryTimeoutMsg) Model {
+	if msg.seq != m.themeSeq || m.themeQuerySeq != msg.seq {
+		return m
+	}
+	m.themeQuerySeq = 0
+	m.themePendingMode = ""
+	m.themePendingNotify = false
+	return m
+}
+
 func (m Model) refreshAutoTheme() (Model, tea.Cmd) {
 	if m.exiting() || m.themeMode != ThemeAuto {
 		return m, nil
+	}
+	if m.cfg.NativeBackgroundQuery && m.themePendingMode == ThemeAuto {
+		notify := m.themePendingNotify
+		m.themePendingMode = ""
+		m.themePendingNotify = false
+		m.themeQuerySeq = 0
+		return m.startThemeChange(ThemeAuto, notify)
 	}
 	return m.startThemeChange(ThemeAuto, false)
 }
@@ -163,6 +208,7 @@ func (m Model) finishThemeResolved(msg themeResolvedMsg) (Model, tea.Cmd) {
 	notify := m.themePendingNotify
 	m.themePendingMode = ""
 	m.themePendingNotify = false
+	m.themeQuerySeq = 0
 	if m.exiting() {
 		return m.maybeQuit()
 	}

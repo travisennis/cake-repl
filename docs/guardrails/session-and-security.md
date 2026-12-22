@@ -402,31 +402,30 @@ owns the invariants that walkthrough must not contradict.
   input, the cursor, mouse reporting, and (by default) the alternate screen, so
   it must never stop or exit without giving them back. An external, catchable
   SIGTSTP is handled in `cmd/cake-repl/suspend.go`: the terminal is released
-  (`ReleaseTerminal`) under the terminal gate shared with runtime appearance
-  queries before anything stops, each tracked live, session-owner, or replay
-  engine group is
+  (`ReleaseTerminal`) under the suspend gate before anything stops, each
+  tracked live, session-owner, or replay engine group is
   stopped with SIGSTOP (`Registry.StopAll`), and then the REPL's own group is
   stopped (SIGTSTP cannot be re-raised once `signal.Notify` has taken it; only
   `Registry.StopAll` reaches the detached engine, and the self-stop then stops
   the REPL's own group). A run that registers while the registry is suspended
   is paused by `Registry.Add`, closing the window before the self-stop. After
   SIGCONT the engine groups are continued (`Registry.ContinueAll`), then the
-  terminal is re-acquired through the shared restore helper, which calls
-  Bubble Tea's `RestoreTerminal` and therefore re-applies the last `View`'s alt
-  screen, mouse reporting, cursor, title, bracketed paste, and keyboard
-  enhancements before `TerminalResumedMsg` is delivered. The same SIGCONT
-  delivery sends `TerminalResumedMsg` to the model, so an `auto` appearance
-  re-resolves the background without polling. A runtime OSC background query
-  takes the same gate before releasing the terminal and cancels Bubble Tea's
-  input reader, so a query and a suspend cannot release or restore the terminal
-  concurrently; it uses the same restore helper before the result is
-  delivered. The model waits for a pending query to settle and
-  restore the terminal before quitting. A release that fails abandons the cycle
-  before either stop and leaves the REPL running rather than stopping with raw
-  mode still enabled. The short-lived read-only listing and project-trust probe
-  are not tracked; they cannot touch the terminal but can continue through a
-  suspend. Inline mode parks the suspension on the alternate screen so the
-  shell's own output cannot land in the live region.
+  terminal is re-acquired through Bubble Tea's `RestoreTerminal`, which
+  re-applies the last `View`'s alt screen, mouse reporting, cursor, title,
+  bracketed paste, and keyboard enhancements before `TerminalResumedMsg` is
+  delivered; Bubble Tea v2 reapplies the mouse mode from the last `View`, so no
+  separate mouse re-enable helper is needed. The same SIGCONT delivery sends
+  `TerminalResumedMsg` to the model, so an `auto` appearance re-resolves the
+  background without polling. Runtime auto background queries use Bubble Tea's
+  `RequestBackgroundColor` command and `BackgroundColorMsg` through its input
+  handling; they do not take the suspend gate, release the terminal, cancel the
+  input reader, or open `/dev/tty`, and a pending query does not block quitting.
+  A release that fails abandons the cycle before either stop and leaves the REPL
+  running rather than stopping with raw mode still enabled. The short-lived
+  read-only listing and project-trust probe are not tracked; they cannot touch
+  the terminal but can continue through a suspend. Inline mode parks the
+  suspension on the alternate screen so the shell's own output cannot land in
+  the live region.
   Uncatchable SIGSTOP and a REPL killed while stopped are best-effort and
   documented, never implied.
 - **Replay isolation.** Replay is read-only and must not alter the session run
@@ -570,10 +569,9 @@ owns the invariants that walkthrough must not contradict.
   themselves, and Windows console handles remain reachable.
 - **Stopping or exiting with the terminal still owned.** Stopping before
   releasing raw mode, the cursor, mouse reporting, or the alternate screen;
-  assuming `RestoreTerminal` restores every mode (in Bubble Tea v2 it re-applies
-  the last `View`'s alt screen, mouse reporting, cursor, title, bracketed
-  paste, and keyboard enhancements), or calling `RestoreTerminal` directly
-  instead of the shared restore helper;
+  assuming `RestoreTerminal` restores modes outside the last `View` (in
+  Bubble Tea v2 it re-applies the last `View`'s alt screen, mouse reporting,
+  cursor, title, bracketed paste, and keyboard enhancements);
   stopping with SIGTSTP after the runtime has taken it, which is swallowed;
   killing the engine instead of pausing it with the process group; or letting a
   shell's job-control output land in the live region because the suspension was

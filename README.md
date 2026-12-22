@@ -163,8 +163,10 @@ settings, the automatically loaded project-local layer may only disable
 suggestions and watches; it cannot select executables or enable or tune them.
 `theme` (`auto`, `light`, or `dark`) may be set in either config layer;
 automatic detection is tmux-aware, queries the terminal background when
-appropriate, and falls back to `COLORFGBG`, using a neutral terminal-palette
-appearance when unknown. `/theme [mode]` changes the appearance for the
+appropriate at startup, and falls back to `COLORFGBG`, then a neutral
+terminal-palette appearance when unknown; runtime `/theme auto` and resume
+refreshes use Bubble Tea's background query without releasing the terminal.
+`/theme [mode]` changes the appearance for the
 current REPL without restarting it or writing config, and `/theme` shows the
 selected mode and resolved palette. Full keys, init behavior, appearance
 behavior, and the exact trusted rule: [configuration](docs/config.md).

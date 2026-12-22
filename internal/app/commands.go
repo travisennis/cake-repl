@@ -152,7 +152,7 @@ commands
   /profile [name]  show or set the profile override for the next prompt
                    (default clears the override; a resumed session keeps its stored profile)
   /theme [mode]    show or set appearance: auto, light, or dark
-                   (auto re-detects the terminal background on focus or resume)
+                   (auto re-detects the terminal background on resume)
   /clear           clear the timeline (session state is kept)
 
   /new, /resume, /sessions, /model, and /profile require an idle REPL

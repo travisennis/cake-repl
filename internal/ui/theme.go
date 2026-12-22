@@ -22,6 +22,14 @@ type RGB struct {
 	B uint8
 }
 
+func AppearanceFromRGB(c RGB) Appearance {
+	luma := 299*int(c.R) + 587*int(c.G) + 114*int(c.B)
+	if luma >= 128000 {
+		return AppearanceLight
+	}
+	return AppearanceDark
+}
+
 type Theme struct {
 	ToolColor  bool
 	Appearance Appearance

@@ -75,11 +75,10 @@ scope unless the cake contract itself has changed. See
 
 ```
 cmd/cake-repl/main.go    Entry point: flag parsing, validation, Bubble Tea program startup.
-cmd/cake-repl/appearance.go  `-theme`/`/theme` appearance resolution and terminal-background probes (tmux/OSC 11/COLORFGBG).
-cmd/cake-repl/background_*.go  Platform terminal-background probe (OSC 11 query, termios, nonblocking read).
+cmd/cake-repl/appearance.go  `-theme` startup resolution, runtime tmux/`COLORFGBG` fallbacks, and native-query eligibility.
+cmd/cake-repl/background_*.go  Platform startup terminal-background probe (OSC 11 query, termios, nonblocking read).
 cmd/cake-repl/init.go    `init` command: writes the commented default XDG config file.
 cmd/cake-repl/suspend.go Terminal release/restore around an external SIGTSTP and SIGCONT resume notification (POSIX).
-cmd/cake-repl/terminal.go Shared terminal restore wrapper around Bubble Tea `RestoreTerminal`.
 internal/config/         TOML config-file loading and the default-config template for REPL startup defaults.
 internal/childproc/      POSIX session boundary, shared child outcome classification and output buffers, and process-level shutdown registry.
 internal/cake/           cake-as-engine: subprocess lifecycle + stream-json decoding.
@@ -113,7 +112,7 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   history.go             In-memory prompt history.
   sessions.go            /sessions browser state, rows, and layout.
   trust.go               Startup project-trust probe result and advisory warning.
-  theme.go               Theme selection state, `/theme` resolution, and appearance invalidation.
+  theme.go               Theme selection state, `/theme` resolution, native background query, and appearance invalidation.
   watch.go               Path-watch tick, coalescing queue, and automatic-turn start.
   view.go                Top-level View composition.
 internal/ui/             Pure rendering: timeline, status line, tool blocks, theme.
@@ -300,19 +299,23 @@ best-effort stdout emitter. Keep it that way.
   against the startup run directory before replay, so both children use one
   store. The `theme`/`-theme` choice resolves before the TUI starts to an
   explicit light, dark, or neutral appearance plus an optional queried
-  background RGB; terminal probing stays in `cmd/cake-repl`, and `internal/ui`
-  renders purely from that state. At runtime `/theme [auto|light|dark]` changes
-  the selected mode in `internal/app` without restarting the session. Forced
-  modes stay pinned; `auto` re-resolves through the `cmd/cake-repl` query on
-  `/theme auto` and resume (`SIGCONT`), with no periodic polling and no
-  focus-regain trigger; focus reporting stays off because a focus refresh
-  releases the terminal and flickers the alternate screen. A runtime OSC query
-  releases Bubble Tea's terminal and shares a gate with the POSIX suspend path,
-  so it never races Bubble Tea's input reader; validated RGB only reaches the
-  palette. A changed appearance rebuilds `Model.theme`, textarea styles, the
-  Markdown cache key, and every cached timeline row through the timeline
-  invalidation path, preserving the composer and viewport. `-no-color` remains
-  neutral and styling-free.
+  background RGB; startup terminal probing stays in `cmd/cake-repl`, and
+  `internal/ui` renders purely from that state. At runtime
+  `/theme [auto|light|dark]` changes the selected mode in `internal/app`
+  without restarting the session. Forced modes stay pinned and send no query;
+  `auto` re-resolves on `/theme auto` and resume (`SIGCONT`), with no periodic
+  polling and no focus-regain trigger, and focus reporting stays off. When
+  eligible outside tmux with a non-ASCII profile, a runtime refresh sends
+  Bubble Tea v2's `RequestBackgroundColor` command and consumes
+  `BackgroundColorMsg` from Bubble Tea's input handling without releasing the
+  terminal or opening `/dev/tty`; requests are tagged with mode and sequence so
+  stale replies cannot override a newer selection, the RGB is converted and
+  validated for the weighted-luma threshold and TrueColor surface, and no reply
+  leaves the current appearance unchanged. tmux, `COLORFGBG`, probe-suppressed,
+  and no-color paths resolve immediately. A changed appearance rebuilds
+  `Model.theme`, textarea styles, the Markdown cache key, and every cached
+  timeline row through the timeline invalidation path, preserving the composer
+  and viewport. `-no-color` remains neutral and styling-free.
 - **Program status is model-owned and out-of-band.** The model owns the current
   OSC 7501 state and a monotonic sequence; `internal/programstatus` owns record
   syntax, `msg` normalization, base64 encoding, the stdout TTY gate, and
@@ -415,19 +418,19 @@ best-effort stdout emitter. Keep it that way.
   no model, but `main` still shuts the registry down before exiting; a missed
   deadline is reported and exits non-zero.
 - **The terminal is handed back before the process stops.** A catchable external
-  SIGTSTP is handled in `cmd/cake-repl`: the terminal is released under the
-  terminal gate shared with runtime appearance queries, each tracked live,
-  session-owner, or replay engine group is stopped with SIGSTOP, and the REPL's own group is
-  stopped; a run that registers during the stop is paused as it registers.
-  After SIGCONT the engine groups are continued, the terminal is re-acquired
-  through the shared restore helper, which calls Bubble Tea's `RestoreTerminal`
-  and re-applies the last `View`'s alt screen, mouse reporting, cursor, title,
+  SIGTSTP is handled in `cmd/cake-repl`: under the suspend gate, the terminal is
+  released, each tracked live, session-owner, or replay engine group is stopped
+  with SIGSTOP, and the REPL's own group is stopped; a run that registers during
+  the stop is paused as it registers. After SIGCONT the engine groups are
+  continued, the terminal is re-acquired through Bubble Tea's `RestoreTerminal`,
+  which re-applies the last `View`'s alt screen, mouse reporting, cursor, title,
   bracketed paste, and keyboard enhancements, and the same signal notifies the
-  model so an `auto` appearance re-resolves the background on resume; runtime
-  appearance queries use the same restore helper after their probe. The
-  read-only listing and project-trust probe are not tracked. Nothing else in
-  the model changes, so the conversation survives, and the engine is paused
-  rather than killed. Inline mode parks the suspension on the alternate screen.
+  model so an `auto` appearance re-resolves the background on resume. Runtime
+  auto appearance queries use Bubble Tea's native background request and never
+  release the terminal. The read-only listing and project-trust probe are not
+  tracked. Nothing else in the model changes, so the conversation survives,
+  and the engine is paused rather than killed. Inline mode parks the
+  suspension on the alternate screen.
   and [`docs/guardrails/session-and-security.md`](docs/guardrails/session-and-security.md).
 
 ## Related docs

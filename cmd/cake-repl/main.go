@@ -308,6 +308,8 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, profile colorpro
 	cfg.Theme = theme
 	cfg.ColorProfile = profile
 	cfg.Appearance, cfg.Background = resolveAppearance(theme, profile)
+	cfg.ResolveAppearance = runtimeAppearanceResolver(profile)
+	cfg.NativeBackgroundQuery = nativeBackgroundQueryAvailable(profile)
 
 	suggestions := config.MergeSuggestions(config.DefaultSuggestions(), cfgFile)
 	if validateErr := suggestions.Validate(); validateErr != nil {
@@ -429,13 +431,10 @@ func run() (err error) {
 	cfg.Children = children
 
 	opts := []tea.ProgramOption{tea.WithColorProfile(profile)}
-	var terminalGate sync.Mutex
-	var prog *tea.Program
-	cfg.QueryAppearance = runtimeAppearanceQuery(&prog, &terminalGate, profile, logf)
 	p := tea.NewProgram(app.New(cfg), opts...)
-	prog = p
 	if stdoutIsTerminal() {
-		stopSuspend := watchSuspend(p, *f.inline, runs, &terminalGate, logf)
+		var suspendGate sync.Mutex
+		stopSuspend := watchSuspend(p, *f.inline, runs, &suspendGate, logf)
 		defer stopSuspend()
 	}
 	m, err := p.Run()
