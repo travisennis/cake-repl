@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textarea"
+	"charm.land/bubbles/v2/textarea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -59,7 +59,7 @@ func (m Model) composerHit(y int) bool {
 	if !m.ready || m.cfg.Inline {
 		return false
 	}
-	top := m.viewport.Height
+	top := m.viewport.Height()
 	return y >= top && y < top+m.composerHeight()+composerVerticalChrome
 }
 
@@ -113,7 +113,7 @@ func (m *Model) resetComposerViewport() {
 	for m.input.Line() < row {
 		m.input.CursorDown()
 	}
-	m.input.SetCursor(col)
+	m.input.SetCursorColumn(col)
 }
 
 func composerCursorColumn(input textarea.Model) int {

@@ -407,15 +407,16 @@ owns the invariants that walkthrough must not contradict.
   the REPL's own group). A run that registers while the registry is suspended
   is paused by `Registry.Add`, closing the window before the self-stop. After
   SIGCONT the engine groups are continued (`Registry.ContinueAll`), then the
-  terminal is re-acquired through the shared restore helper, which re-enables
-  the mouse reporting Bubble Tea's `RestoreTerminal` leaves off before
-  `TerminalResumedMsg` is delivered. The same SIGCONT delivery sends
-  `TerminalResumedMsg` to the model, so an `auto` appearance re-resolves the
-  background without polling. A runtime OSC background query takes the same gate
-  before releasing the terminal and cancels Bubble Tea's input reader, so a
-  query and a suspend cannot release or restore the terminal concurrently; it
-  uses the same restore helper so mouse reporting is re-enabled before the
-  result is delivered. The model waits for a pending query to settle and
+  terminal is re-acquired through the shared restore helper, which calls
+  Bubble Tea's `RestoreTerminal` and therefore re-applies the last `View`'s alt
+  screen, mouse reporting, cursor, title, bracketed paste, and keyboard
+  enhancements before `TerminalResumedMsg` is delivered. The same SIGCONT
+  delivery sends `TerminalResumedMsg` to the model, so an `auto` appearance
+  re-resolves the background without polling. A runtime OSC background query
+  takes the same gate before releasing the terminal and cancels Bubble Tea's
+  input reader, so a query and a suspend cannot release or restore the terminal
+  concurrently; it uses the same restore helper before the result is
+  delivered. The model waits for a pending query to settle and
   restore the terminal before quitting. A release that fails abandons the cycle
   before either stop and leaves the REPL running rather than stopping with raw
   mode still enabled. The short-lived read-only listing and project-trust probe
@@ -565,10 +566,10 @@ owns the invariants that walkthrough must not contradict.
   themselves, and Windows console handles remain reachable.
 - **Stopping or exiting with the terminal still owned.** Stopping before
   releasing raw mode, the cursor, mouse reporting, or the alternate screen;
-  assuming `RestoreTerminal` restores every mode (it restores bracketed paste
-  and any focus reporting the program enabled, but not mouse reporting), or
-  calling `RestoreTerminal` directly instead of the shared restore helper
-  that restores mouse reporting;
+  assuming `RestoreTerminal` restores every mode (in Bubble Tea v2 it re-applies
+  the last `View`'s alt screen, mouse reporting, cursor, title, bracketed
+  paste, and keyboard enhancements), or calling `RestoreTerminal` directly
+  instead of the shared restore helper;
   stopping with SIGTSTP after the runtime has taken it, which is swallowed;
   killing the engine instead of pausing it with the process group; or letting a
   shell's job-control output land in the live region because the suspension was

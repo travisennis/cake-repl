@@ -8,11 +8,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/programstatus"
 	"github.com/travisennis/cake-repl/internal/ui"
@@ -212,12 +212,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.browser.loaded(len(items))
 		return m, nil
 
-	case tea.MouseMsg:
-		if msg.Action == tea.MouseActionPress &&
-			(msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown) {
+	case tea.MouseWheelMsg:
+		if msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown {
 			if m.composerHit(msg.Y) {
 				delta := composerWheelLines
-				if msg.Button == tea.MouseButtonWheelUp {
+				if msg.Button == tea.MouseWheelUp {
 					delta = -delta
 				}
 				m.scrollComposer(delta)
@@ -228,16 +227,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 
-	case tea.KeyMsg:
-		if msg.Paste {
-			model := m.handlePaste(string(msg.Runes))
-			model.syncViewport()
-			return model, nil
-		}
+	case tea.PasteMsg:
+		model := m.handlePaste(msg.Content)
+		model.syncViewport()
+		return model, nil
+
+	case tea.KeyPressMsg:
 		mm, cmd := m.handleKey(msg)
 		m = mm.(Model)
 		m.syncViewport()
 		return m, cmd
+
+	case tea.KeyReleaseMsg, tea.KeyboardEnhancementsMsg:
+		return m, nil
 	}
 
 	var cmd tea.Cmd
@@ -287,11 +289,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 }
 
 func (m Model) afterPresentationChange() (Model, tea.Cmd) {
-	next, cmd := m.maybeQuit()
-	if cmd != nil {
-		return next, cmd
-	}
-	return next, next.titleCmd()
+	return m.maybeQuit()
 }
 
 func (m Model) maybeQuit() (Model, tea.Cmd) {
@@ -305,7 +303,7 @@ func (m Model) maybeQuit() (Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.exiting() {
 		return m, nil
 	}
@@ -316,7 +314,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.CancelQuit):
 		if m.runBusy() {
 			statusCmd := m.cancelRun()
-			return m, tea.Batch(m.titleCmd(), statusCmd)
+			return m, statusCmd
 		}
 		return m.quit()
 
@@ -442,12 +440,12 @@ func composerTruncationWarning() string {
 	return fmt.Sprintf("pasted text truncated at %d lines or %d MiB", maxComposerLines, maxComposerBytes>>20)
 }
 
-func (m Model) handleBrowserKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleBrowserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "q", "ctrl+c":
 		m.closeBrowser()
 		next, promptCmd := m.maybeStartInitialPrompt()
-		return next, tea.Batch(next.titleCmd(), promptCmd)
+		return next, promptCmd
 	case "enter":
 		if !m.browserSelectable() {
 			return m, nil
@@ -457,7 +455,7 @@ func (m Model) handleBrowserKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			next, _ := m.resumeSession(it.summary.SessionID)
 			model := next.(Model)
 			model, promptCmd := model.maybeStartInitialPrompt()
-			return model, tea.Batch(model.titleCmd(), promptCmd)
+			return model, promptCmd
 		}
 		return m, nil
 	case "up", "down", "pgup", "pgdown", "home", "end":
@@ -501,7 +499,7 @@ func (m Model) startNewSession() (tea.Model, tea.Cmd) {
 	m.native.reset()
 	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "New session"})
 	if busy {
-		return m, tea.Batch(m.titleCmd(), statusCmd)
+		return m, statusCmd
 	}
 	return m, statusCmd
 }
@@ -731,7 +729,7 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 
 	case CmdSessions:
 		next, cmd := m.openSessionBrowser()
-		return next, tea.Batch(cmd, next.titleCmd())
+		return next, cmd
 
 	case CmdSession:
 		if cmd.Arg == "copy" {
@@ -962,7 +960,7 @@ func (m Model) startRunCmd(prompt string, opts cake.Options, record bool) (Model
 	m.followComposerCursor()
 	statusCmd := m.reportProgramStatus(programstatus.Working, "")
 	trustCmd := m.startDeferredTrustProbe()
-	return m, tea.Batch(m.spin.Tick, waitForRun(run, key), m.titleCmd(), statusCmd, trustCmd)
+	return m, tea.Batch(m.spin.Tick, waitForRun(run, key), statusCmd, trustCmd)
 }
 
 func (m Model) forkRetryOptions(sourceID string) cake.Options {
@@ -1242,7 +1240,7 @@ func (m Model) finishRunKey(key operationKey, res cake.Result) (tea.Model, tea.C
 		if m.exiting() {
 			return m.maybeQuit()
 		}
-		return m, m.titleCmd()
+		return m, nil
 	}
 
 	m.finishPendingTools()
@@ -1335,9 +1333,8 @@ func (m Model) completeTurn(statusState programstatus.State, statusMessage strin
 		}
 	}
 	if len(cmds) == 0 {
-		return m, m.titleCmd()
+		return m, nil
 	}
-	cmds = append(cmds, m.titleCmd())
 	return m, tea.Batch(cmds...)
 }
 

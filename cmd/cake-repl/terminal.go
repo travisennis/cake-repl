@@ -1,13 +1,7 @@
 package main
 
-import tea "github.com/charmbracelet/bubbletea"
+import tea "charm.land/bubbletea/v2"
 
 func restoreTerminal(prog *tea.Program) error {
-	if err := prog.RestoreTerminal(); err != nil {
-		return err
-	}
-	if stdoutIsTerminal() {
-		prog.Send(tea.EnableMouseCellMotion())
-	}
-	return nil
+	return prog.RestoreTerminal()
 }

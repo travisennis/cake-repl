@@ -26,8 +26,11 @@
   tool, not a `go.mod` dependency, and no CI job uses it — the same standing as
   `benchstat`.
 - **Dependency surface.** The runtime stack is the charmbracelet ecosystem
-  (bubbletea, bubbles, lipgloss) plus termenv. Prefer the standard library; add
-  dependencies deliberately and keep `go mod tidy` clean.
+  (`charm.land/bubbletea/v2`, `charm.land/bubbles/v2`,
+  `charm.land/lipgloss/v2`, `charm.land/glamour/v2`) plus
+  `github.com/charmbracelet/colorprofile` for terminal capability detection.
+  Prefer the standard library; add dependencies deliberately and keep
+  `go mod tidy` clean.
 - **Release artifacts.** `.goreleaser.yaml` defines build targets; releases are
   cut by pushing a `v*` tag. The binary version is injected via ldflags into
   `internal/version`.

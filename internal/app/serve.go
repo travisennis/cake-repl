@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/programstatus"
 	"github.com/travisennis/cake-repl/internal/ui"
@@ -303,7 +303,7 @@ func (m Model) startServeTurn(prompt string, opts cake.Options, record bool) (Mo
 	}
 
 	var cmds []tea.Cmd
-	cmds = append(cmds, m.spin.Tick, m.titleCmd())
+	cmds = append(cmds, m.spin.Tick)
 	if statusCmd != nil {
 		cmds = append(cmds, statusCmd)
 	}
@@ -805,7 +805,7 @@ func (m *Model) settleServeTurn(turn *serveTurn, res serveTurnResult) (Model, te
 			next, cmd := m.maybeQuit()
 			return next, cmd
 		}
-		return *m, m.titleCmd()
+		return *m, nil
 	}
 	m.finishPendingTools()
 	if m.native.pending {

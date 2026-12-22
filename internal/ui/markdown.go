@@ -6,12 +6,11 @@ import (
 	"strings"
 	"sync"
 
-	chromastyles "github.com/alecthomas/chroma/v2/styles"
-	"github.com/charmbracelet/glamour"
-	"github.com/charmbracelet/glamour/ansi"
-	"github.com/charmbracelet/glamour/styles"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/glamour/v2"
+	"charm.land/glamour/v2/ansi"
+	"charm.land/glamour/v2/styles"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/travisennis/cake-repl/internal/ui/hyperlink"
 )
 
@@ -19,19 +18,17 @@ var (
 	mdMu         sync.Mutex
 	mdRenderer   *glamour.TermRenderer
 	mdWidth      int
-	mdProfile    termenv.Profile
+	mdProfile    colorprofile.Profile
 	mdAppearance Appearance
 )
 
-func RenderMarkdown(text string, width int, appearance Appearance) string {
+func RenderMarkdown(text string, width int, appearance Appearance, profile colorprofile.Profile) string {
 	if strings.TrimSpace(text) == "" {
 		return text
 	}
 	if width < 8 {
 		width = 8
 	}
-
-	profile := lipgloss.ColorProfile()
 
 	mdMu.Lock()
 	r := getRendererLocked(width, profile, appearance)
@@ -50,7 +47,7 @@ func RenderMarkdown(text string, width int, appearance Appearance) string {
 	out = strings.TrimPrefix(out, "\n")
 	out = strings.TrimSuffix(out, "\n")
 
-	if profile == termenv.Ascii {
+	if profile <= colorprofile.Ascii {
 		out = Sanitize(out)
 		if strings.TrimSpace(out) == "" {
 			out = text
@@ -61,21 +58,16 @@ func RenderMarkdown(text string, width int, appearance Appearance) string {
 	return hyperlink.Add(scrubKeepingSGR(out, ""), text)
 }
 
-func getRendererLocked(width int, profile termenv.Profile, appearance Appearance) *glamour.TermRenderer {
+func getRendererLocked(width int, profile colorprofile.Profile, appearance Appearance) *glamour.TermRenderer {
 	if mdRenderer != nil && mdWidth == width && mdProfile == profile && mdAppearance == appearance {
 		return mdRenderer
 	}
 
-	if profile != termenv.Ascii {
-		delete(chromastyles.Registry, "charm")
-	}
-
 	opts := []glamour.TermRendererOption{
 		glamour.WithWordWrap(width),
-		glamour.WithColorProfile(profile),
 		glamour.WithStyles(markdownStyle(profile, appearance)),
 	}
-	if profile != termenv.Ascii {
+	if profile > colorprofile.Ascii {
 		opts = append(opts, glamour.WithChromaFormatter(chromaFormatter(profile, appearance)))
 	}
 	r, err := glamour.NewTermRenderer(opts...)
@@ -90,26 +82,26 @@ func getRendererLocked(width int, profile termenv.Profile, appearance Appearance
 	return r
 }
 
-func chromaFormatter(profile termenv.Profile, appearance Appearance) string {
-	if appearance == AppearanceNeutral || profile == termenv.ANSI {
+func chromaFormatter(profile colorprofile.Profile, appearance Appearance) string {
+	if appearance == AppearanceNeutral || profile == colorprofile.ANSI {
 		return "terminal16"
 	}
-	if profile == termenv.ANSI256 {
+	if profile == colorprofile.ANSI256 {
 		return "terminal256"
 	}
 	return "terminal16m"
 }
 
-func chromaPrimitive(profile termenv.Profile, palette themePalette, c colorValue) ansi.StylePrimitive {
+func chromaPrimitive(profile colorprofile.Profile, palette themePalette, c colorValue) ansi.StylePrimitive {
 	value := ""
 	switch {
 	case palette.neutral:
 		value = ansi16ChromaHex(c.ansi)
-	case profile == termenv.TrueColor:
+	case profile == colorprofile.TrueColor:
 		value = c.trueColor
-	case profile == termenv.ANSI256:
+	case profile == colorprofile.ANSI256:
 		value = ansi256ChromaHex(c.ansi256)
-	case profile == termenv.ANSI:
+	case profile == colorprofile.ANSI:
 		value = ansi16ChromaHex(c.ansi)
 	}
 	if value == "" {
@@ -152,7 +144,7 @@ func ansi256ChromaHex(value string) string {
 	return fmt.Sprintf("#%02x%02x%02x", gray, gray, gray)
 }
 
-func chromaPalette(profile termenv.Profile, palette themePalette) *ansi.Chroma {
+func chromaPalette(profile colorprofile.Profile, palette themePalette) *ansi.Chroma {
 	italic := true
 	bold := true
 	underline := true
@@ -194,8 +186,8 @@ func chromaPalette(profile termenv.Profile, palette themePalette) *ansi.Chroma {
 	}
 }
 
-func markdownStyle(profile termenv.Profile, appearance Appearance) ansi.StyleConfig {
-	if profile == termenv.Ascii {
+func markdownStyle(profile colorprofile.Profile, appearance Appearance) ansi.StyleConfig {
+	if profile <= colorprofile.Ascii {
 		style := styles.ASCIIStyleConfig
 		style.Code.Prefix = "`"
 		style.Code.Suffix = "`"

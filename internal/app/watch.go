@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/travisennis/cake-repl/internal/ui"
 	pathwatch "github.com/travisennis/cake-repl/internal/watch"
 )

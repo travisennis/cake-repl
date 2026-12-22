@@ -9,9 +9,8 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/travisennis/cake-repl/internal/app"
 	"github.com/travisennis/cake-repl/internal/ui"
 )
@@ -21,12 +20,12 @@ const (
 	backgroundQueryTimeout = 300 * time.Millisecond
 )
 
-func resolveAppearance(theme app.ThemeMode) (ui.Appearance, *ui.RGB) {
-	return resolveAppearanceWithProbe(theme, true)
+func resolveAppearance(theme app.ThemeMode, profile colorprofile.Profile) (ui.Appearance, *ui.RGB) {
+	return resolveAppearanceWithProbe(theme, true, profile)
 }
 
-func resolveAppearanceWithProbe(theme app.ThemeMode, allowTerminalQuery bool) (ui.Appearance, *ui.RGB) {
-	if lipgloss.ColorProfile() == termenv.Ascii {
+func resolveAppearanceWithProbe(theme app.ThemeMode, allowTerminalQuery bool, profile colorprofile.Profile) (ui.Appearance, *ui.RGB) {
+	if profile <= colorprofile.ASCII {
 		return ui.AppearanceNeutral, nil
 	}
 	switch theme {
@@ -50,23 +49,23 @@ func resolveAppearanceWithProbe(theme app.ThemeMode, allowTerminalQuery bool) (u
 	return ui.AppearanceNeutral, nil
 }
 
-func runtimeAppearanceQuery(prog **tea.Program, gate *sync.Mutex, logf func(string, ...any)) func(app.ThemeMode) (ui.Appearance, *ui.RGB) {
+func runtimeAppearanceQuery(prog **tea.Program, gate *sync.Mutex, profile colorprofile.Profile, logf func(string, ...any)) func(app.ThemeMode) (ui.Appearance, *ui.RGB) {
 	return func(mode app.ThemeMode) (ui.Appearance, *ui.RGB) {
-		return resolveRuntimeAppearance(*prog, gate, mode, logf)
+		return resolveRuntimeAppearance(*prog, gate, mode, profile, logf)
 	}
 }
 
-func resolveRuntimeAppearance(prog *tea.Program, gate *sync.Mutex, mode app.ThemeMode, logf func(string, ...any)) (ui.Appearance, *ui.RGB) {
-	if mode != app.ThemeAuto || lipgloss.ColorProfile() == termenv.Ascii || inTmux() || probeSuppressed() || prog == nil {
-		return resolveAppearanceWithProbe(mode, false)
+func resolveRuntimeAppearance(prog *tea.Program, gate *sync.Mutex, mode app.ThemeMode, profile colorprofile.Profile, logf func(string, ...any)) (ui.Appearance, *ui.RGB) {
+	if mode != app.ThemeAuto || profile <= colorprofile.ASCII || inTmux() || probeSuppressed() || prog == nil {
+		return resolveAppearanceWithProbe(mode, false, profile)
 	}
 	gate.Lock()
 	defer gate.Unlock()
 	if err := prog.ReleaseTerminal(); err != nil {
 		logf("theme: releasing the terminal failed: %v", err)
-		return resolveAppearanceWithProbe(mode, false)
+		return resolveAppearanceWithProbe(mode, false, profile)
 	}
-	appearance, background := resolveAppearanceWithProbe(mode, true)
+	appearance, background := resolveAppearanceWithProbe(mode, true, profile)
 	if err := restoreTerminal(prog); err != nil {
 		logf("theme: restoring the terminal failed: %v", err)
 	}

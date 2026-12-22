@@ -12,11 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/childproc"
@@ -58,6 +59,7 @@ type Config struct {
 	MaxTimelineItems     int
 	ToolColor            bool
 	Theme                ThemeMode
+	ColorProfile         colorprofile.Profile
 	Appearance           ui.Appearance
 	Background           *ui.RGB
 	QueryAppearance      func(ThemeMode) (ui.Appearance, *ui.RGB)
@@ -188,11 +190,11 @@ type Model struct {
 }
 
 func New(cfg Config) Model {
-	th := newModelTheme(cfg.ToolColor, cfg.Appearance, cfg.Background)
+	th := newModelTheme(cfg.ToolColor, cfg.Appearance, cfg.Background, cfg.ColorProfile)
 
 	input := textarea.New()
-	input.SetPromptFunc(2, func(line int) string {
-		if line == 0 {
+	input.SetPromptFunc(2, func(info textarea.PromptInfo) string {
+		if info.LineNumber == 0 {
 			return "› "
 		}
 		return "  "
@@ -221,7 +223,7 @@ func New(cfg Config) Model {
 		keys:            defaultKeyMap(),
 		input:           input,
 		spin:            spin,
-		sessionList:     newSessionList(),
+		sessionList:     newSessionList(th.Appearance),
 		sessionListDone: map[uint64]chan struct{}{},
 		pendingCalls:    map[string]*ui.ToolBlock{},
 		toolOutputMode:  ui.ToolOutputIntent,
@@ -372,7 +374,6 @@ func (m Model) SessionData() (sessionID, cwd string) {
 func (m Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{
 		textarea.Blink,
-		m.titleCmd(),
 		m.initialProgramStatusCmd(),
 	}
 	if !m.trustDeferred {
@@ -420,10 +421,6 @@ func homeRelativePath(path string) string {
 		return "~"
 	}
 	return filepath.Join("~", rel)
-}
-
-func (m Model) titleCmd() tea.Cmd {
-	return tea.SetWindowTitle(windowTitle(m.cfg.Cwd, m.presentationState().titleMarker))
 }
 
 func IdleTitleSequence(cwd string) string {
@@ -628,7 +625,7 @@ func (m *Model) syncViewport() {
 		return
 	}
 	atBottom := m.viewport.AtBottom()
-	yOffset := m.viewport.YOffset
+	yOffset := m.viewport.YOffset()
 	m.viewport.SetContent(m.timeline.content())
 	if atBottom {
 		m.viewport.GotoBottom()
@@ -655,16 +652,16 @@ func (m *Model) layout() {
 	}
 	m.resizeSessionList(vpHeight)
 	if !m.ready {
-		m.viewport = viewport.New(frameWidth, vpHeight)
+		m.viewport = viewport.New(viewport.WithWidth(frameWidth), viewport.WithHeight(vpHeight))
 		m.ready = true
 		m.timeline.resize(frameWidth, m.renderTimelineItem)
 		return
 	}
 
 	atBottom := m.viewport.AtBottom()
-	m.viewport.Height = vpHeight
-	if m.viewport.Width != frameWidth {
-		m.viewport.Width = frameWidth
+	m.viewport.SetHeight(vpHeight)
+	if m.viewport.Width() != frameWidth {
+		m.viewport.SetWidth(frameWidth)
 		m.timeline.resize(frameWidth, m.renderTimelineItem)
 		return
 	}

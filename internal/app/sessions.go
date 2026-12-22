@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/list"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/ui"
 )
@@ -29,14 +29,34 @@ func newSessionItem(s cake.SessionSummary, now time.Time) sessionItem {
 	return sessionItem{summary: s, title: title}
 }
 
-func newSessionList() list.Model {
-	delegate := list.NewDefaultDelegate()
-	delegate.ShowDescription = false
-	m := list.New(nil, delegate, 0, 0)
+func newSessionList(appearance ui.Appearance) list.Model {
+	isDark := appearance != ui.AppearanceLight
+	m := list.New(nil, sessionListDelegate(isDark), 0, 0)
+	m.Styles = list.DefaultStyles(isDark)
+	applySessionListPagination(&m)
 	m.SetShowHelp(false)
 	m.SetShowStatusBar(false)
 	m.SetFilteringEnabled(false)
 	return m
+}
+
+func sessionListDelegate(isDark bool) list.DefaultDelegate {
+	delegate := list.NewDefaultDelegate()
+	delegate.ShowDescription = false
+	delegate.Styles = list.NewDefaultItemStyles(isDark)
+	return delegate
+}
+
+func applySessionListPagination(m *list.Model) {
+	m.Paginator.ActiveDot = m.Styles.ActivePaginationDot.String()
+	m.Paginator.InactiveDot = m.Styles.InactivePaginationDot.String()
+}
+
+func applySessionListTheme(m *list.Model, appearance ui.Appearance) {
+	isDark := appearance != ui.AppearanceLight
+	m.Styles = list.DefaultStyles(isDark)
+	m.SetDelegate(sessionListDelegate(isDark))
+	applySessionListPagination(m)
 }
 
 func (m *Model) resizeSessionList(viewportHeight int) {

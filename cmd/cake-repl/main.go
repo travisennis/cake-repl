@@ -12,10 +12,9 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"github.com/travisennis/cake-repl/internal/app"
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/childproc"
@@ -185,6 +184,13 @@ func main() {
 	}
 }
 
+func resolveColorProfile(noColor bool) colorprofile.Profile {
+	if noColor || os.Getenv("NO_COLOR") != "" {
+		return colorprofile.ASCII
+	}
+	return colorprofile.Detect(os.Stdout, os.Environ())
+}
+
 type startupFlags struct {
 	cakeBin          *string
 	resume           optionalString
@@ -253,7 +259,7 @@ func explicitFlags(fs *flag.FlagSet) map[string]bool {
 	return explicit
 }
 
-func effectiveConfig(f *startupFlags, explicit map[string]bool, warnings io.Writer) (app.Config, error) {
+func effectiveConfig(f *startupFlags, explicit map[string]bool, profile colorprofile.Profile, warnings io.Writer) (app.Config, error) {
 	dir, err := resolveCwd(*f.cwd)
 	if err != nil {
 		return app.Config{}, err
@@ -300,7 +306,8 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, warnings io.Writ
 		return app.Config{}, err
 	}
 	cfg.Theme = theme
-	cfg.Appearance, cfg.Background = resolveAppearance(theme)
+	cfg.ColorProfile = profile
+	cfg.Appearance, cfg.Background = resolveAppearance(theme, profile)
 
 	suggestions := config.MergeSuggestions(config.DefaultSuggestions(), cfgFile)
 	if validateErr := suggestions.Validate(); validateErr != nil {
@@ -385,12 +392,9 @@ func run() (err error) {
 	}
 
 	explicit := explicitFlags(flag.CommandLine)
+	profile := resolveColorProfile(*f.noColor)
 
-	if *f.noColor {
-		lipgloss.SetColorProfile(termenv.Ascii)
-	}
-
-	cfg, err := effectiveConfig(f, explicit, os.Stderr)
+	cfg, err := effectiveConfig(f, explicit, profile, os.Stderr)
 	if err != nil {
 		return err
 	}
@@ -424,13 +428,10 @@ func run() (err error) {
 	children := childproc.NewRegistry()
 	cfg.Children = children
 
-	opts := []tea.ProgramOption{tea.WithMouseCellMotion()}
-	if !*f.inline {
-		opts = append(opts, tea.WithAltScreen())
-	}
+	opts := []tea.ProgramOption{tea.WithColorProfile(profile)}
 	var terminalGate sync.Mutex
 	var prog *tea.Program
-	cfg.QueryAppearance = runtimeAppearanceQuery(&prog, &terminalGate, logf)
+	cfg.QueryAppearance = runtimeAppearanceQuery(&prog, &terminalGate, profile, logf)
 	p := tea.NewProgram(app.New(cfg), opts...)
 	prog = p
 	if stdoutIsTerminal() {

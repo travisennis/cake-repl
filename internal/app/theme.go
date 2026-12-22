@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/travisennis/cake-repl/internal/ui"
 )
 
@@ -50,15 +52,18 @@ func defaultAppearance(mode ThemeMode) ui.Appearance {
 	}
 }
 
-func newModelTheme(toolColor bool, appearance ui.Appearance, background *ui.RGB) ui.Theme {
-	th := ui.NewTheme(appearance, background)
+func newModelTheme(toolColor bool, appearance ui.Appearance, background *ui.RGB, profile colorprofile.Profile) ui.Theme {
+	th := ui.NewTheme(appearance, background, profile)
 	th.ToolColor = toolColor
 	return th
 }
 
 func applyComposerTheme(input *textarea.Model, th ui.Theme) {
-	input.FocusedStyle = textarea.Style{Prompt: th.UserAccent, Placeholder: th.Placeholder}
-	input.BlurredStyle = input.FocusedStyle
+	styles := input.Styles()
+	styles.Focused = textarea.StyleState{Prompt: th.UserAccent, Placeholder: th.Placeholder}
+	styles.Blurred = styles.Focused
+	styles.Cursor.Color = lipgloss.NoColor{}
+	input.SetStyles(styles)
 	if input.Focused() {
 		_ = input.Focus()
 	} else {
@@ -144,8 +149,9 @@ func (m *Model) applyTheme(mode ThemeMode, appearance ui.Appearance, background 
 		return false
 	}
 	m.themeBackground = cloneRGB(background)
-	m.theme = newModelTheme(m.cfg.ToolColor, appearance, background)
+	m.theme = newModelTheme(m.cfg.ToolColor, appearance, background, m.cfg.ColorProfile)
 	applyComposerTheme(&m.input, m.theme)
+	applySessionListTheme(&m.sessionList, appearance)
 	m.timeline.invalidate(m.renderTimelineItem)
 	return true
 }

@@ -103,13 +103,15 @@ commands or help text (`internal/app/commands.go`), key bindings
   Forced `light`/`dark` stays pinned across resume. `/theme`
   with `auto` re-resolves now, and while the selected mode is `auto` a resume
   after suspend (`SIGCONT`) starts a fresh resolution; there is no periodic
-  polling and no focus-regain refresh (`tea.WithReportFocus` stays off because
+  polling and no focus-regain refresh (`View.ReportFocus` stays false because
   a focus-triggered refresh releases the terminal and flickers the alternate
   screen). A runtime OSC background query runs in a command, acquires the
   terminal gate shared with suspend, releases Bubble Tea's terminal before
-  reading `/dev/tty`, restores it through the shared restore helper so mouse
-  reporting is re-enabled before the result is delivered, and never runs from
-  Update/View while Bubble Tea owns input. The probe reads `/dev/tty`
+  reading `/dev/tty`, restores it through the shared restore helper (Bubble Tea
+  re-applies the last `View`'s alt screen, mouse mode, cursor, title, bracketed
+  paste, and keyboard enhancements when its renderer restarts) before the
+  result is delivered, and never runs from Update/View while Bubble Tea owns
+  input. The probe reads `/dev/tty`
   nonblocking against a deadline instead of using `select`/`FdSet`, so a
   `/dev/tty` descriptor at or above `FD_SETSIZE` cannot panic. A resolved
   appearance change rebuilds `Model.theme`, updates the textarea's focused
@@ -332,8 +334,9 @@ renders it in plain text like every other surface.
   `[browsing]` while the session browser is open, and `[exiting]` while the
   REPL waits for children to exit;
   idle has no marker. The title never
-  names a state the REPL has left: the model re-sets it on every presentation
-  transition, and `main` writes the idle title sequence once the program
+  names a state the REPL has left: `View` declares it on every frame from the
+  current presentation state, so Bubble Tea applies it on transitions and
+  renderer restarts, and `main` writes the idle title sequence once the program
   returns, which covers the exits the model never observes (SIGINT, SIGTERM, a
   recovered panic). That sequence is written only to a terminal, never into
   redirected output.
@@ -379,7 +382,8 @@ renders it in plain text like every other surface.
   sequences whose parameters are in a reviewed set, with embedded resets
   followed by the enclosing style so the theme does not bleed; every other
   escape family and every other item kind stay stripped, and `-no-color` /
-  `termenv.Ascii` forces stripping regardless. Note that cake runs tools with
+  `colorprofile.ASCII` (`-no-color` or a non-empty `NO_COLOR`) forces stripping
+  regardless. Note that cake runs tools with
   piped stdout, so only commands that force color (`git diff --color`,
   `rg --color=always`) emit SGR at all. See
   [`session-and-security.md`](session-and-security.md).
@@ -543,16 +547,17 @@ renders it in plain text like every other surface.
   and never interrupt the running turn; a draft holds the automatic turn.
   Skipping these gates spends quota and takes control away from the user.
 - **Color assumptions.** Don't hardcode escape codes; go through `internal/ui`
-  theme/lipgloss so `-no-color` (termenv `Ascii`) still works. Resolve
-  appearance explicitly rather than relying on lipgloss/termenv background
-  detection or assuming dark when unknown. Keep the user surface to
-  ANSI-256/TrueColor and preserve the gutter and `You` without color. Runtime
+  theme/lipgloss so `-no-color` (`colorprofile` ASCII) still works. Resolve
+  appearance explicitly from the resolved `colorprofile.Profile` rather than
+  relying on lipgloss background detection or assuming dark when unknown. Keep
+  the user surface to ANSI-256/TrueColor and preserve the gutter and `You`
+  without color. Runtime
   appearance changes must update `Model.theme`, both textarea styles, the
   Markdown cache, and every cached timeline row through the timeline owner's
   invalidation path; never re-query the terminal from Update/View or while
   Bubble Tea owns the input reader. Forced modes stay pinned; only `auto`
-  re-resolves on resume, never on focus events (`tea.WithReportFocus` stays
-  off because a focus refresh releases the terminal and flickers the alternate
+  re-resolves on resume, never on focus events (`View.ReportFocus` stays false
+  because a focus refresh releases the terminal and flickers the alternate
   screen).
 - **Width/layout regressions.** The timeline owner keeps the items and their
   cached renders in step; width changes rebuild every row, `/clear` and a new

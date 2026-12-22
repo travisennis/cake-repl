@@ -79,7 +79,7 @@ cmd/cake-repl/appearance.go  `-theme`/`/theme` appearance resolution and termina
 cmd/cake-repl/background_*.go  Platform terminal-background probe (OSC 11 query, termios, nonblocking read).
 cmd/cake-repl/init.go    `init` command: writes the commented default XDG config file.
 cmd/cake-repl/suspend.go Terminal release/restore around an external SIGTSTP and SIGCONT resume notification (POSIX).
-cmd/cake-repl/terminal.go Shared terminal restore that re-enables mouse reporting through Bubble Tea.
+cmd/cake-repl/terminal.go Shared terminal restore wrapper around Bubble Tea `RestoreTerminal`.
 internal/config/         TOML config-file loading and the default-config template for REPL startup defaults.
 internal/childproc/      POSIX session boundary, shared child outcome classification and output buffers, and process-level shutdown registry.
 internal/cake/           cake-as-engine: subprocess lifecycle + stream-json decoding.
@@ -420,8 +420,9 @@ best-effort stdout emitter. Keep it that way.
   session-owner, or replay engine group is stopped with SIGSTOP, and the REPL's own group is
   stopped; a run that registers during the stop is paused as it registers.
   After SIGCONT the engine groups are continued, the terminal is re-acquired
-  through the shared restore helper with the mouse reporting Bubble Tea's
-  `RestoreTerminal` leaves off re-enabled, and the same signal notifies the
+  through the shared restore helper, which calls Bubble Tea's `RestoreTerminal`
+  and re-applies the last `View`'s alt screen, mouse reporting, cursor, title,
+  bracketed paste, and keyboard enhancements, and the same signal notifies the
   model so an `auto` appearance re-resolves the background on resume; runtime
   appearance queries use the same restore helper after their probe. The
   read-only listing and project-trust probe are not tracked. Nothing else in

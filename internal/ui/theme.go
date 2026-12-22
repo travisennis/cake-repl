@@ -2,9 +2,10 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 )
 
 type Appearance uint8
@@ -24,9 +25,10 @@ type RGB struct {
 type Theme struct {
 	ToolColor  bool
 	Appearance Appearance
+	Profile    colorprofile.Profile
 
 	UserAccent  lipgloss.Style
-	UserSurface lipgloss.TerminalColor
+	UserSurface color.Color
 	Assistant   lipgloss.Style
 	ToolHeader  lipgloss.Style
 	ToolArgs    lipgloss.Style
@@ -121,49 +123,49 @@ func paletteFor(appearance Appearance) themePalette {
 	}
 }
 
-func paletteColor(profile termenv.Profile, neutral bool, c colorValue) string {
-	if profile == termenv.Ascii {
+func paletteColor(profile colorprofile.Profile, neutral bool, c colorValue) string {
+	if profile <= colorprofile.ASCII {
 		return ""
 	}
 	if neutral {
 		return c.ansi
 	}
 	switch profile {
-	case termenv.TrueColor:
+	case colorprofile.TrueColor:
 		return c.trueColor
-	case termenv.ANSI256:
+	case colorprofile.ANSI256:
 		return c.ansi256
-	case termenv.ANSI:
+	case colorprofile.ANSI:
 		return c.ansi
 	default:
 		return ""
 	}
 }
 
-func mutedStyle(profile termenv.Profile, palette themePalette) lipgloss.Style {
+func mutedStyle(profile colorprofile.Profile, palette themePalette) lipgloss.Style {
 	style := lipgloss.NewStyle()
-	switch profile {
-	case termenv.Ascii:
+	switch {
+	case profile <= colorprofile.ASCII:
 		return style
-	case termenv.ANSI:
+	case profile == colorprofile.ANSI:
 		return style.Faint(true)
 	default:
 		return style.Foreground(lipgloss.Color(paletteColor(profile, palette.neutral, palette.muted)))
 	}
 }
 
-func userSurface(profile termenv.Profile, appearance Appearance, palette themePalette, background *RGB) lipgloss.TerminalColor {
-	if palette.neutral {
+func userSurface(profile colorprofile.Profile, appearance Appearance, palette themePalette, background *RGB) color.Color {
+	if profile <= colorprofile.ASCII || palette.neutral {
 		return nil
 	}
-	if profile == termenv.TrueColor {
+	if profile == colorprofile.TrueColor {
 		if background == nil {
 			return nil
 		}
 		s := deriveSurface(*background, appearance)
 		return lipgloss.Color(fmt.Sprintf("#%02X%02X%02X", s.R, s.G, s.B))
 	}
-	if profile != termenv.ANSI256 {
+	if profile != colorprofile.ANSI256 {
 		return nil
 	}
 	value := paletteColor(profile, false, palette.surface)
@@ -198,8 +200,10 @@ func blendComponent(from, to uint8, percent int) uint8 {
 	return uint8(value)
 }
 
-func NewTheme(appearance Appearance, background *RGB) Theme {
-	profile := lipgloss.ColorProfile()
+func NewTheme(appearance Appearance, background *RGB, profile colorprofile.Profile) Theme {
+	if profile <= colorprofile.ASCII {
+		return Theme{Appearance: appearance, Profile: profile}
+	}
 	palette := paletteFor(appearance)
 	plain := lipgloss.NewStyle()
 	foreground := func(style lipgloss.Style, c colorValue) lipgloss.Style {
@@ -212,6 +216,7 @@ func NewTheme(appearance Appearance, background *RGB) Theme {
 	muted := mutedStyle(profile, palette)
 	return Theme{
 		Appearance:   appearance,
+		Profile:      profile,
 		UserAccent:   foreground(plain, palette.accent).Bold(true),
 		UserSurface:  userSurface(profile, appearance, palette, background),
 		Assistant:    foreground(plain, palette.assistant).Bold(true),

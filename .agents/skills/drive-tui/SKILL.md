@@ -36,7 +36,7 @@ with all of these:
 | Lever | Why |
 | --- | --- |
 | `-no-config` | the user's XDG and project-local config cannot change the defaults |
-| `-no-color` | termenv `Ascii`, so the plain capture is stable and readable; the color pass omits it |
+| `-no-color` | `colorprofile` ASCII, so the plain capture is stable and readable; the color pass omits it |
 | `-no-session` | nothing is written to a cake session |
 | `-cwd <temp>/project` | isolates the run; the base name is the project name on the status line, so keep it stable (`project`) |
 | `-history-file <temp>/history` | prompt history starts empty on every run |
@@ -260,7 +260,7 @@ server.
   capture stops being reproducible.
 - **Leaving the app running.** Snapshot the exit path too; a UI change can break
   terminal restore without changing the visible frames.
-- **Verifying styling with `-no-color`.** Termenv `Ascii` erases color and
+- **Verifying styling with `-no-color`.** `colorprofile` ASCII erases color and
   intensity, so a style regression renders as plain text and looks "correct".
   Run the color pass in step 6a for any styling change.
 - **Committed captures.** They encode a session UUID and local paths; keep them

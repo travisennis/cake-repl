@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/ui"
 )
@@ -199,7 +199,6 @@ func (m Model) handleReplayEvents(msg replayEventsMsg) (tea.Model, tea.Cmd) {
 	}
 	cmd := waitForReplay(m.replay.run, msg.key)
 	if cwdRestored {
-		cmd = tea.Batch(cmd, m.titleCmd())
 		if trustCmd := m.startDeferredTrustProbe(); trustCmd != nil {
 			cmd = tea.Batch(cmd, trustCmd)
 		}

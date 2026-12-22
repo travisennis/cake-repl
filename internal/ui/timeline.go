@@ -3,9 +3,9 @@ package ui
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/cellbuf"
-	"github.com/muesli/termenv"
 )
 
 type Kind int
@@ -76,7 +76,7 @@ func RenderItem(th Theme, it Item, width int, outputLimit int, toolOutputMode To
 	case KindUser:
 		return renderUser(th, it.Text, width)
 	case KindAssistant:
-		return th.Assistant.Render("Cake") + "\n" + RenderMarkdown(it.Text, width, th.Appearance)
+		return th.Assistant.Render("Cake") + "\n" + RenderMarkdown(it.Text, width, th.Appearance, th.Profile)
 	case KindTool:
 		return renderTool(th, it.Tool, width, outputLimit, toolOutputMode)
 	case KindHook:
@@ -125,8 +125,8 @@ func userSurfaceEnabled(th Theme) bool {
 	if th.UserSurface == nil {
 		return false
 	}
-	switch lipgloss.ColorProfile() {
-	case termenv.ANSI256, termenv.TrueColor:
+	switch th.Profile {
+	case colorprofile.ANSI256, colorprofile.TrueColor:
 		return true
 	default:
 		return false
@@ -194,7 +194,7 @@ func renderFullToolOutput(style lipgloss.Style, out string, width int) string {
 }
 
 func keepOutputSGR(th Theme) bool {
-	return th.ToolColor && lipgloss.ColorProfile() != termenv.Ascii
+	return th.ToolColor && th.Profile > colorprofile.ASCII
 }
 
 func styleOpen(style lipgloss.Style) string {

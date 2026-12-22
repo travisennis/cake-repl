@@ -4,14 +4,18 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/travisennis/cake-repl/internal/cake"
 	"github.com/travisennis/cake-repl/internal/ui"
 )
 
-func (m Model) View() string {
+func (m Model) View() tea.View {
+	v := tea.NewView("starting cake-repl…")
+	v.AltScreen = !m.cfg.Inline
+	v.MouseMode = tea.MouseModeCellMotion
 	if !m.ready {
-		return "starting cake-repl…"
+		return v
 	}
 	p := m.presentationState()
 	body := m.viewport.View()
@@ -23,17 +27,19 @@ func (m Model) View() string {
 		activity = m.spin.View() + " " + activity
 	}
 	composer := ui.PromptComposer(m.theme, m.composerView(), activity, m.frameWidth(), m.input.Value() != "")
-	return strings.Join([]string{
+	v.SetContent(strings.Join([]string{
 		body,
 		composer,
 		"",
 		m.statusLineFor(p),
-	}, "\n")
+	}, "\n"))
+	v.WindowTitle = windowTitle(m.cfg.Cwd, p.titleMarker)
+	return v
 }
 
 func (m Model) browserView() string {
 	width := m.frameWidth()
-	bodyHeight := m.viewport.Height
+	bodyHeight := m.viewport.Height()
 	fill := lipgloss.NewStyle().Width(width).Height(bodyHeight).MaxWidth(width).MaxHeight(bodyHeight)
 	capBody := lipgloss.NewStyle().MaxWidth(width).MaxHeight(bodyHeight)
 
