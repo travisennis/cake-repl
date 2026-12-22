@@ -246,6 +246,9 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `/theme [mode]` | show or set the appearance: `auto`, `light`, or `dark`; forced modes set the terminal background and foreground; `auto` resets them, follows terminal light/dark changes, and re-detects on resume |
 | `/clear` | clear the timeline (session state is kept) |
 
+Submitting a slash command other than `/new`, `/resume`, `/sessions`, and
+`/exit` preserves a shown prompt suggestion.
+
 ## Limitations
 
 - Replay, the picker, the trust warning, and `serve` are optional cake

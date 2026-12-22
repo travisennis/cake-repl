@@ -377,8 +377,10 @@ best-effort stdout emitter. Keep it that way.
   placeholder ghost text rather than editable input. `Ctrl+S` inserts the ghost
   into the composer; a second `Ctrl+S` submits it as an ordinary prompt with
   slash-command parsing bypassed while unchanged, so model output cannot
-  execute a command. `-no-session` disables the feature, and the untrusted
-  project-local config layer can only disable it.
+  execute a command. Slash commands other than `/new`, `/resume`, `/sessions`,
+  and `/exit` preserve a shown ghost; tab completion, prompt submission, a new
+  session, a retarget, and quit discard it. `-no-session` disables the feature,
+  and the untrusted project-local config layer can only disable it.
 - **Compaction is Cake-owned, in-run, and in place.** Cake's `[compaction]`
   settings drive adaptive compaction inside the cake process; cake-repl never
   discovers or runs `cake-compact`, has no compaction settings, and never reads

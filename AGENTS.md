@@ -73,9 +73,11 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   ghost into the composer and never submits it; a second `Ctrl+S` submits the
   filled text, which bypasses slash-command parsing only while the text remains
   in the composer unedited. Typing and history recall hide the ghost and
-  clearing the composer restores it; completion, submit, retarget, and quit
-  discard it. A clean startup `-resume <uuid>` hydration ending at a completed
-  turn starts one suggestion unless an initial `-prompt` is pending. Only
+  clearing the composer restores it; completion, prompt submission, retarget,
+  and quit discard it, while slash commands other than `/new`, `/resume`,
+  `/sessions`, and `/exit` preserve it. A clean startup `-resume <uuid>`
+  hydration ending at a completed turn starts one suggestion unless an initial
+  `-prompt` is pending. Only
   trusted config may enable it, select the executable, or tune its model or
   effort; the automatic project-local layer may only disable it.
 - **stream-json schema** (`internal/cake/events.go`, `internal/cake/schema/stream-json-1.schema.json`): decode forward-compatibly; the vendored schema is a development oracle, not a runtime gate.

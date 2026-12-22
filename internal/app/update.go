@@ -288,7 +288,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 		statusCmd = m.cancelRun()
 	}
 	m.cancelReplay()
-	m.cancelSuggestion()
+	m.clearSuggestion()
 	m.cancelSessionList()
 	m.syncViewport()
 	next, cmd := m.afterPresentationChange()
@@ -641,7 +641,6 @@ func (m Model) submitText(raw string) (tea.Model, tea.Cmd) {
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: historyTooLargeWarning()})
 		}
 		m.input.Reset()
-		m.clearSuggestion()
 		m.layout()
 		m.followComposerCursor()
 		if err != nil {

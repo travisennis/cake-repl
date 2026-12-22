@@ -217,7 +217,9 @@ consumes cake events. This is the project's core external contract.
   suggestion only when the document's `session_id` matches the request, the
   request identity is current, the session pin is unchanged, the REPL is idle,
   and the composer is empty. A shown ghost survives typing and returns when the
-  composer is empty again; explicit draft or session actions discard it. A
+  composer is empty again; tab completion, prompt submission, a new session, a
+  resume, and quit discard it, while slash commands other than `/new`,
+  `/resume`, `/sessions`, and `/exit` preserve it. A
   request starts after a completed turn (native compaction for that turn has
   already finished before `task_complete`). The text is sanitized,
   whitespace-collapsed to one line, and bounded before it becomes placeholder

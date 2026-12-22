@@ -348,11 +348,13 @@ renders it in plain text like every other surface.
   `Ctrl+S insert suggestion · type to hide`; the textarea value stays empty,
   so typing inserts only the user's characters. Typing and history recall hide
   the ghost and clearing the composer restores it, including after walking back
-  to the saved draft; tab completion, submit, a new session, a resume, and quit
-  discard it. `Ctrl+S` fills the composer with the suggestion instead of
-  submitting it, and a second `Ctrl+S` submits. The filled text remains
-  ordinary input: while it remains in the composer unchanged, submit bypasses
-  slash-command parsing, and editing it restores normal command parsing. The
+  to the saved draft; tab completion, prompt submission, a new session, a
+  resume, and quit discard it. Slash commands other than `/new`, `/resume`,
+  `/sessions`, and `/exit` preserve the ghost across submission. `Ctrl+S` fills
+  the composer with the suggestion instead of submitting it, and a second
+  `Ctrl+S` submits. The filled text remains ordinary input: while it remains
+  in the composer unchanged, submit bypasses slash-command parsing, and editing
+  it restores normal command parsing. The
   ghost itself is never parsed as a slash command. The footer advertises only
   actions the current gate accepts: send and newline while idle;
   `Ctrl+C cancel · Ctrl+N new session` while a task is in flight;

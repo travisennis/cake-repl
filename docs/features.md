@@ -137,7 +137,9 @@ composer, a filled suggestion is still sent as a prompt, never executed as a
 slash command; editing it restores normal command parsing. Typing and up/down
 history recall hide the ghost until the composer is empty again, and `Ctrl+U`
 restores it by clearing the draft, including a recalled entry. Tab completion,
-submit, a new session, a resume, and quit discard it.
+prompt submission, a new session, a resume, and quit discard it. Slash commands
+other than `/new`, `/resume`, `/sessions`, and `/exit` preserve the ghost; the
+composer returns to showing it after the command is submitted.
 
 The feature is opt-in, off by default, and experimental: suggestion quality has
 not been qualified.
@@ -201,8 +203,9 @@ The suggestion is applied only when the input is still empty, the REPL is idle,
 the request is current, and the session pin is the one the request named. A later
 result cannot overwrite a draft. A shown ghost survives typing and history
 navigation while the composer has text and returns when the composer is empty
-again, including after walking back to the saved draft; explicit draft or
-session actions discard it.
+again, including after walking back to the saved draft; tab completion, prompt
+submission, a new session, a resume, and quit discard it, while slash commands
+other than `/new`, `/resume`, `/sessions`, and `/exit` preserve it.
 
 ### Startup
 
