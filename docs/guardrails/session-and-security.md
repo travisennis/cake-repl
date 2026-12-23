@@ -93,7 +93,9 @@ owns the invariants that walkthrough must not contradict.
   `request_type: "mcp_reconnect"` is shown as a rejection. Recovery clears the warning, and
   owner retirement or replacement clears status, pending state, and notices so
   a stale server or owner can never be targeted; an owner without the feature
-  explains external repair and restart and receives no frame.
+  explains external repair and restart and receives no frame. A failed
+  `mcp_reconnect` write stops the owner and settles any active task as a
+  failure rather than abandoning it.
 - **Prompt history is bounded and self-healing.** `-history-file` (when set)
   stores one JSONL record per submission — the `\x02` prefix, a JSON-encoded
   prompt, and a newline — keeps the file at `0o600` by creation, appends with
@@ -490,7 +492,9 @@ owns the invariants that walkthrough must not contradict.
   or recovery, a rejected reconnect shows its code, owner replacement clears
   notices and pending state without targeting the old server, unknown frames
   remain compatible, an owner without `mcp_reconnect` receives no request and
-  explains external repair and restart, and one-shot stderr remains visible.
+  explains external repair and restart, one-shot stderr remains visible, and a
+  failed `mcp_reconnect` write stops the owner and settles an active task as a
+  failure.
 - For native compaction, verify success, failure, cancellation, and resume with
   offline streams, including start/end pairing, skipped/no-fit and failed
   outcomes, an interrupted start warning, a bare checkpoint estimate, and a

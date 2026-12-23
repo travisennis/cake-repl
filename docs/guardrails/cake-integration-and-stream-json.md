@@ -71,7 +71,9 @@ consumes cake events. This is the project's core external contract.
   action to the current ready owner when `ready.features` advertises
   `mcp_reconnect`, and `{"type":"shutdown"}` followed by closing stdin. At
   most one `mcp_reconnect` is in flight, and a nonfatal `serve_error` with
-  `request_type: "mcp_reconnect"` rejects that explicit action. Prompt ids
+  `request_type: "mcp_reconnect"` rejects that explicit action. A failed
+  `mcp_reconnect` write stops the owner and settles any active task as a
+  failure instead of abandoning the turn. Prompt ids
   are per owner and correlate `prompt_accepted`, `queued`, `prompt_cancelled`,
   `serve_error`, `task_start.prompt_id`, and `task_complete`; a validation
   error may omit `prompt_id` (Cake's current frame errors carry none for a
@@ -329,9 +331,10 @@ consumes cake events. This is the project's core external contract.
   reconnect: repeated and unchanged failures coalesce, a failed reconnect
   remains visible, recovery clears the warning, one in-flight request rejects
   a second, owner replacement clears pending state and cannot target the old
-  server, unknown frame types are ignored, an owner without `mcp_reconnect`
-  sends no request and explains external repair and restart, and one-shot
-  stderr still renders.
+  server, a reconnect write failure with an active task settles it as a failure
+  while an idle write failure only reports the error, unknown frame types are
+  ignored, an owner without `mcp_reconnect` sends no request and explains
+  external repair and restart, and one-shot stderr still renders.
 - Validate serve control frames against Cake's published
   `docs/schemas/cake-serve-1.schema.json` and stream records against the
   vendored `internal/cake/schema/stream-json-1.schema.json` with an out-of-tree
@@ -378,6 +381,9 @@ consumes cake events. This is the project's core external contract.
   pending reconnect across an owner replacement. Display only the safe status
   fields, coalesce duplicate failures, and keep healthy or deferred servers
   quiet.
+- **Abandoning an active turn on a failed MCP reconnect write.** Stop the
+  owner and settle an active turn as a failure carrying the write error; never
+  leave the owner marked stopping so exit handling discards the turn.
 - **Killing the owner on Ctrl+C.** Send `interrupt`; quit, new session, and
   retarget send `shutdown` and wait for the owner to exit instead of leaving
   two owners competing for one session lock.

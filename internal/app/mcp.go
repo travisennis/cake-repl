@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/travisennis/cake-repl/internal/cake"
+	"github.com/travisennis/cake-repl/internal/programstatus"
 	"github.com/travisennis/cake-repl/internal/ui"
 )
 
@@ -61,9 +62,11 @@ func (m *Model) handleMCPReconnectResult(serve *serveState, e cake.ServeMCPRecon
 	}
 	if pending {
 		serve.mcpPending = ""
-		m.finishMCPPendingNotice(serve, e.Server)
 	}
 	m.applyMCPStatus(serve, e.Server, e.State, e.Reason, e.Hint)
+	if pending {
+		m.finishMCPPendingNotice(serve, e.Server)
+	}
 }
 
 func (m *Model) applyMCPStatus(serve *serveState, server, state, reason, hint string) {
@@ -270,8 +273,26 @@ func (m Model) reconnectMCP(server string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if err := serve.client.MCPReconnect(server); err != nil {
-		m.appendItem(ui.Item{Kind: ui.KindError, Text: "cake serve: sending mcp_reconnect: " + err.Error()})
+		text := "cake serve: sending mcp_reconnect: " + err.Error()
 		m.stopServeOwner()
+		if turn := serve.turn; turn != nil && !turn.settled {
+			if turn.interruptionRequested || m.runOp.draining() {
+				next, cmd := m.settleServeTurn(turn, serveTurnResult{
+					outcome:     outcomeCanceled,
+					warningText: "canceled",
+					statusState: programstatus.Idle,
+				})
+				return next, cmd
+			}
+			next, cmd := m.settleServeTurn(turn, serveTurnResult{
+				outcome:       outcomeFailure,
+				failureText:   text + "; active task stopped",
+				statusState:   programstatus.Error,
+				statusMessage: "cake serve reconnect failed",
+			})
+			return next, cmd
+		}
+		m.appendItem(ui.Item{Kind: ui.KindError, Text: text})
 		return m, nil
 	}
 	serve.mcpPending = server
