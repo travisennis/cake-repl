@@ -192,7 +192,9 @@ one-shot runs have no live status or reconnect, so repair the server
 externally and run again. A connection loss can arrive while the REPL is
 idle or a task is active; reconnecting does not pause or cancel the task.
 If the `mcp_reconnect` write itself fails, the REPL stops the owner and
-reports the write error, settling an active task as a failure.
+reports the write error, settling an active task as a failure; when the task
+was already being canceled, it keeps the `canceled` warning and outcome and
+still reports the write error.
 - **New session.** `/new` and `Ctrl+N` retire the owner with a `shutdown`
 frame, close its stdin, and wait for it to exit. The next prompt requests
 `--session new`. The old session remains resumable by its UUID through

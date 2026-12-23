@@ -280,6 +280,7 @@ func (m Model) reconnectMCP(server string) (tea.Model, tea.Cmd) {
 				next, cmd := m.settleServeTurn(turn, serveTurnResult{
 					outcome:     outcomeCanceled,
 					warningText: "canceled",
+					failureText: text,
 					statusState: programstatus.Idle,
 				})
 				return next, cmd

@@ -485,8 +485,9 @@ renders it in plain text like every other surface.
   A rejected `mcp_reconnect` appends `MCP reconnect rejected (<code>): <message>`;
   no request is sent without a live ready owner and the advertised feature.
   A failed `mcp_reconnect` write reports `cake serve: sending mcp_reconnect:`
-  with the write error, appends `; active task stopped` when a task was
-  active, and settles that task as a failure.
+  with the write error and stops the owner. An active task settles as a failure
+  with `; active task stopped`; a task already being canceled keeps its
+  `canceled` outcome and warning and still shows the write error.
   Fallback to one-shot is silent, and the fallback turn's answer renders
   normally. `-no-color` keeps all of these readable.
 - **Terminal status reports.** On a terminal, cake-repl emits OSC 7501
@@ -554,8 +555,9 @@ renders it in plain text like every other surface.
   warning on failure or clears it on recovery, a rejected reconnect renders
   its code, owner replacement clears pending and warning state, and an older
   owner explains external repair and restart without sending a frame. Confirm
-  a reconnect write failure settles an active task as a failure, and a
-  successful reconnect after the warning was trimmed from a bounded timeline
+  a reconnect write failure settles an active task as a failure, a write failure
+  during cancellation keeps the canceled warning and also shows the error, and
+  a successful reconnect after the warning was trimmed from a bounded timeline
   leaves unrelated rows intact.
 - For UI/output changes, capture a terminal screenshot for the handoff with the
   [`drive-tui`](../../.agents/skills/drive-tui/SKILL.md) skill: it launches the
@@ -615,7 +617,8 @@ renders it in plain text like every other surface.
   show the pending indicator while an explicit request is in flight, clear on
   recovery or owner replacement, and never advertise or send reconnect without
   the advertised feature. A failed reconnect write reports the write error,
-  settles any active task as a failure, and never abandons the turn.
+  settles any active task as a failure, preserves an in-progress cancellation
+  while still showing the error, and never abandons the turn.
 - **Docs drift.** Flags and config behavior must agree across `README.md`,
   `docs/config.md`, `docs/features.md`, this guardrail, and `AGENTS.md`. Slash
   commands and key bindings must agree across `README.md`, the `HelpText`

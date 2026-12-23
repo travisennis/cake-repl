@@ -833,10 +833,11 @@ func (m *Model) settleServeTurn(turn *serveTurn, res serveTurnResult) (Model, te
 		}
 		m.settleNativeCompaction(text)
 	}
+	if res.warningText != "" {
+		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: res.warningText})
+	}
 	if res.failureText != "" {
 		m.appendItem(ui.Item{Kind: ui.KindError, Text: res.failureText})
-	} else if res.warningText != "" {
-		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: res.warningText})
 	}
 	m.sawComplete = false
 	m.runOutcome = res.outcome

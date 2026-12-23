@@ -95,7 +95,8 @@ owns the invariants that walkthrough must not contradict.
   a stale server or owner can never be targeted; an owner without the feature
   explains external repair and restart and receives no frame. A failed
   `mcp_reconnect` write stops the owner and settles any active task as a
-  failure rather than abandoning it.
+  failure rather than abandoning it; when cancellation was already in progress,
+  the canceled outcome and warning are preserved and the write error is shown.
 - **Prompt history is bounded and self-healing.** `-history-file` (when set)
   stores one JSONL record per submission — the `\x02` prefix, a JSON-encoded
   prompt, and a newline — keeps the file at `0o600` by creation, appends with
@@ -494,7 +495,8 @@ owns the invariants that walkthrough must not contradict.
   remain compatible, an owner without `mcp_reconnect` receives no request and
   explains external repair and restart, one-shot stderr remains visible, and a
   failed `mcp_reconnect` write stops the owner and settles an active task as a
-  failure.
+  failure, with a write failure during cancellation preserving the canceled
+  warning while also showing the error.
 - For native compaction, verify success, failure, cancellation, and resume with
   offline streams, including start/end pairing, skipped/no-fit and failed
   outcomes, an interrupted start warning, a bare checkpoint estimate, and a
@@ -528,7 +530,9 @@ owns the invariants that walkthrough must not contradict.
   request while one is in flight, and clear status, notices, and pending state
   when the owner retires or is replaced. Show only safe status fields; never
   surface server stderr, environment values, or credentials in notifications
-  or new log lines.
+  or new log lines. A failed write stops the owner and never abandons an active
+  turn; a cancellation already in progress keeps its warning and still shows
+  the write error.
 - **Sending a prompt to a rejected owner.** Validate `ready` protocol, version,
   `features`, `resumed`/`session_id`, and canonical `cwd` before the first
   prompt; an identity or cwd mismatch retires the owner without sending a
