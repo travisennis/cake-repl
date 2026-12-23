@@ -72,6 +72,26 @@ type ServeError struct {
 
 func (e ServeError) EventType() string { return "serve_error" }
 
+type ServeMCPServerStatus struct {
+	Type   string `json:"type"`
+	Server string `json:"server"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	Hint   string `json:"hint,omitempty"`
+}
+
+func (e ServeMCPServerStatus) EventType() string { return "mcp_server_status" }
+
+type ServeMCPReconnectResult struct {
+	Type   string `json:"type"`
+	Server string `json:"server"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	Hint   string `json:"hint,omitempty"`
+}
+
+func (e ServeMCPReconnectResult) EventType() string { return "mcp_reconnect_result" }
+
 func ParseServeLine(line []byte) (Event, error) {
 	trimmed := bytes.TrimSpace(line)
 	if len(trimmed) == 0 {
@@ -97,6 +117,10 @@ func ParseServeLine(line []byte) (Event, error) {
 		target = &ServePromptCancelled{}
 	case "serve_error":
 		target = &ServeError{}
+	case "mcp_server_status":
+		target = &ServeMCPServerStatus{}
+	case "mcp_reconnect_result":
+		target = &ServeMCPReconnectResult{}
 	default:
 		return ParseLine(trimmed)
 	}
@@ -115,6 +139,10 @@ func ParseServeLine(line []byte) (Event, error) {
 	case *ServePromptCancelled:
 		return *ev, nil
 	case *ServeError:
+		return *ev, nil
+	case *ServeMCPServerStatus:
+		return *ev, nil
+	case *ServeMCPReconnectResult:
 		return *ev, nil
 	}
 	return nil, fmt.Errorf("decoding %q frame: unsupported frame", env.Type)
@@ -274,6 +302,13 @@ func (s *Serve) Prompt(id, content string) error {
 
 func (s *Serve) Interrupt() error {
 	return s.writeJSON(map[string]string{"type": "interrupt"})
+}
+
+func (s *Serve) MCPReconnect(server string) error {
+	return s.writeJSON(map[string]string{
+		"type":   "mcp_reconnect",
+		"server": server,
+	})
 }
 
 func (s *Serve) Shutdown() error {

@@ -172,6 +172,25 @@ is recorded and settles on the following `idle` with
 mid-turn settles the turn as a failure and retires the owner; the next prompt
 starts a new owner on the pinned session id. An unknown outcome is never
 retried automatically.
+- **MCP server status and reconnect.** After `ready`, an owner publishes
+`mcp_server_status` for each visible enabled MCP server; healthy (`ready`) and
+unstarted (`deferred`) servers stay quiet. An `unavailable` server adds one
+compact warning naming the safe server, reason, and optional configured hint,
+and repeated failures for the same server update that row instead of adding
+duplicates. `/mcp reconnect <server>` sends one explicit `mcp_reconnect` frame
+to the current ready owner only when its `ready` advertises `mcp_reconnect` and
+no request is already in flight; the warning shows `reconnecting…` while it
+runs, and a failed result leaves it visible. Success clears the warning and
+restores the server's tools for the next safe turn boundary. A rejected request
+shows `MCP reconnect rejected (<code>): <message>`. The REPL never sends
+reconnect automatically, runs a hint, handles OAuth, opens a browser, pauses a
+turn, or replays failed work; the hint is display-only. Status, pending
+requests, and warnings belong to the current owner and clear on recovery,
+retirement, or replacement. Without an advertised `mcp_reconnect`,
+`/mcp reconnect` sends nothing and explains external repair and restart;
+one-shot runs have no live status or reconnect, so repair the server
+externally and run again. A connection loss can arrive while the REPL is
+idle or a task is active; reconnecting does not pause or cancel the task.
 - **New session.** `/new` and `Ctrl+N` retire the owner with a `shutdown`
 frame, close its stdin, and wait for it to exit. The next prompt requests
 `--session new`. The old session remains resumable by its UUID through

@@ -103,7 +103,13 @@ owner (or `--session <uuid>` when resuming) and validates its `ready` frame.
 Each prompt is a `prompt` frame; the REPL correlates `prompt_accepted`,
 `queued`, `prompt_cancelled`, `serve_error`, and `task_start.prompt_id`, and
 renders the stream-json task records cake returns between `task_start` and
-`task_complete`.
+`task_complete`. An owner that advertises `mcp_reconnect` also publishes
+`mcp_server_status` for its visible enabled MCP servers: unavailable servers
+appear as one compact warning with the safe reason and repair hint, while
+healthy and deferred servers stay quiet. `/mcp reconnect <server>` explicitly
+retries one unavailable server on the current owner; recovery or owner
+retirement clears the warning. Older owners that do not advertise reconnect
+show external-repair-and-restart guidance instead.
 Assistant deltas append to one timeline item; a completed message reconciles
 it. Tool calls group with their outputs; hook denials, completion stats, and
 Cake's native compaction lifecycle become compact rows. `Ctrl+C` sends an
@@ -132,6 +138,7 @@ behavior: [sessions](docs/sessions.md).
 | --- | --- | --- | --- |
 | Sessions (`-resume`, `-fork`, `/sessions`) | fresh session | replay visible history, then resume or fork | [Sessions](docs/sessions.md) |
 | Live session owner (`serve --stdio`) | Cake build with `serve` | one owner per conversation; one-shot fallback otherwise | [Sessions](docs/sessions.md#live-session-owner) |
+| MCP server status and reconnect | live `serve` owner | warns on unavailable servers; explicit `/mcp reconnect <server>` | [Sessions](docs/sessions.md#live-session-owner) |
 | Cake native compaction | configured in Cake | compacts inside a run, including adaptive soft and mid-task scheduling | [Native compaction](docs/features.md#native-compaction) |
 | Prompt suggestions | off | offers `cake-suggest` output as ghost text | [Suggestions](docs/features.md#prompt-suggestions) |
 | Path watches | off | starts a turn when a file appears | [Watches](docs/features.md#path-watches) |
@@ -244,6 +251,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `/model [name]` | show or set the model for the next prompt; `default` clears it |
 | `/profile [name]` | show or set the profile for the next prompt; `default` clears it |
 | `/theme [mode]` | show or set the appearance: `auto`, `light`, or `dark`; forced modes set the terminal background and foreground; `auto` resets them, follows terminal light/dark changes, and re-detects on resume |
+| `/mcp reconnect <server>` | retry one unavailable MCP server on the current owner when it advertises `mcp_reconnect`; older owners and one-shot runs need external repair and restart |
 | `/clear` | clear the timeline (session state is kept) |
 
 Submitting a slash command other than `/new`, `/resume`, `/sessions`, and
@@ -253,7 +261,10 @@ Submitting a slash command other than `/new`, `/resume`, `/sessions`, and
 
 - Replay, the picker, the trust warning, and `serve` are optional cake
   surfaces. Older builds warn or fall back to one-shot runs and remain usable;
-  a long-lived owner holds its session lock until it exits.
+  a long-lived owner holds its session lock until it exits. MCP status and
+  reconnect require an owner that advertises `mcp_reconnect`; one-shot runs
+  have no live reconnect, so repair a failed server externally and restart or
+  run again.
 - Tool detail starts at intent only. `Ctrl+O` reveals arguments, truncated
   output, then full output. Results keep at most 1 MiB; truncated mode shows
   2,000 bytes.

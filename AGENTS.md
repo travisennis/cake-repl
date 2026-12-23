@@ -25,10 +25,18 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   internals. The one human-text exception is the exit-3 context-mismatch
   preflight marker that selects the one-shot `--fork` retry. Dispatch serve
   frames on `type` before validating: control frames (`ready`, `idle`,
-  `prompt_accepted`, `queued`, `prompt_cancelled`, `serve_error`) are serve
-  frames and never reach the stream-json record decoder, while unknown stream
-  types stay `Unknown` and unknown fields are ignored. Require a `cake-serve`
-  v1 `ready` with the `prompt_cancelled` feature. `-no-session` stays one-shot
+  `prompt_accepted`, `queued`, `prompt_cancelled`, `serve_error`,
+  `mcp_server_status`, `mcp_reconnect_result`) are serve frames and never reach
+  the stream-json record decoder, while unknown types stay `Unknown` and
+  unknown fields are ignored. Require a `cake-serve` v1 `ready` with the
+  `prompt_cancelled` feature. Publish only safe MCP server status fields
+  (server, state, reason, optional hint), coalesce repeated failures, keep
+  healthy or deferred servers quiet, and clear notices on recovery or owner
+  retirement. Send `mcp_reconnect` only on explicit user action to the current
+  owner when it advertises `mcp_reconnect`, at most one request at a time;
+  never request automatically, run a hint, handle OAuth, open a browser, pause
+  a turn, or replay work. Without reconnect support, explain external repair
+  and restart. `-no-session` stays one-shot
   and an initial `--fork` runs one-shot only for its first prompt; an older
   cake without `serve` (owner exits before `ready` with no fatal `serve_error`)
   or an unsupported `ready` disables serve and stays one-shot for the process.
@@ -85,7 +93,9 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   `docs/config.md`, and the guardrails.
 - **Slash commands and key bindings**, mirrored in `README.md` and `HelpText`.
   `/model` and `/profile` are idle-only, apply to the next prompt, and use
-  `default` to clear.
+  `default` to clear. `/mcp reconnect <server>` is the explicit MCP reconnect
+  action; it requires a live owner that advertises `mcp_reconnect` and never
+  starts or resumes a task.
 - **Session run-mode behavior**, mirrored in `docs/sessions.md` and the session
   guardrail, which prevents session hijack.
 - **Secrets**: raw stream content goes only to the debug log, written

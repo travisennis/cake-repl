@@ -40,6 +40,15 @@ the pinned session. A `Ctrl+C` before the owner's `ready` frame cancels the
 turn when the handshake ends or the owner exits, but a handshake that never
 completes keeps draining until `Ctrl+N` or `/exit` stops the owner.
 
+An owner that advertises `mcp_reconnect` publishes safe MCP server status and
+accepts an explicit `/mcp reconnect <server>` for one unavailable server with
+its preserved startup definition. Older owners and one-shot runs have no live
+status or reconnect: repair the server externally and restart or run again.
+Reconnect never changes configuration, environment, trust, or tool selection,
+and never rewrites a prompt, replays a tool call, handles OAuth, or opens a
+browser. One-shot failures keep their ordinary stderr output in the failure
+row.
+
 ## Tool detail and memory
 
 Tool detail starts at the intent level: each tool call shows only its header —

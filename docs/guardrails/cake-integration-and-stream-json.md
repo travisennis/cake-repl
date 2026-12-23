@@ -49,9 +49,10 @@ consumes cake events. This is the project's core external contract.
   `serve`, no `--output-format`, and exactly one `--session` value (`new` or the
   pinned UUID). Its stdout is NDJSON mixing serve control frames with the
   task-scoped stream-json records. Dispatch on `type` before validating:
-  `ready`, `idle`, `prompt_accepted`, `queued`, `prompt_cancelled`, and
-  `serve_error` decode as serve frames (the `cake-serve/1` contract) and are
-  never fed to the stream-json record decoder; every other `type` goes through
+  `ready`, `idle`, `prompt_accepted`, `queued`, `prompt_cancelled`,
+  `serve_error`, `mcp_server_status`, and `mcp_reconnect_result` decode as
+  serve frames (the `cake-serve/1` contract) and are never fed to the
+  stream-json record decoder; every other `type` goes through
   `ParseLine`, so unknown stream records still decode to `Unknown` and unknown
   fields are ignored. The `ready` frame must name protocol `cake-serve`, version
   1, a non-empty `session_id`, and a `features` array containing
@@ -66,7 +67,11 @@ consumes cake events. This is the project's core external contract.
   sending the prompt. Client
   frames are `{"type":"prompt","id":"pN","content":...}`,
   `{"type":"interrupt"}` (omit `keep_queue`; the REPL never queues a second
-  prompt), and `{"type":"shutdown"}` followed by closing stdin. Prompt ids
+  prompt), `{"type":"mcp_reconnect","server":...}` only on explicit user
+  action to the current ready owner when `ready.features` advertises
+  `mcp_reconnect`, and `{"type":"shutdown"}` followed by closing stdin. At
+  most one `mcp_reconnect` is in flight, and a nonfatal `serve_error` with
+  `request_type: "mcp_reconnect"` rejects that explicit action. Prompt ids
   are per owner and correlate `prompt_accepted`, `queued`, `prompt_cancelled`,
   `serve_error`, `task_start.prompt_id`, and `task_complete`; a validation
   error may omit `prompt_id` (Cake's current frame errors carry none for a
@@ -80,6 +85,17 @@ consumes cake events. This is the project's core external contract.
   `task_id` consistency is enforced, and
   `idle` closes the boundary with `success`, `error`, or `interrupted`. An
   interrupted `task_complete` renders as canceled, never as a task failure.
+  `mcp_server_status` publishes one visible enabled server's `server`, `state`,
+  safe `reason`, and optional configured `hint` after `ready` and on change,
+  including during an active task. Render only those fields: never server
+  stderr, credentials, or server-supplied text. `ready` and `deferred` stay
+  quiet, repeated failures for one server coalesce into one warning, and
+  recovery, owner retirement, or replacement clears it. `mcp_reconnect_result`
+  is the one terminal answer to the explicit request; a failed reconnect keeps
+  the warning visible and a successful one clears it. Without the
+  `mcp_reconnect` feature or a live owner, explain external repair and restart
+  and send no frame; never retry automatically, run a hint, handle OAuth, open
+  a browser, pause a turn, or replay work.
   `Ctrl+C` sends `interrupt` and keeps the owner; quit, `/new`, `Ctrl+N`, a
   retarget, and a `/model` or `/profile` change retire it with `shutdown`,
   close stdin, and cancel/kill after a three-second deadline. Prompts and
@@ -308,7 +324,14 @@ consumes cake events. This is the project's core external contract.
   no one-shot, the fallback one-shot starts only after the owner exits, a
   canceled handshake whose stopped owner lingers refuses the next prompt until
   exit, and an
-  older cake whose stderr lacks a known phrase still stays one-shot.
+  older cake whose stderr lacks a known phrase still stays one-shot. For the
+  serve MCP frames, drive a fake owner through status frames and explicit
+  reconnect: repeated and unchanged failures coalesce, a failed reconnect
+  remains visible, recovery clears the warning, one in-flight request rejects
+  a second, owner replacement clears pending state and cannot target the old
+  server, unknown frame types are ignored, an owner without `mcp_reconnect`
+  sends no request and explains external repair and restart, and one-shot
+  stderr still renders.
 - Validate serve control frames against Cake's published
   `docs/schemas/cake-serve-1.schema.json` and stream records against the
   vendored `internal/cake/schema/stream-json-1.schema.json` with an out-of-tree
@@ -346,8 +369,15 @@ consumes cake events. This is the project's core external contract.
   validation code while the prompt is sent and not yet accepted, or a
   rejection leaves the turn stuck.
 - **Feeding control frames to the stream decoder.** Dispatch on `type` first;
-  `ready`, `idle`, `prompt_accepted`, `queued`, `prompt_cancelled`, and
-  `serve_error` must never decode as `Unknown` or a record parse error.
+  `ready`, `idle`, `prompt_accepted`, `queued`, `prompt_cancelled`,
+  `serve_error`, `mcp_server_status`, and `mcp_reconnect_result` must never
+  decode as `Unknown` or a record parse error.
+- **Auto-reconnecting or leaking MCP state.** Never send `mcp_reconnect`
+  without an explicit user action and the advertised feature, never send a
+  second request while one is in flight, and never carry status, notices, or a
+  pending reconnect across an owner replacement. Display only the safe status
+  fields, coalesce duplicate failures, and keep healthy or deferred servers
+  quiet.
 - **Killing the owner on Ctrl+C.** Send `interrupt`; quit, new session, and
   retarget send `shutdown` and wait for the owner to exit instead of leaving
   two owners competing for one session lock.

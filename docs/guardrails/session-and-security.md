@@ -80,6 +80,20 @@ owns the invariants that walkthrough must not contradict.
   refused until it is reaped. The owner is registered with the process registry and suspend
   coordination, shares the detached child terminal boundary, and raw owner
   stdout lines go only to `-debug-log`.
+- **Live MCP status and reconnect are owner-scoped.** `mcp_server_status` and
+  `mcp_reconnect_result` decode as serve control frames and round only safe
+  server, state, reason, and optional configured hint fields; server stderr,
+  environment values, and credentials never reach notifications or logs added
+  by the REPL. Healthy (`ready`) and unstarted (`deferred`) servers stay quiet.
+  Unavailable servers coalesce per name into one warning. `/mcp reconnect
+  <server>` sends one `mcp_reconnect` frame only to the current ready owner
+  when its `ready` advertises `mcp_reconnect`, with at most one request in
+  flight; it never starts or pauses a task, runs a hint, handles OAuth, opens
+  a browser, or replays work. A nonfatal `serve_error` carrying
+  `request_type: "mcp_reconnect"` is shown as a rejection. Recovery clears the warning, and
+  owner retirement or replacement clears status, pending state, and notices so
+  a stale server or owner can never be targeted; an owner without the feature
+  explains external repair and restart and receives no frame.
 - **Prompt history is bounded and self-healing.** `-history-file` (when set)
   stores one JSONL record per submission — the `\x02` prefix, a JSON-encoded
   prompt, and a newline — keeps the file at `0o600` by creation, appends with
@@ -287,7 +301,8 @@ owns the invariants that walkthrough must not contradict.
   `/sessions`, `/model`, and `/profile` are rejected while a task is in flight
   or draining, with distinct in-flight and drain warnings, and while a retiring
   session owner is unreaped. Only `/session`,
-  `/help`, `/clear`, and `/exit` remain available during a run; the prompt and
+  `/help`, `/clear`, `/exit`, and `/mcp reconnect <server>` remain available
+  during a run; the prompt and
   retarget gates open only when the canceled child is reaped.
   **Serve retirement:** `/new`, `Ctrl+N`, a different `/resume` target, and a
   changed `/model` or `/profile` retire an owner with `shutdown`; `Ctrl+N` and
@@ -469,7 +484,13 @@ owns the invariants that walkthrough must not contradict.
   starts only after the owner exits, a canceled handshake holds the gate until
   its stopped owner is reaped, a mismatched `task_start`/`task_complete`
   session id fails the turn, the debug log holds raw owner stdout, and no
-  timeout leaves a live owner behind.
+  timeout leaves a live owner behind. For the MCP control frames, confirm
+  healthy and deferred statuses stay quiet, duplicate failures coalesce, an
+  explicit reconnect shows pending and keeps or clears the warning on failure
+  or recovery, a rejected reconnect shows its code, owner replacement clears
+  notices and pending state without targeting the old server, unknown frames
+  remain compatible, an owner without `mcp_reconnect` receives no request and
+  explains external repair and restart, and one-shot stderr remains visible.
 - For native compaction, verify success, failure, cancellation, and resume with
   offline streams, including start/end pairing, skipped/no-fit and failed
   outcomes, an interrupted start warning, a bare checkpoint estimate, and a
@@ -498,6 +519,12 @@ owns the invariants that walkthrough must not contradict.
   retargets until a retiring owner is reaped so two owners never race for one
   session lock; a canceled handshake whose owner is stopped keeps the owner
   tracked until it is reaped rather than clearing it early.
+- **Sending or retaining a stale MCP reconnect.** Never send `mcp_reconnect`
+  without explicit user action and the advertised feature, never send a second
+  request while one is in flight, and clear status, notices, and pending state
+  when the owner retires or is replaced. Show only safe status fields; never
+  surface server stderr, environment values, or credentials in notifications
+  or new log lines.
 - **Sending a prompt to a rejected owner.** Validate `ready` protocol, version,
   `features`, `resumed`/`session_id`, and canonical `cwd` before the first
   prompt; an identity or cwd mismatch retires the owner without sending a

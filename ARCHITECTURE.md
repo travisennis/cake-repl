@@ -38,7 +38,8 @@ It communicates only through:
   fallback path),
 - `cake <shared flags> serve --session new|<uuid> --stdio` (long-lived
   conversation owner: NDJSON serve control frames plus task-scoped stream-json
-  records, with `prompt`, `interrupt`, and `shutdown` client frames),
+  records, with `prompt`, `interrupt`, `mcp_reconnect`, and `shutdown` client
+  frames),
 - `cake --output-format stream-json replay <uuid>` for read-only transcript
   hydration of a resume target or a fork source,
 - `cake sessions list --json` for read-only session listing (versioned JSON
@@ -105,6 +106,7 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   update.go              Event/key/command handling (the Update loop).
   session.go             sessionState: pure run-mode state machine.
   serve.go               Session owner lifecycle: handshake validation, prompt correlation, interrupt, fallback, retirement.
+  mcp.go                 Owner-scoped MCP server status warnings, coalescing, and explicit reconnect action.
   native_compaction.go   Native in-run compaction lifecycle and estimate rendering.
   commands.go            Slash-command parsing + HelpText.
   completion.go          Tab completion for slash commands.
@@ -158,7 +160,13 @@ best-effort stdout emitter. Keep it that way.
   and is never retried automatically; a fatal error or startup failure before
   the prompt is sent follows the one-shot fallback. The owner is
   registered with the process registry and suspend coordination, and its raw
-  stdout lines go only to the debug log.
+  stdout lines go only to the debug log. Owner-scoped `mcp_server_status` and
+  `mcp_reconnect_result` frames publish only safe server, state, reason, and
+  optional hint fields: healthy and deferred servers stay quiet, unavailable
+  servers coalesce into one warning per server, and notices clear on recovery
+  or owner retirement. `mcp_reconnect` is sent only by an explicit user action
+  to a current ready owner that advertises it, at most one request at a time,
+  and never pauses a turn or replays work.
 - **Forward-compatible decoding.** Unknown event types decode to `Unknown` and
   unknown fields are ignored, so a newer cake never breaks the stream. Malformed
   lines surface as synthetic `ParseError` events; the stream keeps flowing. The

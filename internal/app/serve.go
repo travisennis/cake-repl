@@ -26,6 +26,11 @@ type serveState struct {
 	options         cake.ServeOptions
 	turn            *serveTurn
 	promptSeq       uint64
+	mcpReconnect    bool
+	mcpServers      map[string]mcpServerStatus
+	mcpNotices      map[string]noticeID
+	mcpPending      string
+	mcpPendingNote  noticeID
 }
 
 type serveTurn struct {
@@ -318,6 +323,7 @@ func (m *Model) retireServe() {
 		return
 	}
 	m.serve.stopping = true
+	m.clearServeMCP(m.serve)
 	if m.serve.client != nil {
 		if err := m.serve.client.Shutdown(); err != nil {
 			m.logDebug("serve shutdown write: " + err.Error())
@@ -330,6 +336,7 @@ func (m *Model) stopServeOwner() {
 		return
 	}
 	m.serve.stopping = true
+	m.clearServeMCP(m.serve)
 	if m.serve.client != nil {
 		m.serve.client.Cancel()
 	}
@@ -416,6 +423,12 @@ func (m *Model) handleServeEvent(ev cake.Event) tea.Cmd {
 		return nil
 	case cake.ServeError:
 		return m.handleServeError(serve, e)
+	case cake.ServeMCPServerStatus:
+		m.handleMCPServerStatus(serve, e)
+		return nil
+	case cake.ServeMCPReconnectResult:
+		m.handleMCPReconnectResult(serve, e)
+		return nil
 	case cake.ServeIdle:
 		return m.handleServeIdle(serve, e)
 	default:
@@ -481,6 +494,7 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 
 	serve.ready = true
 	serve.sessionID = e.SessionID
+	serve.mcpReconnect = hasServeFeature(e.Features, mcpReconnectFeature)
 	m.logDebug(fmt.Sprintf("serve ready: protocol=%s version=%d resumed=%v session=%s features=%s", e.Protocol, e.Version, e.Resumed, e.SessionID, strings.Join(e.Features, ",")))
 	if turn == nil || turn.settled {
 		return withTrust(nil)
@@ -590,6 +604,10 @@ func (m *Model) handleServeError(serve *serveState, e cake.ServeError) tea.Cmd {
 	if m.serveTurnStale(serve, turn) || serve.stopping || m.exiting() {
 		m.abandonServeTurn(turn)
 		m.retireServe()
+		return nil
+	}
+	if !e.Fatal && isMCPReconnectError(e) {
+		m.handleMCPReconnectError(serve, e)
 		return nil
 	}
 	text := fmt.Sprintf("cake serve error (%s): %s", e.Code, e.Message)
@@ -853,6 +871,7 @@ func (m Model) handleServeDone(msg serveDoneMsg) (tea.Model, tea.Cmd) {
 	}
 	serve := m.serve
 	m.serve = nil
+	m.clearServeMCP(serve)
 	turn := serve.turn
 	if turn == nil && (m.runOp.active() || m.runOp.draining()) {
 		m.runOp.cancelFn = nil

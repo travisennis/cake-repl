@@ -89,11 +89,15 @@ commands or help text (`internal/app/commands.go`), key bindings
   behavior-preserving.
 - **Slash commands.** `/help`, `/exit` `/quit` `/q`, `/new`, `/resume <uuid>`,
   `/sessions`, `/session [copy]`, `/model [<name>|default]`,
-  `/profile [<name>|default]`, `/theme [auto|light|dark]`, `/clear`. Keep
-  parsing, behavior, and names stable. `/new`, `/resume`, `/sessions`, `/model`,
-  and `/profile` require an idle REPL (no live or draining run or replay);
-  `Ctrl+N` remains the cancel-and-reset operation during an active run or
-  hydration, and `/exit` cancels either before exiting. `/model` and `/profile`
+  `/profile [<name>|default]`, `/theme [auto|light|dark]`,
+  `/mcp reconnect <server>`, `/clear`. Keep parsing, behavior, and names stable.
+  `/new`, `/resume`, `/sessions`, `/model`, and `/profile` require an idle REPL
+  (no live or draining run or replay); `Ctrl+N` remains the cancel-and-reset
+  operation during an active run or hydration, and `/exit` cancels either
+  before exiting. `/mcp reconnect <server>` is available while idle or during
+  a task; it sends at most one explicit reconnect request to the current ready
+  owner when it advertises `mcp_reconnect`, never queues or retries, and never
+  starts, pauses, or resumes a turn. `/model` and `/profile`
   omit the argument to show the current value, take one name to set it for the
   next prompt, and take `default` to clear it; an empty quoted argument is
   invalid. `/theme` works while idle or busy and never restarts the session or
@@ -470,9 +474,18 @@ renders it in plain text like every other surface.
   hint `Ctrl+C exit` and title marker `[stopping]`, and prompts and retargets
   are refused until it exits. Live compaction rows and
   their elapsed suffix follow the rules above; diagnostics stay in the debug
-  log and summary text is never rendered. Fallback to one-shot is silent, and
-  the fallback turn's answer renders normally. `-no-color` keeps all of these
-  readable.
+  log and summary text is never rendered. MCP server status is quiet for
+  `ready` and `deferred`; an `unavailable` server renders one warning
+  `MCP server "<name>" unavailable (<reason>) · <hint> · /mcp reconnect <name>`
+  (or the external-repair-and-restart wording when the owner does not
+  advertise `mcp_reconnect`) containing only the safe server, state, reason,
+  and optional hint from the control frame. Repeated failures for one server
+  coalesce into that row; an explicit request appends ` · reconnecting…`, a
+  failed reconnect stays visible, and recovery or owner retirement clears it.
+  A rejected `mcp_reconnect` appends `MCP reconnect rejected (<code>): <message>`;
+  no request is sent without a live ready owner and the advertised feature.
+  Fallback to one-shot is silent, and the fallback turn's answer renders
+  normally. `-no-color` keeps all of these readable.
 - **Terminal status reports.** On a terminal, cake-repl emits OSC 7501
   Program Status Protocol revision 0.4 root records with `app=cake-repl` on
   every report, no `id`, `state` first, and `ESC \` termination: `idle` once at
@@ -532,7 +545,12 @@ renders it in plain text like every other surface.
 - For live-session output, drive a fake serve engine through tmux and capture
   the idle/working/stopping states, a queued row, a rejected prompt, an
   interrupted turn, a mid-turn owner exit, and a compaction row with elapsed;
-  confirm summary text never renders and `-no-color` stays readable.
+  confirm summary text never renders and `-no-color` stays readable. Include
+  MCP status frames: healthy or deferred servers stay quiet, repeated
+  failures coalesce, explicit reconnect shows pending and either keeps the
+  warning on failure or clears it on recovery, a rejected reconnect renders
+  its code, owner replacement clears pending and warning state, and an older
+  owner explains external repair and restart without sending a frame.
 - For UI/output changes, capture a terminal screenshot for the handoff with the
   [`drive-tui`](../../.agents/skills/drive-tui/SKILL.md) skill: it launches the
   built binary in a headless tmux pane, so the procedure is repeatable.
@@ -586,7 +604,11 @@ renders it in plain text like every other surface.
   interrupted turn is `canceled` not `task failed`, an owner exit is a failure
   row, and a stopping owner shows `stopping session` with `Ctrl+C exit` once no
   draining task state is showing. Keep
-  compaction elapsed on the outcome row and diagnostics in the debug log.
+  compaction elapsed on the outcome row and diagnostics in the debug log. MCP
+  warnings use only safe server/state/reason/hint text, coalesce per server,
+  show the pending indicator while an explicit request is in flight, clear on
+  recovery or owner replacement, and never advertise or send reconnect without
+  the advertised feature.
 - **Docs drift.** Flags and config behavior must agree across `README.md`,
   `docs/config.md`, `docs/features.md`, this guardrail, and `AGENTS.md`. Slash
   commands and key bindings must agree across `README.md`, the `HelpText`

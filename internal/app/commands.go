@@ -19,6 +19,7 @@ const (
 	CmdTheme
 	CmdClear
 	CmdSessions
+	CmdMCP
 )
 
 type Command struct {
@@ -39,6 +40,7 @@ var commandTable = []struct {
 	{"/model", CmdModel},
 	{"/profile", CmdProfile},
 	{"/theme", CmdTheme},
+	{"/mcp", CmdMCP},
 	{"/clear", CmdClear},
 	{"/quit", CmdExit},
 	{"/q", CmdExit},
@@ -99,6 +101,14 @@ func ParseCommand(input string) (cmd Command, ok bool, err error) {
 					return Command{}, true, err
 				}
 				return Command{Kind: CmdTheme, Arg: string(mode)}, true, nil
+			case CmdMCP:
+				if len(args) != 2 || !strings.EqualFold(args[0], "reconnect") {
+					return Command{}, true, fmt.Errorf("usage: /mcp reconnect <server>")
+				}
+				if !validMCPServerName(args[1]) {
+					return Command{}, true, fmt.Errorf("invalid MCP server name: %s", args[1])
+				}
+				return Command{Kind: CmdMCP, Arg: args[1]}, true, nil
 			default:
 				return Command{Kind: entry.kind}, true, nil
 			}
@@ -156,6 +166,10 @@ commands
   /theme [mode]    show or set appearance: auto, light, or dark
                    (light/dark set the terminal colors; auto resets them, follows
                    terminal light/dark changes, and re-detects on resume)
+  /mcp reconnect <server>
+                   retry an unavailable MCP server on the current owner
+                   (the warning names the server and any repair hint; owners
+                   without reconnect need an external repair and restart)
   /clear           clear the timeline (session state is kept)
 
   /new, /resume, /sessions, /model, and /profile require an idle REPL

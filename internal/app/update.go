@@ -743,6 +743,9 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 		next, cmd := m.openSessionBrowser()
 		return next, cmd
 
+	case CmdMCP:
+		return m.reconnectMCP(cmd.Arg)
+
 	case CmdSession:
 		if cmd.Arg == "copy" {
 			return m.copySessionID()
