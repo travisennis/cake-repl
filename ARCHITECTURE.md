@@ -103,7 +103,7 @@ internal/programstatus/  OSC 7501 record formatting and ordered, TTY-gated emiss
 internal/app/            Bubble Tea state machine (the REPL itself).
   model.go               Model struct, layout, viewport wiring.
   composer.go            Composer scroll window: wrapped-row measurement, cursor follow, and crop.
-  timeline.go            Timeline owner: items, cached rendered rows, cap trim, invalidate, dirty state.
+  timeline.go            Timeline owner: items, cached rendered rows and flat lines, cap trim, invalidate, scroll window, dirty state.
   update.go              Event/key/command handling (the Update loop).
   session.go             sessionState: pure run-mode state machine.
   serve.go               Session owner lifecycle: handshake validation, prompt correlation, interrupt, fallback, retirement.
@@ -223,9 +223,13 @@ best-effort stdout emitter. Keep it that way.
   known, `len(rendered) == len(items)`. Width changes and resolved appearance
   changes rebuild every cached row through the timeline-owned invalidation
   path; `/clear` and a new session drop both slices; a global tool-output mode
-  change re-renders only tool rows. The viewport is a separate widget that
-  receives the joined payload once per Update. Rendering itself stays in
-  side-effect-free `internal/ui`, which takes data in and returns strings.
+  change re-renders only tool rows. Timeline also owns the flattened line
+  cache, the viewport scroll offset, and follow-bottom state; the viewport is
+  a separate renderer that receives only an owned copy of the visible window,
+  including on height/width changes. `PgUp`/`PgDn` and vertical wheel scrolling
+  move that owner offset, while a shift-wheel still falls back to the
+  viewport. Rendering itself stays in side-effect-free `internal/ui`, which
+  takes data in and returns strings.
 - **Composer scrolling is app-owned.** `internal/app/composer.go` keeps the
   textarea tall enough to render every display row and crops the visible window
   itself, so the wheel moves the composer window without moving the text cursor.

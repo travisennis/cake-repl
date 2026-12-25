@@ -33,6 +33,8 @@ func (m *Model) removeNotice(id noticeID) bool {
 type timeline struct {
 	items    []ui.Item
 	rendered []string
+	lines    []string
+	starts   []int
 	width    int
 	dirty    bool
 }
@@ -45,7 +47,9 @@ func (t *timeline) append(it ui.Item, maxItems int, render timelineRenderer) int
 		t.trimFront(trimmed)
 	}
 	if t.width > 0 {
-		t.rendered = append(t.rendered, render(it, t.width))
+		rendered := render(it, t.width)
+		t.rendered = append(t.rendered, rendered)
+		t.appendRowLines(rendered)
 		t.dirty = true
 	}
 	return trimmed
@@ -74,6 +78,7 @@ func (t *timeline) insert(idx int, it ui.Item, maxItems int, render timelineRend
 		t.rendered = append(t.rendered, "")
 		copy(t.rendered[idx+1:], t.rendered[idx:])
 		t.rendered[idx] = rendered
+		t.rebuildLines()
 		t.dirty = true
 	}
 	return trimmed
@@ -92,6 +97,7 @@ func (t *timeline) remove(idx int) bool {
 		copy(rendered, t.rendered[:idx])
 		copy(rendered[idx:], t.rendered[idx+1:])
 		t.rendered = rendered
+		t.rebuildLines()
 		t.dirty = true
 	}
 	return true
@@ -108,9 +114,27 @@ func (t *timeline) trimFront(over int) {
 	copy(items, t.items[over:])
 	t.items = items
 	if t.width > 0 {
-		rendered := make([]string, len(t.rendered)-over)
-		copy(rendered, t.rendered[over:])
-		t.rendered = rendered
+		if over < len(t.rendered) {
+			rendered := make([]string, len(t.rendered)-over)
+			copy(rendered, t.rendered[over:])
+			t.rendered = rendered
+		} else {
+			t.rendered = nil
+		}
+		if over < len(t.starts) {
+			cutoff := t.starts[over]
+			lines := make([]string, len(t.lines)-cutoff)
+			copy(lines, t.lines[cutoff:])
+			t.lines = lines
+			starts := make([]int, len(t.starts)-over)
+			for i := range starts {
+				starts[i] = t.starts[over+i] - cutoff
+			}
+			t.starts = starts
+		} else {
+			t.lines = nil
+			t.starts = nil
+		}
 		t.dirty = true
 	}
 }
@@ -119,7 +143,14 @@ func (t *timeline) rerender(idx int, render timelineRenderer) {
 	if t.width == 0 || idx < 0 || idx >= len(t.items) {
 		return
 	}
-	t.rendered[idx] = render(t.items[idx], t.width)
+	rendered := render(t.items[idx], t.width)
+	t.rendered[idx] = rendered
+	if idx == len(t.rendered)-1 && len(t.starts) == len(t.rendered) {
+		start := t.starts[idx]
+		t.lines = append(t.lines[:start], strings.Split(rendered, "\n")...)
+	} else {
+		t.rebuildLines()
+	}
 	t.dirty = true
 }
 
@@ -132,6 +163,7 @@ func (t *timeline) rerenderTools(render timelineRenderer) {
 			t.rendered[i] = render(it, t.width)
 		}
 	}
+	t.rebuildLines()
 	t.dirty = true
 }
 
@@ -143,6 +175,8 @@ func (t *timeline) resize(width int, render timelineRenderer) {
 func (t *timeline) invalidate(render timelineRenderer) {
 	if t.width == 0 || len(t.items) == 0 {
 		t.rendered = nil
+		t.lines = nil
+		t.starts = nil
 		if t.width > 0 {
 			t.dirty = true
 		}
@@ -152,19 +186,65 @@ func (t *timeline) invalidate(render timelineRenderer) {
 	for _, it := range t.items {
 		t.rendered = append(t.rendered, render(it, t.width))
 	}
+	t.rebuildLines()
 	t.dirty = true
 }
 
 func (t *timeline) clear() {
 	t.items = nil
 	t.rendered = nil
+	t.lines = nil
+	t.starts = nil
 	if t.width > 0 {
 		t.dirty = true
 	}
 }
 
-func (t *timeline) content() string {
-	return strings.Join(t.rendered, "\n\n")
+func (t *timeline) appendRowLines(rendered string) {
+	if len(t.lines) > 0 {
+		t.lines = append(t.lines, "")
+	}
+	t.starts = append(t.starts, len(t.lines))
+	t.lines = append(t.lines, strings.Split(rendered, "\n")...)
+}
+
+func (t *timeline) rebuildLines() {
+	if t.width == 0 || len(t.rendered) == 0 {
+		t.lines = nil
+		t.starts = nil
+		return
+	}
+	lines := make([]string, 0, len(t.rendered)+8)
+	starts := make([]int, len(t.rendered))
+	for i, rendered := range t.rendered {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		starts[i] = len(lines)
+		lines = append(lines, strings.Split(rendered, "\n")...)
+	}
+	t.lines = lines
+	t.starts = starts
+}
+
+func (t *timeline) totalLines() int {
+	return len(t.lines)
+}
+
+func (t *timeline) window(offset, height int) []string {
+	if height <= 0 || len(t.lines) == 0 {
+		return nil
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= len(t.lines) {
+		return nil
+	}
+	end := min(len(t.lines), offset+height)
+	out := make([]string, end-offset)
+	copy(out, t.lines[offset:end])
+	return out
 }
 
 func (t *timeline) takeDirty() bool {

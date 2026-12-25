@@ -154,6 +154,8 @@ type Model struct {
 	composerScroll          int
 	composerCursor          int
 	timeline                timeline
+	timelineOffset          int
+	timelineFollowBottom    bool
 	noticeSeq               uint64
 	streamingAssistantID    uint64
 	streamingAssistantText  []byte
@@ -238,21 +240,22 @@ func New(cfg Config) Model {
 	}
 
 	m := Model{
-		cfg:              cfg,
-		theme:            th,
-		themeMode:        themeMode,
-		themeBackground:  cloneRGB(cfg.Background),
-		themeNotifyState: themeNotifyState,
-		themeForced:      themeMode == ThemeLight || themeMode == ThemeDark,
-		keys:             defaultKeyMap(),
-		input:            input,
-		spin:             spin,
-		sessionList:      newSessionList(th.Appearance),
-		sessionListDone:  map[uint64]chan struct{}{},
-		pendingCalls:     map[string]*ui.ToolBlock{},
-		toolOutputMode:   ui.ToolOutputIntent,
-		session:          newSessionState(cfg.InitialMode, cfg.ResumeID),
-		status:           initialProgramStatusState(),
+		cfg:                  cfg,
+		timelineFollowBottom: true,
+		theme:                th,
+		themeMode:            themeMode,
+		themeBackground:      cloneRGB(cfg.Background),
+		themeNotifyState:     themeNotifyState,
+		themeForced:          themeMode == ThemeLight || themeMode == ThemeDark,
+		keys:                 defaultKeyMap(),
+		input:                input,
+		spin:                 spin,
+		sessionList:          newSessionList(th.Appearance),
+		sessionListDone:      map[uint64]chan struct{}{},
+		pendingCalls:         map[string]*ui.ToolBlock{},
+		toolOutputMode:       ui.ToolOutputIntent,
+		session:              newSessionState(cfg.InitialMode, cfg.ResumeID),
+		status:               initialProgramStatusState(),
 		turn: turnSelection{
 			Model:           cfg.Model,
 			Profile:         cfg.Profile,
@@ -699,14 +702,35 @@ func (m *Model) syncViewport() {
 	if !m.timeline.takeDirty() {
 		return
 	}
-	atBottom := m.viewport.AtBottom()
-	yOffset := m.viewport.YOffset()
-	m.viewport.SetContent(m.timeline.content())
-	if atBottom {
-		m.viewport.GotoBottom()
-	} else {
-		m.viewport.SetYOffset(yOffset)
+	m.syncTimelineWindow()
+}
+
+func (m *Model) syncTimelineWindow() {
+	if !m.ready {
+		return
 	}
+	height := m.viewport.Height()
+	maxOffset := max(0, m.timeline.totalLines()-height)
+	if m.timelineFollowBottom {
+		m.timelineOffset = maxOffset
+	} else {
+		m.timelineOffset = max(0, min(m.timelineOffset, maxOffset))
+	}
+	m.timelineFollowBottom = m.timelineOffset >= maxOffset
+	m.viewport.SetContentLines(m.timeline.window(m.timelineOffset, height))
+	m.viewport.SetYOffset(0)
+}
+
+func (m *Model) scrollTimeline(delta int) {
+	if !m.ready {
+		return
+	}
+	height := m.viewport.Height()
+	maxOffset := max(0, m.timeline.totalLines()-height)
+	m.timelineOffset = max(0, min(m.timelineOffset+delta, maxOffset))
+	m.timelineFollowBottom = m.timelineOffset >= maxOffset
+	m.viewport.SetContentLines(m.timeline.window(m.timelineOffset, height))
+	m.viewport.SetYOffset(0)
 }
 
 func (m *Model) layout() {
@@ -730,18 +754,24 @@ func (m *Model) layout() {
 		m.viewport = viewport.New(viewport.WithWidth(frameWidth), viewport.WithHeight(vpHeight))
 		m.ready = true
 		m.timeline.resize(frameWidth, m.renderTimelineItem)
+		m.timelineOffset = 0
+		m.timelineFollowBottom = true
+		m.syncTimelineWindow()
 		return
 	}
 
-	atBottom := m.viewport.AtBottom()
+	oldHeight := m.viewport.Height()
+	oldLines := m.timeline.totalLines()
 	m.viewport.SetHeight(vpHeight)
 	if m.viewport.Width() != frameWidth {
 		m.viewport.SetWidth(frameWidth)
+		m.timelineFollowBottom = m.timelineOffset >= max(0, oldLines-vpHeight)
 		m.timeline.resize(frameWidth, m.renderTimelineItem)
+		m.syncTimelineWindow()
 		return
 	}
-	if atBottom {
-		m.viewport.GotoBottom()
+	if oldHeight != vpHeight {
+		m.syncTimelineWindow()
 	}
 }
 
