@@ -149,14 +149,16 @@ type Model struct {
 	height int
 	ready  bool
 
-	input                textarea.Model
-	viewport             viewport.Model
-	composerScroll       int
-	composerCursor       int
-	timeline             timeline
-	noticeSeq            uint64
-	streamingAssistantID uint64
-	spin                 spinner.Model
+	input                   textarea.Model
+	viewport                viewport.Model
+	composerScroll          int
+	composerCursor          int
+	timeline                timeline
+	noticeSeq               uint64
+	streamingAssistantID    uint64
+	streamingAssistantText  []byte
+	streamingAssistantDirty bool
+	spin                    spinner.Model
 
 	runOp  pendingOperation
 	run    *cake.Run
@@ -480,7 +482,7 @@ func (m *Model) itemIndexByID(id uint64) int {
 	if id == 0 {
 		return -1
 	}
-	for i := range m.timeline.items {
+	for i := len(m.timeline.items) - 1; i >= 0; i-- {
 		if m.timeline.items[i].ID == id {
 			return i
 		}
@@ -501,6 +503,33 @@ func (m *Model) assistantItemIndexByProviderID(id string) int {
 	return -1
 }
 
+func (m *Model) resetAssistantStream() {
+	m.streamingAssistantID = 0
+	m.streamingAssistantText = nil
+	m.streamingAssistantDirty = false
+}
+
+func (m *Model) flushAssistantStream() {
+	if !m.streamingAssistantDirty {
+		return
+	}
+	m.streamingAssistantDirty = false
+	idx := m.itemIndexByID(m.streamingAssistantID)
+	if idx < 0 || m.timeline.items[idx].Kind != ui.KindAssistant {
+		m.resetAssistantStream()
+		return
+	}
+	m.timeline.items[idx].Text = string(m.streamingAssistantText)
+	m.rerenderItem(idx)
+}
+
+func (m *Model) endAssistantStream() {
+	m.flushAssistantStream()
+	m.streamingAssistantID = 0
+	m.streamingAssistantText = nil
+	m.streamingAssistantDirty = false
+}
+
 func (m *Model) appendAssistantDelta(id, delta string) {
 	if delta == "" {
 		return
@@ -516,18 +545,29 @@ func (m *Model) appendAssistantDelta(id, delta string) {
 		}
 	}
 	if idx < 0 {
+		if m.streamingAssistantDirty {
+			m.flushAssistantStream()
+		}
 		itemID := m.nextTimelineID()
 		m.streamingAssistantID = itemID
-		m.appendItem(ui.Item{ID: itemID, Kind: ui.KindAssistant, Text: delta, ProviderID: id})
+		m.streamingAssistantText = append(m.streamingAssistantText[:0], delta...)
+		m.streamingAssistantDirty = false
+		m.appendItem(ui.Item{ID: itemID, Kind: ui.KindAssistant, Text: string(m.streamingAssistantText), ProviderID: id})
 		return
 	}
 	it := &m.timeline.items[idx]
-	it.Text += delta
+	if m.streamingAssistantID != it.ID {
+		if m.streamingAssistantDirty {
+			m.flushAssistantStream()
+		}
+		m.streamingAssistantText = append(m.streamingAssistantText[:0], it.Text...)
+		m.streamingAssistantID = it.ID
+	}
+	m.streamingAssistantText = append(m.streamingAssistantText, delta...)
+	m.streamingAssistantDirty = true
 	if it.ProviderID == "" {
 		it.ProviderID = id
 	}
-	m.streamingAssistantID = it.ID
-	m.rerenderItem(idx)
 }
 
 func (m *Model) finishAssistantStream(id, content string) bool {
@@ -550,7 +590,7 @@ func (m *Model) finishAssistantStream(id, content string) bool {
 		m.rerenderItem(idx)
 	}
 	if m.streamingAssistantID == itemID {
-		m.streamingAssistantID = 0
+		m.resetAssistantStream()
 	}
 	return true
 }
@@ -561,13 +601,13 @@ func (m *Model) abortAssistantStream(id string) {
 		idx = m.itemIndexByID(m.streamingAssistantID)
 	}
 	if idx < 0 {
-		m.streamingAssistantID = 0
+		m.resetAssistantStream()
 		return
 	}
 	itemID := m.timeline.items[idx].ID
 	m.removeItemAt(idx)
 	if m.streamingAssistantID == itemID {
-		m.streamingAssistantID = 0
+		m.resetAssistantStream()
 	}
 }
 
@@ -655,6 +695,7 @@ func (m *Model) rerenderToolItems() {
 }
 
 func (m *Model) syncViewport() {
+	m.flushAssistantStream()
 	if !m.timeline.takeDirty() {
 		return
 	}
