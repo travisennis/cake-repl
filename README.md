@@ -23,7 +23,8 @@ cake-repl
 - The footer shows the project, model, and context usage as space permits.
   Use `/session` for session IDs and detailed completion stats.
 - `Ctrl+C` interrupts the active turn without closing the session owner;
-  `/new` or `Ctrl+N` retires the owner and starts a fresh session.
+  `/new` or `Ctrl+N` retires the owner and starts a fresh session. On a clean
+  non-`master` Git worktree, `Ctrl+N` first asks whether to switch to `master`.
 - `-resume` and `-fork` replay visible history; `/sessions` browses this
   directory's past sessions.
 - `-inline` keeps terminal history above the REPL; the default alternate screen
@@ -229,7 +230,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `Tab` | complete slash commands |
 | `Ctrl+S` | insert a shown suggestion when the input is empty; otherwise submit the prompt |
 | `Ctrl+C` | cancel a running task; cancel hydration and exit; quit when idle |
-| `Ctrl+N` | start a new session (cancels a running task or hydration) |
+| `Ctrl+N` | start a new session (cancels a running task or hydration); from a clean non-`master` Git worktree, asks first: `y` switch to `master`, `n` stay on the current branch, `Esc` cancel |
 | `Ctrl+U` | clear input |
 | `Ctrl+O` | cycle tool detail (starts intent only): arguments / truncated output / full output |
 | `Ctrl+Y` | copy the last assistant response (markdown) to the clipboard |

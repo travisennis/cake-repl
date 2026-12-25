@@ -62,6 +62,15 @@ func (m Model) browserView() string {
 }
 
 func (m Model) statusLineFor(p presentation) string {
+	if m.gitConfirm.active() {
+		return ui.ConfirmLine(m.theme, m.frameWidth(), m.gitConfirm.question(), gitConfirmHint)
+	}
+	if m.gitSwitch.active() {
+		return ui.ConfirmLine(m.theme, m.frameWidth(), "switching to master…", "")
+	}
+	if m.gitCheck.active() {
+		return ui.ConfirmLine(m.theme, m.frameWidth(), "checking git worktree…", "")
+	}
 	mode := ""
 	switch {
 	case m.cfg.NoSession:

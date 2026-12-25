@@ -159,7 +159,26 @@ commands or help text (`internal/app/commands.go`), key bindings
   the viewport widget receives only an owned copy of the visible lines, so
   scrolling never hands it the full transcript. `Ctrl+C` cancels a running task,
   cancels hydration and exits, and quits only when idle; `Ctrl+N` cancels a run
-  or hydration and starts a new session. A canceled run remains
+  or hydration and starts a new session. Before resetting, `Ctrl+N` runs a
+  cancellable, bounded Git check of the active working directory (the same
+  external `git` contract as the app's other helpers, never through cake). For
+  a clean worktree whose branch is not `master` (detached HEAD included), with
+  a local `master` branch and no merge, rebase, cherry-pick, revert, or bisect
+  in progress, it opens a modal status-line question instead of resetting at
+  once: `y` switches with a local `git switch master` and then applies the
+  new-session reset, `n` applies the reset on the current branch, and `Esc`
+  cancels `Ctrl+N` leaving the session and any active task or hydration
+  untouched. Other keys and paste are swallowed while the question is open.
+  Ineligible checks and errors fall back to the ordinary reset; a cwd change
+  during the check re-runs it. A pending check keeps the
+  running task or hydration alive, ignores suggestion and watch starts, and is
+  canceled by `Ctrl+C`, `Esc`, or `Ctrl+S` with a draft or shown suggestion
+  (that key then does its ordinary action); other typing
+  proceeds. Accepting `y` while busy cancels and waits for the active run,
+  serve owner, or replay child before switching, re-checks eligibility, and
+  keeps the current session (with the error) when the switch is refused or
+  fails. Prompt submission and retargeting are gated while a switch is pending.
+  `/new` never runs this check. A canceled run remains
   resource-busy until its result is settled. While the `/sessions` browser is open its keys are modal:
   `Up`/`Down`, `PgUp`/`PgDn`, and `Home`/`End` move the selection, `Enter`
   resumes the highlighted session, and `Esc`, `q`, or `Ctrl+C` close it.
@@ -369,7 +388,14 @@ renders it in plain text like every other surface.
   `Ctrl+C exit` while a session owner is stopping (`stopping session`);
   `Ctrl+C exit · Ctrl+N new session` during history hydration; the browser's
   move, resume, and close keys while it is open; and a wait notice while
-  exiting. While the TUI is running, the terminal
+  exiting. During the `Ctrl+N` Git check the status line reads
+  `checking git worktree…`; the modal branch question replaces the metadata
+  with `branch <name> is clean — switch to master for the new session?`
+  (`detached HEAD is clean — …` when detached) and the right-aligned
+  `y switch · n stay · esc cancel`; while a switch is pending it reads
+  `switching to master…`. Those status lines are sanitized single-line text
+  that truncate the question before the key hints and render plain under
+  `-no-color`. While the TUI is running, the terminal
   title is `cake: <working directory>`, using the directory
   selected by `-cwd` or the startup directory by default, with the home
   directory prefix shortened to `~`.

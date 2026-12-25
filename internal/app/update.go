@@ -128,6 +128,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncViewport()
 		return m, nil
 
+	case gitCheckedMsg:
+		next, cmd := m.handleGitChecked(msg)
+		model := next.(Model)
+		model.syncViewport()
+		return model, cmd
+
+	case gitSwitchDoneMsg:
+		next, cmd := m.handleGitSwitchDone(msg)
+		model := next.(Model)
+		model.syncViewport()
+		return model, cmd
+
 	case watchTickMsg:
 		return m.handleWatchTick()
 
@@ -295,6 +307,13 @@ func (m Model) quit() (Model, tea.Cmd) {
 	} else {
 		statusCmd = m.cancelRun()
 	}
+	if m.gitCheck.cancel != nil {
+		m.gitCheck.cancel()
+	}
+	if m.gitSwitch.cancel != nil {
+		m.gitSwitch.cancel()
+	}
+	m.gitConfirm = gitConfirmState{}
 	m.cancelReplay()
 	m.clearSuggestion()
 	m.cancelSessionList()
@@ -318,7 +337,8 @@ func (m Model) maybeQuit() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.runBusy() || m.replayBusy() || m.suggestionBusy() ||
-		len(m.sessionListDone) > 0 || m.serve != nil {
+		len(m.sessionListDone) > 0 || m.serve != nil ||
+		m.gitCheck.active() || m.gitSwitch.active() {
 		return m, nil
 	}
 	return m, tea.Quit
@@ -328,8 +348,22 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.exiting() {
 		return m, nil
 	}
+	if m.gitConfirm.active() {
+		return m.handleGitConfirmKey(msg)
+	}
 	if m.browser.open() {
 		return m.handleBrowserKey(msg)
+	}
+	if key.Matches(msg, m.keys.NewSession) {
+		return m.requestNewSession()
+	}
+	if m.gitCheck.active() {
+		switch {
+		case key.Matches(msg, m.keys.CancelQuit), msg.String() == "esc":
+			m.cancelGitCheck()
+		case key.Matches(msg, m.keys.Submit) && (strings.TrimSpace(m.input.Value()) != "" || m.suggestionActive()):
+			m.cancelGitCheck()
+		}
 	}
 	switch {
 	case key.Matches(msg, m.keys.CancelQuit):
@@ -341,9 +375,6 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case key.Matches(msg, m.keys.Submit):
 		return m.submit()
-
-	case key.Matches(msg, m.keys.NewSession):
-		return m.startNewSession()
 
 	case key.Matches(msg, m.keys.ClearInput):
 		m.input.Reset()
@@ -413,7 +444,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handlePaste(text string) Model {
-	if m.exiting() || m.browser.open() || text == "" {
+	if m.exiting() || m.browser.open() || m.gitConfirm.active() || text == "" {
 		return m
 	}
 	m.hideSuggestion()
@@ -490,9 +521,8 @@ func (m Model) handleBrowserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) startNewSession() (tea.Model, tea.Cmd) {
+func (m Model) startNewSessionWithNotice(notice string) (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
-	busy := m.runBusy() || m.replayBusy() || m.serve != nil
 	m.session.Reset()
 	m.cfg.RestoreCwd = false
 	m.watch.queue = nil
@@ -521,10 +551,10 @@ func (m Model) startNewSession() (tea.Model, tea.Cmd) {
 	m.resetAssistantStream()
 	m.pendingCalls = map[string]*ui.ToolBlock{}
 	m.native.reset()
-	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "New session"})
-	if busy {
-		return m, statusCmd
+	if notice != "" {
+		m.appendItem(ui.Item{Kind: ui.KindInfo, Text: notice})
 	}
+	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "New session"})
 	return m, statusCmd
 }
 

@@ -130,6 +130,32 @@ owns the invariants that walkthrough must not contradict.
   the launch project cannot start an automatic suggestion in its place. A
   pending `-prompt` submits only after hydration settles (or its replay fails)
   and suppresses the post-hydration suggestion while it waits.
+- **`Ctrl+N` Git branch check.** Before resetting, `Ctrl+N` probes the active
+  working directory's Git worktree through the shared `childproc.Execute`
+  boundary under bounded contexts, never through cake and never by reading
+  session files. The probe is asynchronous and model-owned (status line
+  `checking git worktree…`), registered with the process registry, and
+  canceled by `Ctrl+C`, `Esc`, or `Ctrl+S` with a draft or shown suggestion
+  (then applying that key's ordinary cancel/exit, fill, or submit action);
+  the pending probe itself leaves an active run or hydration alone, and a cwd
+  change re-runs it. Only a clean worktree (`git status --porcelain` empty:
+  staged, unstaged, and untracked changes count, ignored files do not) on a
+  branch other than `master` (detached HEAD included), with local
+  `refs/heads/master` present and no merge, rebase, cherry-pick, revert, or
+  bisect in progress, opens the modal status-line question (`y` switch, `n`
+  start the new session on the current branch, `Esc` cancel `Ctrl+N`
+  untouched; every other key and paste is swallowed). The question can appear
+  while a task or hydration runs. On `y`, the model stops active work (a live
+  run, serve turn or retiring owner, or replay), waits for the associated
+  children to exit, re-checks the worktree, and only then runs plain local
+  `git switch master` (never fetch, pull, reset, or another mutation) before
+  the new-session reset; an idle ready serve owner stays alive until the
+  switch succeeds so a failure leaves it usable. A refused re-check or switch
+  failure appends the error and keeps the current session instead of
+  resetting. Ineligible probes and probe errors fall through to the ordinary
+  reset. Prompt submission and session retargeting are refused while a check,
+  question, or switch is pending, and suggestion and watch starts are held;
+  `/new` never runs the check.
 - **Fork-source hydration is display-only.** `-fork [<uuid>]` replays the
   session that will be forked so its transcript is visible, but nothing from
   that session becomes current state: the source session and task ids, model,
@@ -263,8 +289,8 @@ owns the invariants that walkthrough must not contradict.
 - **Unobserved-exit shutdown.** `main` owns a process-level
   `childproc.Registry`; the app registers the live run or session owner, a
   startup replay that may
-  still be starting, the project-trust probe, the suggester, and every
-  session-listing helper as they start. `Model.CancelRunning` delegates to
+  still be starting, the project-trust probe, the suggester, the `Ctrl+N` Git
+  check and switch helpers, and every session-listing helper as they start. `Model.CancelRunning` delegates to
   that registry when it is wired, and `main` shuts it down after `p.Run` returns
   even when Bubble Tea returned no model after an Update or View panic. It
   cancels every child, then waits for each to be reaped under one five-second
@@ -306,10 +332,16 @@ owns the invariants that walkthrough must not contradict.
   session owner is unreaped. Only `/session`,
   `/help`, `/clear`, `/exit`, and `/mcp reconnect <server>` remain available
   during a run; the prompt and
-  retarget gates open only when the canceled child is reaped.
+  retarget gates open only when the canceled child is reaped. A pending
+  `Ctrl+N` Git check, question, or switch likewise refuses prompt submission
+  and session retargeting; the check can run while a task or replay is active,
+  and accepting `y` stops and waits for it before switching.
   **Serve retirement:** `/new`, `Ctrl+N`, a different `/resume` target, and a
   changed `/model` or `/profile` retire an owner with `shutdown`; `Ctrl+N` and
-  an active retarget discard the turn's remaining events. The next prompt
+  an active retarget discard the turn's remaining events. A `Ctrl+N` branch
+  prompt appears first: `y` retires the owner and waits for it before
+  switching to `master`, `n` takes the ordinary reset on the current branch,
+  and `Esc` leaves the owner running. The next prompt
   starts a new owner with `--session new`, the new target, or the pinned
   session id as appropriate.
   **Encoded field invariants:** a `RunResume` target always carries a
@@ -376,8 +408,8 @@ owns the invariants that walkthrough must not contradict.
   OSC 8 links are added after this scrub, so they cannot be confused with a
   decoded stream sequence.
 - **Child terminal boundary (POSIX).** Every live prompt or session owner,
-  replay, session
-  listing, project-trust probe, and prompt suggestion starts in its own session
+  replay, session listing, project-trust probe, prompt suggestion, and
+  `Ctrl+N` Git check or switch helper starts in its own session
   with no controlling terminal (`SysProcAttr{Setsid: true}`
   in `internal/childproc`), so a child that opens `/dev/tty` gets `ENXIO`
   instead of prompting over or changing the REPL. One helper serves every spawn
@@ -415,7 +447,11 @@ owns the invariants that walkthrough must not contradict.
   is reaped before the process returns. It also shares the session boundary, so
   it cannot reach the REPL's terminal. Suspend coordination does not cover it:
   a suspend does not stop a running suggester, which is bounded by its own
-  cancellation path.
+  cancellation path. The `Ctrl+N` Git check and switch helpers use the same
+  session boundary and bounded child lifecycle (10-second probe, 15-second
+  re-check and switch, immediate group kill); the process registry cancels and
+  awaits them on quit and unobserved-exit teardown, and they are not
+  suspend-tracked.
 - **Terminal ownership across a suspend (security boundary).** The REPL owns raw
   input, the cursor, mouse reporting, and (by default) the alternate screen, so
   it must never stop or exit without giving them back. An external, catchable

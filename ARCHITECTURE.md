@@ -69,6 +69,11 @@ suggester's human output. It starts after a completed turn, once native
 compaction inside that turn has finished before `task_complete`. cake-repl does
 not run or discover `cake-compact`; compaction is Cake's in-run responsibility.
 
+`Ctrl+N` also runs the system `git` binary directly through
+`internal/childproc` for its local worktree preflight and branch switch. It
+never asks cake to run git, never fetches or resets, and never reads session
+files.
+
 This boundary is the project's reason to exist. Changes that cross it are out of
 scope unless the cake contract itself has changed. See
 [`docs/guardrails/cake-integration-and-stream-json.md`](docs/guardrails/cake-integration-and-stream-json.md).
@@ -115,6 +120,7 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   history.go             In-memory prompt history.
   sessions.go            /sessions browser state, rows, and layout.
   trust.go               Startup project-trust probe result and advisory warning.
+  git.go                 Ctrl+N Git worktree preflight, modal branch prompt, and local master switch.
   theme.go               Theme selection state, `/theme` resolution, native background query, light/dark notifications, and appearance invalidation.
   watch.go               Path-watch tick, coalescing queue, and automatic-turn start.
   view.go                Top-level View composition.
@@ -372,6 +378,19 @@ best-effort stdout emitter. Keep it that way.
   neither mutates a session or reads session files. Native compaction runs
   inside that single cake process, so there is no second writer or separate
   compaction gate.
+- **`Ctrl+N` Git branch preflight is app-owned and local-only.** Before
+  resetting, `Ctrl+N` inspects the active working directory's worktree through
+  `internal/app/git.go` and `childproc.Execute` under bounded contexts; it
+  never goes through cake or reads session files. Only a clean non-`master`
+  worktree (detached HEAD included) with a local `master` and no in-progress
+  operation opens a modal status-line question; other results fall through to
+  the ordinary reset. The prompt, cancellation, and switch are model-owned:
+  `Ctrl+N` remains cancellable while checking, the modal swallows other keys
+  and paste, and an accepted switch stops active run, serve, or replay work,
+  waits for those children to exit, re-checks eligibility, and runs a plain
+  local `git switch master`. Failure or a failed re-check keeps the current
+  session and shows the error; the Git helpers register with the process
+  registry for unobserved-exit teardown.
 - **Prompt suggestions are opt-in, post-turn, and never gate input.** After a
   completed turn that pins a session, one model-owned `cake-suggest` request may
   run through `internal/suggest`; native compaction for that turn has already
@@ -435,8 +454,9 @@ best-effort stdout emitter. Keep it that way.
   feature; the automatic project-local layer may only disable it. The watcher
   runs no subprocess and scans directories in the update loop.
 - **Child processes are detached from the REPL terminal.** On POSIX, every live
-  prompt or session owner, replay, session listing, project-trust probe, and
-  prompt suggestion starts in its own session with
+  prompt or session owner, replay, session listing, project-trust probe,
+  prompt suggestion, and `Ctrl+N` Git check or switch helper starts in its own
+  session with
   `SysProcAttr{Setsid: true}` (one helper in `internal/childproc`), so the child
   has no controlling terminal and `/dev/tty` fails with `ENXIO`. Windows is a
   no-op and claims no equivalent boundary. Start failure is fail-closed, and

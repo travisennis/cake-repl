@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type Status struct {
@@ -79,6 +80,28 @@ func StatusLine(th Theme, width int, status Status) string {
 	metadata := strings.Join(left, th.PromptHint.Render(sep))
 	gap := max(0, width-lipgloss.Width(metadata)-lipgloss.Width(right))
 	return metadata + strings.Repeat(" ", gap) + right
+}
+
+func ConfirmLine(th Theme, width int, question, hint string) string {
+	if width < 1 {
+		width = 1
+	}
+	question = flattenLine(Sanitize(question))
+	hint = flattenLine(Sanitize(hint))
+	if hint == "" {
+		return th.Warning.Render(ansi.Truncate(question, width, "…"))
+	}
+	hintWidth := lipgloss.Width(hint)
+	if hintWidth >= width {
+		return th.PromptHint.Render(ansi.Truncate(hint, width, "…"))
+	}
+	questionWidth := width - hintWidth - 1
+	if questionWidth < 1 {
+		return strings.Repeat(" ", width-hintWidth) + th.PromptHint.Render(hint)
+	}
+	q := ansi.Truncate(question, questionWidth, "…")
+	gap := max(0, width-lipgloss.Width(q)-hintWidth)
+	return th.Warning.Render(q) + strings.Repeat(" ", gap) + th.PromptHint.Render(hint)
 }
 
 func flattenLine(s string) string {

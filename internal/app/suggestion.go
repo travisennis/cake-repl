@@ -120,6 +120,9 @@ func (m Model) canSuggest() bool {
 }
 
 func (m Model) maybeStartSuggestion() (Model, tea.Cmd) {
+	if m.gitPending() {
+		return m, nil
+	}
 	if !m.canSuggest() {
 		return m, nil
 	}

@@ -193,6 +193,11 @@ type Model struct {
 	pendingCalls   map[string]*ui.ToolBlock
 	toolOutputMode ui.ToolOutputMode
 
+	gitSeq     uint64
+	gitCheck   gitCheckState
+	gitConfirm gitConfirmState
+	gitSwitch  gitSwitchState
+
 	completionPrefix  string
 	completionMatches []string
 	completionIdx     int
