@@ -2,38 +2,80 @@ package app
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/textarea"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rivo/uniseg"
 )
 
 const composerWheelLines = 1
 
 func composerRows(input textarea.Model) (total, cursor int) {
-	probe := input
+	width := input.Width()
+	cursorLine := input.Line()
+	rowOffset := input.LineInfo().RowOffset
+	lineIdx := 0
+	value := input.Value()
 	for {
-		info := probe.LineInfo()
-		line, row := probe.Line(), info.RowOffset
-		if line == 0 && row == 0 {
+		next := strings.IndexByte(value, '\n')
+		text := value
+		if next >= 0 {
+			text = value[:next]
+		}
+		rows := wrapRows(text, width)
+		if lineIdx == cursorLine {
+			cursor = total + rowOffset
+		}
+		total += rows
+		if next < 0 {
 			break
 		}
-		probe.CursorUp()
-		if next := probe.LineInfo(); probe.Line() == line && next.RowOffset == row {
-			break
-		}
-		cursor++
-	}
-	total = 1
-	for {
-		info := probe.LineInfo()
-		line, row := probe.Line(), info.RowOffset
-		probe.CursorDown()
-		if next := probe.LineInfo(); probe.Line() == line && next.RowOffset == row {
-			break
-		}
-		total++
+		value = value[next+1:]
+		lineIdx++
 	}
 	return total, cursor
+}
+
+func wrapRows(line string, width int) int {
+	rows := 1
+	rowWidth := 0
+	wordWidth := 0
+	spaces := 0
+	lineHasRunes := false
+	for g := uniseg.NewGraphemes(line); g.Next(); {
+		cluster := g.Str()
+		r, size := utf8.DecodeRuneInString(cluster)
+		if size == len(cluster) && unicode.IsSpace(r) {
+			spaces++
+		} else {
+			wordWidth += g.Width()
+		}
+		if spaces > 0 {
+			if rowWidth+wordWidth+spaces > width {
+				rows++
+				rowWidth = wordWidth + spaces
+			} else {
+				rowWidth += wordWidth + spaces
+			}
+			lineHasRunes = true
+			spaces = 0
+			wordWidth = 0
+		} else if wordWidth+g.Width() > width {
+			if lineHasRunes {
+				rows++
+			}
+			rowWidth = wordWidth
+			lineHasRunes = true
+			wordWidth = 0
+		}
+	}
+	lineWidth := rowWidth + wordWidth + spaces
+	if lineWidth >= width {
+		rows++
+	}
+	return rows
 }
 
 func (m Model) composerHeight() int {
@@ -89,9 +131,6 @@ func (m *Model) resizeComposer() {
 		total = 1 + strings.Count(ghost, "\n")
 	}
 	m.composerCursor = cursor
-	if total > m.input.Height() {
-		m.resetComposerViewport()
-	}
 	height := total + 1
 	maxHeight := m.input.MaxHeight
 	if height > maxHeight {
@@ -100,20 +139,6 @@ func (m *Model) resizeComposer() {
 	m.input.SetHeight(height)
 	m.input.MaxHeight = maxHeight
 	m.composerScroll = max(0, min(m.composerScroll, m.composerMaxScroll()))
-}
-
-func (m *Model) resetComposerViewport() {
-	row := m.input.Line()
-	col := composerCursorColumn(m.input)
-	value := m.input.Value()
-	m.input.SetValue(value)
-	for m.input.Line() > 0 {
-		m.input.CursorUp()
-	}
-	for m.input.Line() < row {
-		m.input.CursorDown()
-	}
-	m.input.SetCursorColumn(col)
 }
 
 func composerCursorColumn(input textarea.Model) int {

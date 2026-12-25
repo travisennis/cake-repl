@@ -101,7 +101,7 @@ internal/programstatus/  OSC 7501 record formatting and ordered, TTY-gated emiss
   programstatus.go       Record syntax, message normalization, base64, cursor-neutral writes.
 internal/app/            Bubble Tea state machine (the REPL itself).
   model.go               Model struct, layout, viewport wiring.
-  composer.go            Composer scroll window: display-row measurement, cursor follow, and crop.
+  composer.go            Composer scroll window: wrapped-row measurement, cursor follow, and crop.
   timeline.go            Timeline owner: items, cached rendered rows, cap trim, invalidate, dirty state.
   update.go              Event/key/command handling (the Update loop).
   session.go             sessionState: pure run-mode state machine.
@@ -228,12 +228,13 @@ best-effort stdout emitter. Keep it that way.
 - **Composer scrolling is app-owned.** `internal/app/composer.go` keeps the
   textarea tall enough to render every display row and crops the visible window
   itself, so the wheel moves the composer window without moving the text cursor.
-  Display rows and the cursor row are measured on a copy of the textarea; the
-  visible model is untouched. The textarea's own viewport stays at the top: when
-  an edit grows the content past its height, the composer is re-set from its
-  value with the cursor restored before the height is raised. Any text or cursor
-  change re-reveals the cursor. Wheel hit-testing is alternate-screen only
-  because the inline frame has no fixed screen origin.
+  Display rows are counted directly from the draft with the textarea's grapheme
+  word-wrap rules, and the cursor's display row comes from its current line
+  info; the visible model is untouched. The textarea's own viewport stays at the
+  top because the app sizes it beyond the wrapped content, so its reposition
+  step returns to the top; the app crops the visible window and moves its own
+  offset. Any text or cursor change re-reveals the cursor. Wheel hit-testing is
+  alternate-screen only because the inline frame has no fixed screen origin.
 - **Pending tool calls hold stable blocks.** `pendingCalls` maps a cake call id
   to the `*ui.ToolBlock`, not a timeline index. Trimming, insertion, removal,
   and cap eviction move the item slice; they cannot retarget a late function
