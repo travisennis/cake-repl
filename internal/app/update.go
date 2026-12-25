@@ -507,7 +507,7 @@ func (m Model) startNewSession() (tea.Model, tea.Cmd) {
 	m.runOutcome = outcomeNone
 	m.runGeneration = 0
 	m.timeline.clear()
-	m.streamingAssistantID = 0
+	m.resetAssistantStream()
 	m.pendingCalls = map[string]*ui.ToolBlock{}
 	m.native.reset()
 	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "New session"})
@@ -789,7 +789,7 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 
 	case CmdClear:
 		m.timeline.clear()
-		m.streamingAssistantID = 0
+		m.resetAssistantStream()
 		m.pendingCalls = map[string]*ui.ToolBlock{}
 		m.native.reset()
 	}
@@ -1018,7 +1018,7 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 	m.thinking = false
 	switch e := ev.(type) {
 	case cake.TaskStart:
-		m.streamingAssistantID = 0
+		m.endAssistantStream()
 		if !displayOnly {
 			m.session.OnTaskStart(e)
 			m.session.OnModel(e.ModelConfig, e.Model)
@@ -1161,7 +1161,7 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 		}
 
 	case cake.TaskComplete:
-		m.streamingAssistantID = 0
+		m.endAssistantStream()
 		if !displayOnly {
 			m.session.OnTaskComplete(e)
 			m.session.OnModel(e.ModelConfig, e.Model)

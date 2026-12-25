@@ -777,7 +777,7 @@ func (m *Model) handleServeStreamEvent(serve *serveState, ev cake.Event, turn *s
 		turn.completedOK = !e.IsError && e.Subtype == "success"
 		if e.Subtype == "interrupted" {
 			turn.interrupted = true
-			m.streamingAssistantID = 0
+			m.endAssistantStream()
 			m.session.OnTaskComplete(e)
 			m.session.OnModel(e.ModelConfig, e.Model)
 			m.sawComplete = true

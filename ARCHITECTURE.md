@@ -8,10 +8,11 @@ records a one-shot run emits. When `serve` is unavailable or unsupported for
 the run (`-no-session`, an initial `--fork`, an older cake, an unsupported
 `ready` protocol/version or missing feature), each submitted prompt spawns one
 `cake --output-format stream-json` subprocess and renders its NDJSON event
-stream live instead. Assistant `message_delta` records update
-one in-progress timeline item; the completed `message` replaces it and remains
-authoritative. A `message_aborted` record removes a partial item when cake
-retries or discards the response that produced it. When startup receives `-resume <uuid>` or
+stream live instead. Assistant `message_delta` records accumulate in a reusable
+byte buffer and update one in-progress timeline item, materializing and
+re-rendering it at most once per Update; the completed `message` replaces it
+and remains authoritative. A `message_aborted` record removes a partial item
+when cake retries or discards the response that produced it. When startup receives `-resume <uuid>` or
 `-fork [<uuid>]`, a read-only replay stream hydrates the local timeline before
 the first prompt; the fork form hydrates the source session for display only and
 never adopts or pins it. A bare `-resume` opens a picker of this directory's
