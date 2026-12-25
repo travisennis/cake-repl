@@ -235,6 +235,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.scrollComposer(delta)
 				return m, nil
 			}
+			if m.viewport.MouseWheelEnabled && !msg.Mod.Contains(tea.ModShift) {
+				delta := m.viewport.MouseWheelDelta
+				if msg.Button == tea.MouseWheelUp {
+					delta = -delta
+				}
+				m.scrollTimeline(delta)
+				return m, nil
+			}
 			var cmd tea.Cmd
 			m.viewport, cmd = m.viewport.Update(msg)
 			return m, cmd
@@ -345,10 +353,13 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.hideSuggestion()
 		return m, nil
 
-	case key.Matches(msg, m.keys.PageUp), key.Matches(msg, m.keys.PageDown):
-		var cmd tea.Cmd
-		m.viewport, cmd = m.viewport.Update(msg)
-		return m, cmd
+	case key.Matches(msg, m.keys.PageUp):
+		m.scrollTimeline(-m.viewport.Height())
+		return m, nil
+
+	case key.Matches(msg, m.keys.PageDown):
+		m.scrollTimeline(m.viewport.Height())
+		return m, nil
 
 	case key.Matches(msg, m.keys.TabComplete):
 		return m.handleTabComplete()

@@ -154,7 +154,10 @@ commands or help text (`internal/app/commands.go`), key bindings
   tool detail through intent only, arguments, truncated output, and full output,
   starting from intent only), `Ctrl+Y` (copy the last assistant response's raw markdown to the system clipboard), `Up`/`Down` (history), `PgUp`/`PgDn`
   (scroll). The mouse wheel scrolls the timeline, or the composer when the
-  pointer is over it in the alternate screen. `Ctrl+C` cancels a running task,
+  pointer is over it in the alternate screen. Timeline scrolling moves the
+  app-owned window offset by one viewport height or the configured wheel delta;
+  the viewport widget receives only an owned copy of the visible lines, so
+  scrolling never hands it the full transcript. `Ctrl+C` cancels a running task,
   cancels hydration and exits, and quits only when idle; `Ctrl+N` cancels a run
   or hydration and starts a new session. A canceled run remains
   resource-busy until its result is settled. While the `/sessions` browser is open its keys are modal:
