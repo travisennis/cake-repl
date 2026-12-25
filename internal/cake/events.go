@@ -1,7 +1,6 @@
 package cake
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 	"unicode/utf8"
@@ -9,23 +8,6 @@ import (
 
 type Event interface {
 	EventType() string
-}
-
-type StreamEnvelope struct {
-	Type string
-	Raw  json.RawMessage
-}
-
-func (e *StreamEnvelope) UnmarshalJSON(data []byte) error {
-	e.Raw = data
-	var tmp struct {
-		Type string `json:"type"`
-	}
-	if err := json.Unmarshal(data, &tmp); err != nil {
-		return err
-	}
-	e.Type = tmp.Type
-	return nil
 }
 
 type TaskStart struct {
@@ -199,69 +181,81 @@ type CompactionModel struct {
 func (e Compaction) EventType() string { return "compaction" }
 
 func (e *Compaction) UnmarshalJSON(data []byte) error {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return err
-	}
-
-	decodeOptionalField(fields["checkpoint_version"], &e.CheckpointVersion)
-	decodeOptionalField(fields["checkpoint_id"], &e.CheckpointID)
-	decodeOptionalField(fields["session_id"], &e.SessionID)
-	decodeOptionalField(fields["task_id"], &e.TaskID)
-	decodeOptionalField(fields["timestamp"], &e.Timestamp)
-	decodeOptionalField(fields["trigger"], &e.Trigger)
-	decodeOptionalField(fields["cause"], &e.Cause)
-	decodeOptionalField(fields["strategy"], &e.Strategy)
-	decodeOptionalField(fields["strategy_fallback"], &e.StrategyFallback)
-	decodeOptionalField(fields["summary_target_tokens"], &e.SummaryTargetTokens)
-	decodeOptionalField(fields["estimated_summary_tokens"], &e.EstimatedSummaryTokens)
-	decodeOptionalField(fields["summary_instruction_version"], &e.SummaryInstructionVersion)
-	decodeOptionalField(fields["summary_time_ms"], &e.SummaryTimeMS)
-
-	var summaryUsage map[string]json.RawMessage
-	if decodeOptionalField(fields["summary_usage"], &summaryUsage) {
-		usage := &CompactionSummaryUsage{}
-		decodeOptionalField(summaryUsage["input_tokens"], &usage.InputTokens)
-		decodeOptionalField(summaryUsage["cached_tokens"], &usage.CachedTokens)
-		decodeOptionalField(summaryUsage["output_tokens"], &usage.OutputTokens)
-		decodeOptionalField(summaryUsage["reasoning_tokens"], &usage.ReasoningTokens)
-		decodeOptionalField(summaryUsage["summary_visible_tokens"], &usage.SummaryVisibleTokens)
-		decodeOptionalField(summaryUsage["total_tokens"], &usage.TotalTokens)
-		var cachedReported bool
-		if raw := summaryUsage["cached_tokens_reported"]; len(raw) > 0 && strings.TrimSpace(string(raw)) != "null" {
-			if json.Unmarshal(raw, &cachedReported) == nil {
-				usage.CachedTokensReported = &cachedReported
+	return scanJSONObject(data, func(key, raw []byte, arrayCount int) error {
+		switch string(key) {
+		case "checkpoint_version":
+			decodeOptionalField(raw, &e.CheckpointVersion)
+		case "checkpoint_id":
+			decodeOptionalField(raw, &e.CheckpointID)
+		case "session_id":
+			decodeOptionalField(raw, &e.SessionID)
+		case "task_id":
+			decodeOptionalField(raw, &e.TaskID)
+		case "timestamp":
+			decodeOptionalField(raw, &e.Timestamp)
+		case "trigger":
+			decodeOptionalField(raw, &e.Trigger)
+		case "cause":
+			decodeOptionalField(raw, &e.Cause)
+		case "strategy":
+			decodeOptionalField(raw, &e.Strategy)
+		case "strategy_fallback":
+			decodeOptionalField(raw, &e.StrategyFallback)
+		case "summary_target_tokens":
+			decodeOptionalField(raw, &e.SummaryTargetTokens)
+		case "estimated_summary_tokens":
+			decodeOptionalField(raw, &e.EstimatedSummaryTokens)
+		case "summary_instruction_version":
+			decodeOptionalField(raw, &e.SummaryInstructionVersion)
+		case "summary_time_ms":
+			decodeOptionalField(raw, &e.SummaryTimeMS)
+		case "summary_usage":
+			var summaryUsage map[string]json.RawMessage
+			if decodeOptionalField(raw, &summaryUsage) {
+				usage := &CompactionSummaryUsage{}
+				decodeOptionalField(summaryUsage["input_tokens"], &usage.InputTokens)
+				decodeOptionalField(summaryUsage["cached_tokens"], &usage.CachedTokens)
+				decodeOptionalField(summaryUsage["output_tokens"], &usage.OutputTokens)
+				decodeOptionalField(summaryUsage["reasoning_tokens"], &usage.ReasoningTokens)
+				decodeOptionalField(summaryUsage["summary_visible_tokens"], &usage.SummaryVisibleTokens)
+				decodeOptionalField(summaryUsage["total_tokens"], &usage.TotalTokens)
+				var cachedReported bool
+				if value := summaryUsage["cached_tokens_reported"]; len(value) > 0 && strings.TrimSpace(string(value)) != "null" {
+					if json.Unmarshal(value, &cachedReported) == nil {
+						usage.CachedTokensReported = &cachedReported
+					}
+				}
+				var reasoningReported bool
+				if value := summaryUsage["reasoning_tokens_reported"]; len(value) > 0 && strings.TrimSpace(string(value)) != "null" {
+					if json.Unmarshal(value, &reasoningReported) == nil {
+						usage.ReasoningTokensReported = &reasoningReported
+					}
+				}
+				e.SummaryUsage = usage
 			}
-		}
-		var reasoningReported bool
-		if raw := summaryUsage["reasoning_tokens_reported"]; len(raw) > 0 && strings.TrimSpace(string(raw)) != "null" {
-			if json.Unmarshal(raw, &reasoningReported) == nil {
-				usage.ReasoningTokensReported = &reasoningReported
+		case "summary":
+			var summary string
+			if decodeOptionalField(raw, &summary) {
+				e.Summary = boundedFirstLine(summary, maxCompactionSummaryBytes)
 			}
+		case "estimated_input":
+			var estimate map[string]json.RawMessage
+			if decodeOptionalField(raw, &estimate) {
+				decodeOptionalField(estimate["before_tokens"], &e.EstimatedInput.BeforeTokens)
+				decodeOptionalField(estimate["after_tokens"], &e.EstimatedInput.AfterTokens)
+				decodeOptionalField(estimate["basis"], &e.EstimatedInput.Basis)
+			}
+		case "model":
+			var model map[string]json.RawMessage
+			if decodeOptionalField(raw, &model) {
+				decodeOptionalField(model["model"], &e.Model.Model)
+				decodeOptionalField(model["model_config"], &e.Model.ModelConfig)
+			}
+		case "retained":
+			e.RetainedCount = arrayCount
 		}
-		e.SummaryUsage = usage
-	}
-
-	var summary string
-	if decodeOptionalField(fields["summary"], &summary) {
-		e.Summary = boundedFirstLine(summary, maxCompactionSummaryBytes)
-	}
-
-	var estimate map[string]json.RawMessage
-	if decodeOptionalField(fields["estimated_input"], &estimate) {
-		decodeOptionalField(estimate["before_tokens"], &e.EstimatedInput.BeforeTokens)
-		decodeOptionalField(estimate["after_tokens"], &e.EstimatedInput.AfterTokens)
-		decodeOptionalField(estimate["basis"], &e.EstimatedInput.Basis)
-	}
-
-	var model map[string]json.RawMessage
-	if decodeOptionalField(fields["model"], &model) {
-		decodeOptionalField(model["model"], &e.Model.Model)
-		decodeOptionalField(model["model_config"], &e.Model.ModelConfig)
-	}
-
-	e.RetainedCount = countJSONArrayElements(fields["retained"])
-	return nil
+		return nil
+	})
 }
 
 const (
@@ -293,26 +287,39 @@ type CompactionStart struct {
 func (e CompactionStart) EventType() string { return "compaction_start" }
 
 func (e *CompactionStart) UnmarshalJSON(data []byte) error {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return err
-	}
-
-	decodeOptionalField(fields["session_id"], &e.SessionID)
-	decodeOptionalField(fields["task_id"], &e.TaskID)
-	decodeOptionalField(fields["checkpoint_id"], &e.CheckpointID)
-	decodeOptionalField(fields["timestamp"], &e.Timestamp)
-	decodeOptionalField(fields["trigger"], &e.Trigger)
-	decodeOptionalField(fields["cause"], &e.Cause)
-	decodeOptionalField(fields["strategy"], &e.Strategy)
-	decodeOptionalField(fields["strategy_fallback"], &e.StrategyFallback)
-	decodeOptionalField(fields["estimated_before_tokens"], &e.EstimatedBeforeTokens)
-	decodeOptionalField(fields["estimated_after_tokens"], &e.EstimatedAfterTokens)
-	decodeOptionalField(fields["estimated_reduction_tokens"], &e.EstimatedReductionTokens)
-	decodeOptionalField(fields["context_window"], &e.ContextWindow)
-	decodeOptionalField(fields["summary_target_tokens"], &e.SummaryTargetTokens)
-	decodeOptionalField(fields["summary_instruction_version"], &e.SummaryInstructionVersion)
-	return nil
+	return scanJSONObject(data, func(key, raw []byte, _ int) error {
+		switch string(key) {
+		case "session_id":
+			decodeOptionalField(raw, &e.SessionID)
+		case "task_id":
+			decodeOptionalField(raw, &e.TaskID)
+		case "checkpoint_id":
+			decodeOptionalField(raw, &e.CheckpointID)
+		case "timestamp":
+			decodeOptionalField(raw, &e.Timestamp)
+		case "trigger":
+			decodeOptionalField(raw, &e.Trigger)
+		case "cause":
+			decodeOptionalField(raw, &e.Cause)
+		case "strategy":
+			decodeOptionalField(raw, &e.Strategy)
+		case "strategy_fallback":
+			decodeOptionalField(raw, &e.StrategyFallback)
+		case "estimated_before_tokens":
+			decodeOptionalField(raw, &e.EstimatedBeforeTokens)
+		case "estimated_after_tokens":
+			decodeOptionalField(raw, &e.EstimatedAfterTokens)
+		case "estimated_reduction_tokens":
+			decodeOptionalField(raw, &e.EstimatedReductionTokens)
+		case "context_window":
+			decodeOptionalField(raw, &e.ContextWindow)
+		case "summary_target_tokens":
+			decodeOptionalField(raw, &e.SummaryTargetTokens)
+		case "summary_instruction_version":
+			decodeOptionalField(raw, &e.SummaryInstructionVersion)
+		}
+		return nil
+	})
 }
 
 type CompactionEnd struct {
@@ -341,36 +348,54 @@ type CompactionEnd struct {
 func (e CompactionEnd) EventType() string { return "compaction_end" }
 
 func (e *CompactionEnd) UnmarshalJSON(data []byte) error {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return err
-	}
-
-	decodeOptionalField(fields["session_id"], &e.SessionID)
-	decodeOptionalField(fields["task_id"], &e.TaskID)
-	decodeOptionalField(fields["checkpoint_id"], &e.CheckpointID)
-	decodeOptionalField(fields["timestamp"], &e.Timestamp)
-	decodeOptionalField(fields["trigger"], &e.Trigger)
-	decodeOptionalField(fields["cause"], &e.Cause)
-	decodeOptionalField(fields["strategy"], &e.Strategy)
-	decodeOptionalField(fields["strategy_fallback"], &e.StrategyFallback)
-	decodeOptionalField(fields["status"], &e.Status)
-	decodeOptionalField(fields["estimated_before_tokens"], &e.EstimatedBeforeTokens)
-	decodeOptionalField(fields["estimated_after_tokens"], &e.EstimatedAfterTokens)
-	decodeOptionalField(fields["estimated_reduction_tokens"], &e.EstimatedReductionTokens)
-	decodeOptionalField(fields["summary_target_tokens"], &e.SummaryTargetTokens)
-	decodeOptionalField(fields["estimated_summary_tokens"], &e.EstimatedSummaryTokens)
-	decodeOptionalField(fields["basis"], &e.Basis)
-	decodeOptionalField(fields["retired_count"], &e.RetiredCount)
-	decodeOptionalField(fields["retained_count"], &e.RetainedCount)
-	decodeOptionalField(fields["elapsed_ms"], &e.ElapsedMS)
-	decodeOptionalField(fields["failure_class"], &e.FailureClass)
-
-	var reason string
-	if decodeOptionalField(fields["reason"], &reason) {
-		e.Reason = boundedFirstLine(reason, maxCompactionReasonBytes)
-	}
-	return nil
+	return scanJSONObject(data, func(key, raw []byte, _ int) error {
+		switch string(key) {
+		case "session_id":
+			decodeOptionalField(raw, &e.SessionID)
+		case "task_id":
+			decodeOptionalField(raw, &e.TaskID)
+		case "checkpoint_id":
+			decodeOptionalField(raw, &e.CheckpointID)
+		case "timestamp":
+			decodeOptionalField(raw, &e.Timestamp)
+		case "trigger":
+			decodeOptionalField(raw, &e.Trigger)
+		case "cause":
+			decodeOptionalField(raw, &e.Cause)
+		case "strategy":
+			decodeOptionalField(raw, &e.Strategy)
+		case "strategy_fallback":
+			decodeOptionalField(raw, &e.StrategyFallback)
+		case "status":
+			decodeOptionalField(raw, &e.Status)
+		case "estimated_before_tokens":
+			decodeOptionalField(raw, &e.EstimatedBeforeTokens)
+		case "estimated_after_tokens":
+			decodeOptionalField(raw, &e.EstimatedAfterTokens)
+		case "estimated_reduction_tokens":
+			decodeOptionalField(raw, &e.EstimatedReductionTokens)
+		case "summary_target_tokens":
+			decodeOptionalField(raw, &e.SummaryTargetTokens)
+		case "estimated_summary_tokens":
+			decodeOptionalField(raw, &e.EstimatedSummaryTokens)
+		case "basis":
+			decodeOptionalField(raw, &e.Basis)
+		case "retired_count":
+			decodeOptionalField(raw, &e.RetiredCount)
+		case "retained_count":
+			decodeOptionalField(raw, &e.RetainedCount)
+		case "elapsed_ms":
+			decodeOptionalField(raw, &e.ElapsedMS)
+		case "failure_class":
+			decodeOptionalField(raw, &e.FailureClass)
+		case "reason":
+			var reason string
+			if decodeOptionalField(raw, &reason) {
+				e.Reason = boundedFirstLine(reason, maxCompactionReasonBytes)
+			}
+		}
+		return nil
+	})
 }
 
 func decodeOptionalField(raw json.RawMessage, dst any) bool {
@@ -392,43 +417,6 @@ func boundedFirstLine(s string, limit int) string {
 		cut--
 	}
 	return s[:cut]
-}
-
-func countJSONArrayElements(raw json.RawMessage) int {
-	if len(raw) == 0 {
-		return 0
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	tok, err := dec.Token()
-	if err != nil || tok != json.Delim('[') {
-		return 0
-	}
-	count, depth := 0, 0
-	for {
-		tok, err = dec.Token()
-		if err != nil {
-			return count
-		}
-		switch v := tok.(type) {
-		case json.Delim:
-			switch v {
-			case '[', '{':
-				if depth == 0 {
-					count++
-				}
-				depth++
-			default:
-				if depth == 0 {
-					return count
-				}
-				depth--
-			}
-		default:
-			if depth == 0 {
-				count++
-			}
-		}
-	}
 }
 
 type FunctionCall struct {

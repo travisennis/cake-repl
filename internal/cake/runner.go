@@ -1,7 +1,6 @@
 package cake
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -269,7 +268,7 @@ func start(parent context.Context, opts Options) (*Run, error) {
 	go func() {
 		defer cancel()
 		defer close(events)
-		reader := bufio.NewReader(stdout)
+		reader := newNDJSONReader(stdout)
 		dropping := false
 		sendEvent := func(ev Event) {
 			if dropping {
@@ -287,14 +286,14 @@ func start(parent context.Context, opts Options) (*Run, error) {
 			}
 		}
 		for {
-			line, readErr := reader.ReadString('\n')
-			if line != "" {
+			line, readErr := reader.next()
+			if len(line) > 0 {
 				if opts.DebugLog != nil {
 					fmt.Fprintf(opts.DebugLog, "stdout: %s", line)
 				}
-				ev, parseErr := ParseLine([]byte(line))
+				ev, parseErr := ParseLine(line)
 				if parseErr != nil {
-					sendEvent(ParseError{Line: snippet(line, 200), Err: parseErr})
+					sendEvent(ParseError{Line: snippet(string(line), 200), Err: parseErr})
 				} else if ev != nil {
 					sendEvent(ev)
 				}
