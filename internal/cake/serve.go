@@ -1,7 +1,6 @@
 package cake
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -97,55 +96,37 @@ func ParseServeLine(line []byte) (Event, error) {
 	if len(trimmed) == 0 {
 		return nil, nil
 	}
-
-	var env StreamEnvelope
-	if err := json.Unmarshal(trimmed, &env); err != nil {
+	typ, err := extractType(trimmed)
+	if err != nil {
 		return nil, fmt.Errorf("malformed serve line: %w", err)
 	}
-
-	var target Event
-	switch env.Type {
+	switch typ {
 	case "ready":
-		target = &ServeReady{}
+		return decodeJSONEvent[ServeReady](trimmed, typ, "malformed serve line", "frame")
 	case "idle":
-		target = &ServeIdle{}
+		return decodeJSONEvent[ServeIdle](trimmed, typ, "malformed serve line", "frame")
 	case "prompt_accepted":
-		target = &ServePromptAccepted{}
+		return decodeJSONEvent[ServePromptAccepted](trimmed, typ, "malformed serve line", "frame")
 	case "queued":
-		target = &ServeQueued{}
+		return decodeJSONEvent[ServeQueued](trimmed, typ, "malformed serve line", "frame")
 	case "prompt_cancelled":
-		target = &ServePromptCancelled{}
+		return decodeJSONEvent[ServePromptCancelled](trimmed, typ, "malformed serve line", "frame")
 	case "serve_error":
-		target = &ServeError{}
+		return decodeJSONEvent[ServeError](trimmed, typ, "malformed serve line", "frame")
 	case "mcp_server_status":
-		target = &ServeMCPServerStatus{}
+		return decodeJSONEvent[ServeMCPServerStatus](trimmed, typ, "malformed serve line", "frame")
 	case "mcp_reconnect_result":
-		target = &ServeMCPReconnectResult{}
+		return decodeJSONEvent[ServeMCPReconnectResult](trimmed, typ, "malformed serve line", "frame")
 	default:
-		return ParseLine(trimmed)
+		ev, err := decodeStreamEvent(trimmed, typ, "malformed serve line")
+		if err != nil || ev != nil {
+			return ev, err
+		}
+		if err := scanJSONObject(trimmed, nil); err != nil {
+			return nil, fmt.Errorf("malformed serve line: %w", err)
+		}
+		return Unknown{Type: typ}, nil
 	}
-	if err := json.Unmarshal(trimmed, target); err != nil {
-		return nil, fmt.Errorf("decoding %q frame: %w", env.Type, err)
-	}
-	switch ev := target.(type) {
-	case *ServeReady:
-		return *ev, nil
-	case *ServeIdle:
-		return *ev, nil
-	case *ServePromptAccepted:
-		return *ev, nil
-	case *ServeQueued:
-		return *ev, nil
-	case *ServePromptCancelled:
-		return *ev, nil
-	case *ServeError:
-		return *ev, nil
-	case *ServeMCPServerStatus:
-		return *ev, nil
-	case *ServeMCPReconnectResult:
-		return *ev, nil
-	}
-	return nil, fmt.Errorf("decoding %q frame: unsupported frame", env.Type)
 }
 
 type ServeOptions struct {
@@ -381,7 +362,7 @@ func StartServe(opts ServeOptions) (*Serve, error) {
 
 	go func() {
 		defer cancel()
-		reader := bufio.NewReader(stdout)
+		reader := newNDJSONReader(stdout)
 		dropping := false
 		sendEvent := func(ev Event) {
 			if dropping {
@@ -399,14 +380,14 @@ func StartServe(opts ServeOptions) (*Serve, error) {
 			}
 		}
 		for {
-			line, readErr := reader.ReadString('\n')
-			if line != "" {
+			line, readErr := reader.next()
+			if len(line) > 0 {
 				if opts.DebugLog != nil {
 					fmt.Fprintf(opts.DebugLog, "serve stdout: %s", line)
 				}
-				ev, parseErr := ParseServeLine([]byte(line))
+				ev, parseErr := ParseServeLine(line)
 				if parseErr != nil {
-					sendEvent(ParseError{Line: snippet(line, 200), Err: parseErr})
+					sendEvent(ParseError{Line: snippet(string(line), 200), Err: parseErr})
 				} else if ev != nil {
 					sendEvent(ev)
 				}

@@ -84,7 +84,7 @@ internal/config/         TOML config-file loading and the default-config templat
 internal/childproc/      POSIX session boundary, shared child outcome classification and output buffers, and process-level shutdown registry.
 internal/cake/           cake-as-engine: subprocess lifecycle + stream-json decoding.
   events.go              Typed live and replay event structs and the Event interface (the wire schema).
-  parser.go              ParseLine: one NDJSON line -> typed Event (forward-compatible).
+  parser.go              Forward-compatible one-pass JSON scanning, ParseLine dispatch, and the reusable NDJSON line reader.
   schema/stream-json-1.schema.json  Vendored Cake stream-json/1 schema (development oracle).
   schema/ORIGIN.json     Source, tag, commit, path, and SHA-256 provenance for the vendored schema.
   runner.go              Start/Replay: subprocess lifecycle, group cancellation, stderr tail, ParseError events.
