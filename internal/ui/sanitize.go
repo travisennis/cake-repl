@@ -14,11 +14,16 @@ func Sanitize(s string) string {
 	if s == "" {
 		return s
 	}
+	if !needsScrub(s) {
+		return s
+	}
 	s = ansi.Strip(s)
 	if !needsScrub(s) {
 		return s
 	}
 	var sc scrubber
+	sc.trackWidth = strings.IndexByte(s, '\t') >= 0
+	sc.b.Grow(len(s))
 	for _, r := range s {
 		sc.writeRune(r)
 	}
@@ -37,9 +42,38 @@ func scrubKeepingSGR(s string, openSeq string) string {
 		return s
 	}
 	var sc scrubber
+	sc.trackWidth = strings.IndexByte(s, '\t') >= 0
+	sc.b.Grow(len(s))
 	p := ansi.NewParser()
 	var state byte
 	for len(s) > 0 {
+		if state == ansi.NormalState {
+			c := s[0]
+			if c != 0x1b {
+				if c >= 0x20 && c < 0x7f {
+					j := 1
+					for j < len(s) {
+						b := s[j]
+						if b < 0x20 || b >= 0x7f {
+							break
+						}
+						j++
+					}
+					sc.writeText(s[:j])
+					s = s[j:]
+					continue
+				}
+				if c == '\n' || c == '\t' {
+					sc.writeRune(rune(c))
+					s = s[1:]
+					continue
+				}
+				if c < 0x20 || c == 0x7f {
+					s = s[1:]
+					continue
+				}
+			}
+		}
 		seq, _, n, newState := ansi.DecodeSequence(s, state, p)
 		if n == 0 {
 			break
@@ -47,11 +81,12 @@ func scrubKeepingSGR(s string, openSeq string) string {
 		state = newState
 		s = s[n:]
 		if seq[0] == 0x1b || (len(seq) > 1 && !utf8.ValidString(seq)) {
-			if !keepSGRSequence(seq, p) {
+			safe, reset := keepSGRPolicy(seq, p)
+			if !safe {
 				continue
 			}
 			sc.writeSequence(seq)
-			if isResetSequence(p.Params()) {
+			if reset {
 				sc.writeSequence(openSeq)
 			}
 			continue
@@ -67,54 +102,59 @@ func scrubKeepingSGR(s string, openSeq string) string {
 	return sc.sanitized()
 }
 
-func keepSGRSequence(seq string, p *ansi.Parser) bool {
+func keepSGRPolicy(seq string, p *ansi.Parser) (safe, reset bool) {
 	if len(seq) < 3 || seq[0] != 0x1b || seq[1] != '[' {
-		return false
+		return false, false
 	}
 	cmd := p.Command()
 	if parser.Command(cmd) != 'm' || parser.Prefix(cmd) != 0 || parser.Intermediate(cmd) != 0 {
-		return false
+		return false, false
 	}
-	return safeSGRParams(p.Params())
+	return sgrPolicy(p.Params())
 }
 
-func safeSGRParams(params ansi.Params) bool {
-	vals := make([]int, 0, len(params))
-	params.ForEach(0, func(_ int, param int, _ bool) { vals = append(vals, param) })
-	for i := 0; i < len(vals); {
-		v := vals[i]
-		switch {
-		case v == 38 || v == 48 || v == 58:
-			n, ok := sgrColorArgs(vals[i+1:])
+func sgrPolicy(params ansi.Params) (safe, reset bool) {
+	if len(params) == 0 {
+		return true, true
+	}
+	for i := 0; i < len(params); {
+		v := paramAt(params, i)
+		switch v {
+		case 38, 48, 58:
+			n, ok := colorArgs(params, i+1)
 			if !ok {
-				return false
+				return false, false
 			}
 			i += n + 1
-		case safeSGR(v):
-			i++
 		default:
-			return false
+			if !safeSGR(v) {
+				return false, false
+			}
+			if v == 0 || v == 39 || v == 49 {
+				reset = true
+			}
+			i++
 		}
 	}
-	return true
+	return true, reset
 }
 
-func sgrColorArgs(rest []int) (int, bool) {
-	if len(rest) == 0 {
+func colorArgs(params ansi.Params, start int) (int, bool) {
+	if start >= len(params) {
 		return 0, false
 	}
-	switch rest[0] {
+	switch paramAt(params, start) {
 	case 5:
-		if len(rest) < 2 || !inByteRange(rest[1]) {
+		if start+1 >= len(params) || !inByteRange(paramAt(params, start+1)) {
 			return 0, false
 		}
 		return 2, true
 	case 2:
-		if len(rest) < 4 {
+		if start+3 >= len(params) {
 			return 0, false
 		}
-		for _, c := range rest[1:4] {
-			if !inByteRange(c) {
+		for j := start + 1; j <= start+3; j++ {
+			if !inByteRange(paramAt(params, j)) {
 				return 0, false
 			}
 		}
@@ -122,6 +162,11 @@ func sgrColorArgs(rest []int) (int, bool) {
 	default:
 		return 0, false
 	}
+}
+
+func paramAt(params ansi.Params, i int) int {
+	v, _, _ := params.Param(i, 0)
+	return v
 }
 
 func inByteRange(v int) bool {
@@ -137,29 +182,6 @@ func safeSGR(v int) bool {
 	}
 	return v >= 30 && v <= 37 || v >= 40 && v <= 47 ||
 		v >= 90 && v <= 97 || v >= 100 && v <= 107
-}
-
-func isResetSequence(params ansi.Params) bool {
-	vals := make([]int, 0, len(params))
-	params.ForEach(0, func(_ int, param int, _ bool) { vals = append(vals, param) })
-	if len(vals) == 0 {
-		return true
-	}
-	for i := 0; i < len(vals); {
-		switch vals[i] {
-		case 38, 48, 58:
-			n, ok := sgrColorArgs(vals[i+1:])
-			if !ok {
-				return false
-			}
-			i += n + 1
-		case 0, 39, 49:
-			return true
-		default:
-			i++
-		}
-	}
-	return false
 }
 
 func trimPartialEscape(s string) string {
@@ -185,17 +207,20 @@ func trimPartialEscape(s string) string {
 }
 
 type scrubber struct {
-	b   strings.Builder
-	run strings.Builder
-	col int
+	b          strings.Builder
+	run        strings.Builder
+	col        int
+	trackWidth bool
 }
 
 func (s *scrubber) writeRune(r rune) {
 	switch {
 	case r == '\n':
-		s.flush()
+		if s.trackWidth {
+			s.flush()
+			s.col = 0
+		}
 		s.b.WriteByte('\n')
-		s.col = 0
 	case r == '\t':
 		s.flush()
 		pad := tabStop - s.col%tabStop
@@ -203,13 +228,27 @@ func (s *scrubber) writeRune(r rune) {
 		s.col += pad
 	case isControl(r):
 	default:
-		s.run.WriteRune(r)
+		if s.trackWidth {
+			s.run.WriteRune(r)
+		} else {
+			s.b.WriteRune(r)
+		}
 	}
 }
 
 func (s *scrubber) writeSequence(seq string) {
-	s.flush()
+	if s.trackWidth {
+		s.flush()
+	}
 	s.b.WriteString(seq)
+}
+
+func (s *scrubber) writeText(text string) {
+	if s.trackWidth {
+		s.run.WriteString(text)
+	} else {
+		s.b.WriteString(text)
+	}
 }
 
 func (s *scrubber) flush() {
@@ -217,24 +256,42 @@ func (s *scrubber) flush() {
 		return
 	}
 	rs := s.run.String()
-	s.col += ansi.StringWidth(rs)
+	if s.trackWidth {
+		s.col += ansi.StringWidth(rs)
+	}
 	s.b.WriteString(rs)
 	s.run.Reset()
 }
 
 func (s *scrubber) sanitized() string {
-	s.flush()
+	if s.trackWidth {
+		s.flush()
+	}
 	return s.b.String()
 }
 
 func needsScrub(s string) bool {
-	if !utf8.ValidString(s) {
-		return true
-	}
-	for _, r := range s {
-		if r != '\n' && (r == '\t' || isControl(r)) {
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < 0x80 {
+			if c == '\n' {
+				i++
+				continue
+			}
+			if c == '\t' || c < 0x20 || c == 0x7f {
+				return true
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
 			return true
 		}
+		if isControl(r) {
+			return true
+		}
+		i += size
 	}
 	return false
 }
