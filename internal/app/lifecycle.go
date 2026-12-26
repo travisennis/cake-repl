@@ -43,6 +43,7 @@ const (
 	refuseNone refusalReason = iota
 	refuseExiting
 	refuseBrowserOpen
+	refuseGitPending
 	refuseRunActive
 	refuseRunDraining
 	refuseServeStopping
@@ -165,6 +166,23 @@ func (m Model) admitRetarget() admission {
 	return m.admit(true)
 }
 
+func (m Model) gitPending() bool {
+	return m.gitCheck.active() || m.gitConfirm.active() || m.gitSwitch.active()
+}
+
+func (m Model) gitAdmission() admission {
+	switch {
+	case m.gitSwitch.active():
+		return admission{reason: refuseGitPending, text: "switching to master — wait for it to finish"}
+	case m.gitConfirm.active():
+		return admission{reason: refuseGitPending, text: "answer the branch-switch prompt first"}
+	case m.gitCheck.active():
+		return admission{reason: refuseGitPending, text: "checking the git worktree first"}
+	default:
+		return admission{allowed: true, reason: refuseNone}
+	}
+}
+
 func (m Model) admitSuggestion() admission {
 	if m.exiting() {
 		return admission{reason: refuseExiting}
@@ -187,6 +205,9 @@ func (m Model) admit(retarget bool) admission {
 	}
 	if m.browser.open() {
 		return admission{reason: refuseBrowserOpen, text: "close the session browser first"}
+	}
+	if m.gitPending() {
+		return m.gitAdmission()
 	}
 	if m.runActive() {
 		if retarget {

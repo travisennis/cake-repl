@@ -69,6 +69,11 @@ suggester's human output. It starts after a completed turn, once native
 compaction inside that turn has finished before `task_complete`. cake-repl does
 not run or discover `cake-compact`; compaction is Cake's in-run responsibility.
 
+`Ctrl+N` also runs the system `git` binary directly through
+`internal/childproc` for its local worktree preflight and
+`git switch --no-overwrite-ignore master`. It never asks cake to run git,
+never fetches or resets, and never reads session files.
+
 This boundary is the project's reason to exist. Changes that cross it are out of
 scope unless the cake contract itself has changed. See
 [`docs/guardrails/cake-integration-and-stream-json.md`](docs/guardrails/cake-integration-and-stream-json.md).
@@ -115,6 +120,7 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   history.go             In-memory prompt history.
   sessions.go            /sessions browser state, rows, and layout.
   trust.go               Startup project-trust probe result and advisory warning.
+  git.go                 Ctrl+N Git worktree preflight, modal branch prompt, and local master switch.
   theme.go               Theme selection state, `/theme` resolution, native background query, light/dark notifications, and appearance invalidation.
   watch.go               Path-watch tick, coalescing queue, and automatic-turn start.
   view.go                Top-level View composition.
@@ -152,14 +158,16 @@ best-effort stdout emitter. Keep it that way.
   the announced session id. The records between `task_start` and
   `task_complete` are the ordinary stream-json records; `idle` closes the turn
   with its terminal outcome (`success`, `error`, or `interrupted`). `Ctrl+C`
-  sends an `interrupt` frame and keeps the owner usable. Quit, `/new`, `Ctrl+N`,
-  a different `/resume` target, and a `/model` or `/profile` change retire the
-  owner with a `shutdown` frame, close stdin, and fall back to cancel/kill
-  after a short deadline; the admission gate refuses prompts and retargets
-  while an owner is stopping, including a canceled handshake whose owner is
-  being stopped. An owner that exits mid-turn settles the turn as a failure
-  and is never retried automatically; a fatal error or startup failure before
-  the prompt is sent follows the one-shot fallback. The owner is
+  sends an `interrupt` frame and keeps the owner usable. Quit, `/new`, `Ctrl+N`
+  after its branch check or question resolves (including an ineligible check;
+  `Esc` leaves the owner running), a different `/resume` target, and a
+  `/model` or `/profile` change retire the owner with a `shutdown` frame, close
+  stdin, and fall back to cancel/kill after a short deadline; the admission
+  gate refuses prompts and retargets while an owner is stopping, including a
+  canceled handshake whose owner is being stopped. An owner that exits
+  mid-turn settles the turn as a failure and is never retried automatically; a
+  fatal error or startup failure before the prompt is sent follows the
+  one-shot fallback. The owner is
   registered with the process registry and suspend coordination, and its raw
   stdout lines go only to the debug log. Owner-scoped `mcp_server_status` and
   `mcp_reconnect_result` frames publish only safe server, state, reason, and
@@ -281,12 +289,14 @@ best-effort stdout emitter. Keep it that way.
   browser has one presentation phase (closed, loading, ready, empty, error) that
   derives whether the overlay is open, whether a row is selectable, and which
   body renders, while its listing request keeps the same identity and drain
-  tracking. Every child request carries the session generation of the
-  target it started for; `/new`, Ctrl+N, and a `/resume` or browser pick that
-  changes the target advance it. A generation mismatch suppresses late events
-  and results but never skips settling the request, so a resource-busy drain
-  keeps prompt submission and session retargeting closed until the child is
-  reaped. Run and replay are resource-busy; a canceled replay stays so until
+  tracking. Run, replay, suggestion, and serve requests carry the session
+  generation of the target they started for; `/new`, Ctrl+N, and a `/resume`
+  or browser pick that changes the target advance it. Session listing and Git
+  helpers carry their own request sequences instead (the Git helpers also
+  snapshot the working directory). A generation mismatch suppresses late
+  events and results but never skips settling the request, so a resource-busy
+  drain keeps prompt submission and session retargeting closed until the child
+  is reaped. Run and replay are resource-busy; a canceled replay stays so until
   reaped, while suggestion and session-listing drains never gate. One
   admission source and one presentation derivation serve submit, slash
   commands, Ctrl+C, the title, status line, and composer. See
@@ -372,6 +382,22 @@ best-effort stdout emitter. Keep it that way.
   neither mutates a session or reads session files. Native compaction runs
   inside that single cake process, so there is no second writer or separate
   compaction gate.
+- **`Ctrl+N` Git branch preflight is app-owned and local-only.** Before
+  resetting, `Ctrl+N` inspects the active working directory's worktree through
+  `internal/app/git.go` and `childproc.Execute` under bounded contexts; it
+  never goes through cake or reads session files. Only a clean non-`master`
+  worktree (detached HEAD included) with a local `master` and no in-progress
+  operation opens a modal status-line question; other results fall through to
+  the ordinary reset. The prompt, cancellation, and switch are model-owned:
+  `Ctrl+N` remains cancellable while checking, the modal swallows other keys
+  and paste, and an accepted switch stops active run, serve, or replay work,
+  waits for those children to exit, re-checks eligibility, and runs a local
+  `git switch --no-overwrite-ignore master` (refusing instead of replacing an
+  ignored file). An in-flight suggestion that finishes while Git is pending is
+  not shown, and canceling the check with `Esc` resumes held pending work.
+  Failure or a failed re-check keeps the current session and shows the error;
+  the Git helpers register with the process registry for unobserved-exit
+  teardown.
 - **Prompt suggestions are opt-in, post-turn, and never gate input.** After a
   completed turn that pins a session, one model-owned `cake-suggest` request may
   run through `internal/suggest`; native compaction for that turn has already
@@ -387,7 +413,8 @@ best-effort stdout emitter. Keep it that way.
   a fallback to config. A replay whose working directory is unavailable is
   marked warned, so hydration cannot start an automatic suggestion in the
   launch project. A result is applied only while the request identity, session
-  pin, idle state, and empty composer all still match. It appears as dim
+  pin, idle state, and empty composer still match and no Git check, question,
+  or switch is pending. It appears as dim
   placeholder ghost text rather than editable input. `Ctrl+S` inserts the ghost
   into the composer; a second `Ctrl+S` submits it as an ordinary prompt with
   slash-command parsing bypassed while unchanged, so model output cannot
@@ -435,8 +462,9 @@ best-effort stdout emitter. Keep it that way.
   feature; the automatic project-local layer may only disable it. The watcher
   runs no subprocess and scans directories in the update loop.
 - **Child processes are detached from the REPL terminal.** On POSIX, every live
-  prompt or session owner, replay, session listing, project-trust probe, and
-  prompt suggestion starts in its own session with
+  prompt or session owner, replay, session listing, project-trust probe,
+  prompt suggestion, and `Ctrl+N` Git check or switch helper starts in its own
+  session with
   `SysProcAttr{Setsid: true}` (one helper in `internal/childproc`), so the child
   has no controlling terminal and `/dev/tty` fails with `ENXIO`. Windows is a
   no-op and claims no equivalent boundary. Start failure is fail-closed, and

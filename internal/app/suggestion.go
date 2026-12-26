@@ -103,6 +103,9 @@ func (m Model) canSuggest() bool {
 	if m.suggestionPhase() != suggestionIdle {
 		return false
 	}
+	if m.gitPending() {
+		return false
+	}
 	if !m.admitSuggestion().allowed {
 		return false
 	}

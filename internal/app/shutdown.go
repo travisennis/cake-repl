@@ -27,8 +27,14 @@ func (m Model) cancelRunning(timeout time.Duration) error {
 	m.cancelReplay()
 	m.cancelSuggestion()
 	m.cancelSessionList()
+	if m.gitCheck.cancel != nil {
+		m.gitCheck.cancel()
+	}
+	if m.gitSwitch.cancel != nil {
+		m.gitSwitch.cancel()
+	}
 
-	ops := make([]childproc.Operation, 0, 5+len(m.sessionListDone))
+	ops := make([]childproc.Operation, 0, 7+len(m.sessionListDone))
 	if done := m.runOp.doneChannel(); done != nil {
 		ops = append(ops, childproc.Operation{Name: "run", Done: done})
 	} else if m.run != nil {
@@ -45,6 +51,12 @@ func (m Model) cancelRunning(timeout time.Duration) error {
 	}
 	for req, done := range m.sessionListDone {
 		ops = append(ops, childproc.Operation{Name: fmt.Sprintf("session listing %d", req), Done: done})
+	}
+	if m.gitCheck.done != nil {
+		ops = append(ops, childproc.Operation{Name: "git check", Done: m.gitCheck.done})
+	}
+	if m.gitSwitch.done != nil {
+		ops = append(ops, childproc.Operation{Name: "git switch", Done: m.gitSwitch.done})
 	}
 
 	timedOut := childproc.WaitForReap(ops, timeout)

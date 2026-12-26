@@ -49,9 +49,10 @@ owns the invariants that walkthrough must not contradict.
   `cake-serve` version 1, non-empty `session_id`, `features` present with
   `prompt_cancelled`, `resumed`/`session_id` matching the request, and a
   canonically matching `cwd` (a startup `-resume` may restore the stored session
-  directory first; a later `/resume` target, `/new`, or `Ctrl+N` clears that
-  permission). An invalid or unsupported `ready` must never receive a prompt:
-  protocol/version/missing-feature mismatch selects the one-shot fallback and
+  directory first; a later `/resume` target, `/new`, or a completed `Ctrl+N`
+  reset clears that permission). An invalid or unsupported `ready` must never
+  receive a prompt: protocol/version/missing-feature mismatch selects the
+  one-shot fallback and
   disables serve for the process; an owner that exits before `ready` with no
   fatal `serve_error` (an older cake without `serve`) does the same; an identity
   or cwd mismatch fails the turn and retires the owner. The ready `session_id`
@@ -63,10 +64,11 @@ owns the invariants that walkthrough must not contradict.
   `task_start` and `task_complete` must name the announced session id; a
   mismatch fails the turn as a protocol error and retires the owner.
   `Ctrl+C` sends an `interrupt` frame and keeps the owner usable; retiring
-  (quit, `/new`, `Ctrl+N`, a different `/resume` target, or a `/model`/`/profile`
-  change) sends `shutdown`, closes stdin, and cancels/kills the group after
-  three seconds. A `/model` or `/profile` change retires only when the resulting
-  next-prompt options differ from the owner's startup options, so re-selecting
+  (quit, `/new`, `Ctrl+N` once its branch check or question resolves, a
+  different `/resume` target, or a `/model`/`/profile` change) sends `shutdown`,
+  closes stdin, and cancels/kills the group after three seconds. A `/model` or
+  `/profile` change retires only when the resulting next-prompt options differ
+  from the owner's startup options, so re-selecting
   the owner's value keeps it. Prompts and retargets stay refused while a
   stopping owner is unreaped, like a draining run. An owner that exits mid-turn
   is a failure, never a one-shot retry. A fatal startup `serve_error` before the
@@ -113,9 +115,11 @@ owns the invariants that walkthrough must not contradict.
   the local timeline; metadata restores known session/task ids, and replayed
   user messages are rendered because no prompt was submitted by the REPL.
   Hydration is not a live task, so it never renders as running. While its
-  replay child is live, the composer names `loading history`; if
-  Ctrl+N cancels it, the gate stays closed and the composer shows
-  `stopping history` until the child is reaped. A replayed
+  replay child is live, the composer names `loading history`; if `Ctrl+N`
+  cancels it (after `y`, `n`, or an ineligible check falls through), the gate
+  stays closed and the composer shows `stopping history` until the child is
+  reaped. The branch check or question can appear while hydration runs; `Esc`
+  at either leaves hydration running. A replayed
   `compaction` checkpoint renders one timeline marker and seeds the status
   context from its `estimated_input.after_tokens`; estimated token counts in
   the marker and status context are marked with `~`. A newer complete
@@ -130,6 +134,35 @@ owns the invariants that walkthrough must not contradict.
   the launch project cannot start an automatic suggestion in its place. A
   pending `-prompt` submits only after hydration settles (or its replay fails)
   and suppresses the post-hydration suggestion while it waits.
+- **`Ctrl+N` Git branch check.** Before resetting, `Ctrl+N` probes the active
+  working directory's Git worktree through the shared `childproc.Execute`
+  boundary under bounded contexts, never through cake and never by reading
+  session files. The probe is asynchronous and model-owned (status line
+  `checking git worktree…`), registered with the process registry, and
+  canceled by `Ctrl+C`, `Esc`, or `Ctrl+S` with a draft or shown suggestion:
+  `Ctrl+C` and `Ctrl+S` then apply that key's ordinary cancel/exit, fill, or
+  submit action, while `Esc` cancels only the probe and resumes held prompt,
+  suggestion, and watch starts. The pending probe itself leaves an active run
+  or hydration alone, and a cwd change re-runs it. Only a clean worktree (`git
+  status --porcelain` empty: staged, unstaged, and untracked changes count,
+  ignored files do not) on a branch other than `master` (detached HEAD
+  included), with local `refs/heads/master` present and no merge, rebase,
+  cherry-pick, revert, or bisect in progress, opens the modal status-line
+  question (`y` switch, `n` start the new session on the current branch, `Esc`
+  cancel `Ctrl+N` untouched; every other key and paste is swallowed). The
+  question can appear while a task or hydration runs. On `y`, the model stops
+  active work (a live run, serve turn or retiring owner, or replay), waits for
+  the associated children to exit, re-checks the worktree, and only then runs
+  local `git switch --no-overwrite-ignore master` (never fetch, pull, reset,
+  or another mutation) before the new-session reset; `--no-overwrite-ignore`
+  refuses instead of replacing an ignored file. An idle ready serve owner
+  stays alive until the switch succeeds so a failure leaves it usable. A
+  refused re-check or switch failure appends the error and keeps the current
+  session instead of resetting. Ineligible probes and probe errors fall
+  through to the ordinary reset. Prompt submission and session retargeting
+  are refused while a check, question, or switch is pending; suggestion and
+  watch starts are held, and an in-flight suggestion result that finishes
+  while Git is pending is not shown; `/new` never runs the check.
 - **Fork-source hydration is display-only.** `-fork [<uuid>]` replays the
   session that will be forked so its transcript is visible, but nothing from
   that session becomes current state: the source session and task ids, model,
@@ -217,10 +250,15 @@ owns the invariants that walkthrough must not contradict.
   composer unchanged. Editing the filled text restores normal parsing. Typing
   and history recall hide the ghost but keep it, and clearing the composer
   (including `Ctrl+U`, a recalled entry, or walking back to the saved draft)
-  restores it; completion, submit, `Ctrl+N`, `/new`, `/resume`, `/sessions`,
-  quit, and an unobserved exit discard the ghost and cancel the request. A
-  clean startup `-resume <uuid>` hydration that ends at a completed,
-  non-errored turn starts one suggestion after the replay child is reaped; a
+  restores it; completion, submit, `/new`, `/resume`, `/sessions`, quit, and an
+  unobserved exit discard the ghost and cancel the request. `Ctrl+N` runs its
+  Git check first: a shown ghost survives the check and question, an in-flight
+  suggestion that finishes while Git is pending is not shown, and when the
+  reset runs (`n`, a successful `y`, or an ineligible check) it discards the
+  ghost and cancels the request; `Esc` at the check or question leaves a shown
+  ghost in place. A clean startup `-resume <uuid>` hydration that ends at a
+  completed, non-errored turn starts one suggestion after the replay child is
+  reaped; a
   failed, canceled, incomplete, or warned replay does not. An in-flight child
   stays tracked after invalidation; only one suggestion request runs at a time,
   and quit or an unobserved exit waits for the canceled child to be reaped
@@ -263,8 +301,8 @@ owns the invariants that walkthrough must not contradict.
 - **Unobserved-exit shutdown.** `main` owns a process-level
   `childproc.Registry`; the app registers the live run or session owner, a
   startup replay that may
-  still be starting, the project-trust probe, the suggester, and every
-  session-listing helper as they start. `Model.CancelRunning` delegates to
+  still be starting, the project-trust probe, the suggester, the `Ctrl+N` Git
+  check and switch helpers, and every session-listing helper as they start. `Model.CancelRunning` delegates to
   that registry when it is wired, and `main` shuts it down after `p.Run` returns
   even when Bubble Tea returned no model after an Update or View panic. It
   cancels every child, then waits for each to be reaped under one five-second
@@ -276,11 +314,15 @@ owns the invariants that walkthrough must not contradict.
 
 - **Run-mode transitions.** `RunFresh` → (a run that announced a session id,
   at `task_start` or completion, whatever its outcome) → `RunResume`; `/new`
-  resets to fresh; `Ctrl+N` resets to fresh, clears the timeline, and cancels and
+  resets to fresh; `Ctrl+N` checks the worktree first and, once its branch
+  check or question resolves (`n`, `y` after a successful switch, or an
+  ineligible check), resets to fresh, clears the timeline, and cancels and
   drains an active run without letting its late events or cancellation restore
-  the old session pin; the new session generation suppresses those side effects,
-  while the draining run keeps prompt submission and session retargeting gated
-  until its result is settled; `/resume` sets the next mode explicitly. A bare `-resume`
+  the old session pin; `Esc` at the check or question cancels only the `Ctrl+N`
+  attempt and leaves the run and session untouched. The new session generation
+  suppresses those side effects, while the draining run keeps prompt submission
+  and session retargeting gated until its result is settled; `/resume` sets
+  the next mode explicitly. A bare `-resume`
   starts at `RunFresh` and only the picked row moves it to `RunResume`. An initial
   `--fork` is consumed by its first fresh prompt, then the resulting session
   is pinned with `--resume`; its startup history hydration never moves the mode
@@ -306,10 +348,16 @@ owns the invariants that walkthrough must not contradict.
   session owner is unreaped. Only `/session`,
   `/help`, `/clear`, `/exit`, and `/mcp reconnect <server>` remain available
   during a run; the prompt and
-  retarget gates open only when the canceled child is reaped.
+  retarget gates open only when the canceled child is reaped. A pending
+  `Ctrl+N` Git check, question, or switch likewise refuses prompt submission
+  and session retargeting; the check can run while a task or replay is active,
+  and accepting `y` stops and waits for it before switching.
   **Serve retirement:** `/new`, `Ctrl+N`, a different `/resume` target, and a
   changed `/model` or `/profile` retire an owner with `shutdown`; `Ctrl+N` and
-  an active retarget discard the turn's remaining events. The next prompt
+  an active retarget discard the turn's remaining events. A `Ctrl+N` branch
+  prompt appears first: `y` retires the owner and waits for it before
+  switching to `master`, `n` takes the ordinary reset on the current branch,
+  and `Esc` leaves the owner running. The next prompt
   starts a new owner with `--session new`, the new target, or the pinned
   session id as appropriate.
   **Encoded field invariants:** a `RunResume` target always carries a
@@ -376,8 +424,8 @@ owns the invariants that walkthrough must not contradict.
   OSC 8 links are added after this scrub, so they cannot be confused with a
   decoded stream sequence.
 - **Child terminal boundary (POSIX).** Every live prompt or session owner,
-  replay, session
-  listing, project-trust probe, and prompt suggestion starts in its own session
+  replay, session listing, project-trust probe, prompt suggestion, and
+  `Ctrl+N` Git check or switch helper starts in its own session
   with no controlling terminal (`SysProcAttr{Setsid: true}`
   in `internal/childproc`), so a child that opens `/dev/tty` gets `ENXIO`
   instead of prompting over or changing the REPL. One helper serves every spawn
@@ -415,7 +463,11 @@ owns the invariants that walkthrough must not contradict.
   is reaped before the process returns. It also shares the session boundary, so
   it cannot reach the REPL's terminal. Suspend coordination does not cover it:
   a suspend does not stop a running suggester, which is bounded by its own
-  cancellation path.
+  cancellation path. The `Ctrl+N` Git check and switch helpers use the same
+  session boundary and bounded child lifecycle (10-second probe, 15-second
+  re-check and switch, immediate group kill); the process registry cancels and
+  awaits them on quit and unobserved-exit teardown, and they are not
+  suspend-tracked.
 - **Terminal ownership across a suspend (security boundary).** The REPL owns raw
   input, the cursor, mouse reporting, and (by default) the alternate screen, so
   it must never stop or exit without giving them back. An external, catchable
