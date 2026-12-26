@@ -359,7 +359,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.gitCheck.active() {
 		switch {
-		case key.Matches(msg, m.keys.CancelQuit), msg.String() == "esc":
+		case msg.String() == "esc":
+			m.cancelGitCheck()
+			return m.resumePendingSessionWork()
+		case key.Matches(msg, m.keys.CancelQuit):
 			m.cancelGitCheck()
 		case key.Matches(msg, m.keys.Submit) && (strings.TrimSpace(m.input.Value()) != "" || m.suggestionActive()):
 			m.cancelGitCheck()

@@ -93,9 +93,11 @@ commands or help text (`internal/app/commands.go`), key bindings
   `/mcp reconnect <server>`, `/clear`. Keep parsing, behavior, and names stable.
   `/new`, `/resume`, `/sessions`, `/model`, and `/profile` require an idle REPL
   (no live or draining run or replay); `Ctrl+N` remains the cancel-and-reset
-  operation during an active run or hydration, and `/exit` cancels either
-  before exiting. `/mcp reconnect <server>` is available while idle or during
-  a task; it sends at most one explicit reconnect request to the current ready
+  operation during an active run or hydration once its Git branch check or
+  question resolves (`Esc` at the question leaves the run or hydration
+  untouched), and `/exit` cancels either before exiting. `/mcp reconnect
+  <server>` is available while idle or during a task; it sends at most one
+  explicit reconnect request to the current ready
   owner when it advertises `mcp_reconnect`, never queues or retries, and never
   starts, pauses, or resumes a turn. `/model` and `/profile`
   omit the argument to show the current value, take one name to set it for the
@@ -165,20 +167,24 @@ commands or help text (`internal/app/commands.go`), key bindings
   a clean worktree whose branch is not `master` (detached HEAD included), with
   a local `master` branch and no merge, rebase, cherry-pick, revert, or bisect
   in progress, it opens a modal status-line question instead of resetting at
-  once: `y` switches with a local `git switch master` and then applies the
-  new-session reset, `n` applies the reset on the current branch, and `Esc`
-  cancels `Ctrl+N` leaving the session and any active task or hydration
-  untouched. Other keys and paste are swallowed while the question is open.
-  Ineligible checks and errors fall back to the ordinary reset; a cwd change
-  during the check re-runs it. A pending check keeps the
-  running task or hydration alive, ignores suggestion and watch starts, and is
-  canceled by `Ctrl+C`, `Esc`, or `Ctrl+S` with a draft or shown suggestion
-  (that key then does its ordinary action); other typing
-  proceeds. Accepting `y` while busy cancels and waits for the active run,
-  serve owner, or replay child before switching, re-checks eligibility, and
-  keeps the current session (with the error) when the switch is refused or
-  fails. Prompt submission and retargeting are gated while a switch is pending.
-  `/new` never runs this check. A canceled run remains
+  once: `y` switches with a local `git switch --no-overwrite-ignore master`
+  and then applies the new-session reset, `n` applies the reset on the current
+  branch, and `Esc` cancels `Ctrl+N` leaving the session and any active task or
+  hydration untouched. `--no-overwrite-ignore` makes a conflicted ignored file
+  a switch error instead of a silent replacement. Other keys and paste are
+  swallowed while the question is open. Ineligible checks and errors fall back
+  to the ordinary reset; a cwd change during the check re-runs it. A pending
+  check keeps the running task or hydration alive, does not start suggestions
+  or watches, and does not show an in-flight suggestion that finishes while
+  Git is pending; it is canceled by `Ctrl+C`, `Esc`, or `Ctrl+S` with a draft
+  or shown suggestion (`Ctrl+C` and `Ctrl+S` then do their ordinary action,
+  while `Esc` cancels only the check and resumes held prompt, suggestion, and
+  watch starts); other typing proceeds. Accepting `y` while busy cancels and
+  waits for the active run, serve owner, or replay child before switching,
+  re-checks eligibility, and keeps the current session (with the error) when
+  the switch is refused or fails. Prompt submission and retargeting are gated
+  while a Git check, question, or switch is pending. `/new` never runs this
+  check. A canceled run remains
   resource-busy until its result is settled. While the `/sessions` browser is open its keys are modal:
   `Up`/`Down`, `PgUp`/`PgDn`, and `Home`/`End` move the selection, `Enter`
   resumes the highlighted session, and `Esc`, `q`, or `Ctrl+C` close it.
@@ -375,13 +381,17 @@ renders it in plain text like every other surface.
   so typing inserts only the user's characters. Typing and history recall hide
   the ghost and clearing the composer restores it, including after walking back
   to the saved draft; tab completion, prompt submission, a new session, a
-  resume, and quit discard it. Slash commands other than `/new`, `/resume`,
-  `/sessions`, and `/exit` preserve the ghost across submission. `Ctrl+S` fills
-  the composer with the suggestion instead of submitting it, and a second
-  `Ctrl+S` submits. The filled text remains ordinary input: while it remains
-  in the composer unchanged, submit bypasses slash-command parsing, and editing
-  it restores normal command parsing. The
-  ghost itself is never parsed as a slash command. The footer advertises only
+  resume, and quit discard it. `Ctrl+N` keeps a shown ghost through its Git
+  check and question; an in-flight suggestion that finishes while Git is
+  pending is not shown. The reset discards the ghost and cancels the request,
+  while `Esc` at the question or canceling the check leaves a shown ghost in
+  place. Slash commands other than `/new`, `/resume`, `/sessions`, and `/exit`
+  preserve the ghost across submission. `Ctrl+S` fills the composer with the
+  suggestion instead of submitting it, and a second `Ctrl+S` submits. The
+  filled text remains ordinary input: while it remains in the composer
+  unchanged, submit bypasses slash-command parsing, and editing it restores
+  normal command parsing. The ghost itself is never parsed as a slash command.
+  The footer advertises only
   actions the current gate accepts: send and newline while idle;
   `Ctrl+C cancel · Ctrl+N new session` while a task is in flight;
   `Ctrl+N new session` while one drains;

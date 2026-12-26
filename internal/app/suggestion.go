@@ -103,6 +103,9 @@ func (m Model) canSuggest() bool {
 	if m.suggestionPhase() != suggestionIdle {
 		return false
 	}
+	if m.gitPending() {
+		return false
+	}
 	if !m.admitSuggestion().allowed {
 		return false
 	}
@@ -120,9 +123,6 @@ func (m Model) canSuggest() bool {
 }
 
 func (m Model) maybeStartSuggestion() (Model, tea.Cmd) {
-	if m.gitPending() {
-		return m, nil
-	}
 	if !m.canSuggest() {
 		return m, nil
 	}

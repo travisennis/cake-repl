@@ -292,32 +292,35 @@ rebase, cherry-pick, revert, or bisect is in progress, the status line asks:
 
 `branch feat/x is clean — switch to master for the new session?` `y switch · n stay · esc cancel`
 
-`y` switches to `master` with a plain local `git switch master`, then starts
-the new session; the cleared timeline shows `Switched to master` and
-`New session`. `n` starts the new session on the current branch without
-switching. `Esc` cancels `Ctrl+N` and leaves the current session and any
-running task or hydration untouched. All other keys and pasted text are
+`y` switches to `master` with a local `git switch --no-overwrite-ignore
+master`, then starts the new session; the cleared timeline shows `Switched to
+master` and `New session`. `--no-overwrite-ignore` makes Git refuse the switch
+instead of replacing an ignored file, and a refusal is shown as a switch error
+that keeps the current session. `n` starts the new session on the current
+branch without switching. `Esc` cancels `Ctrl+N` and leaves the current session
+and any running task or hydration untouched. All other keys and pasted text are
 ignored while the question is open.
 
 The check is skipped silently (falling back to the ordinary `Ctrl+N` reset)
 when the directory is not a Git worktree, the current branch is `master`, no
 local `master` branch exists, a Git operation is in progress, `git status
 --porcelain` reports staged, unstaged, or untracked changes (ignored files do
-not count), or the check fails. The check and switch never fetch, pull, or
-reset.
+not count toward cleanliness, and the switch still protects them), or the
+check fails. The check and switch never fetch, pull, or reset.
 
 The check runs without blocking input or a running task. The status line shows
 `checking git worktree…` while it runs; typing continues into the draft.
-`Ctrl+C`, `Esc`, or `Ctrl+S` with a draft or shown suggestion cancels a
-pending check (`Ctrl+C` and `Ctrl+S` then do their usual cancel/exit or
-submit/fill action). If a task or
-hydration is still running when `y` is chosen, `Ctrl+N` cancels it, waits for
-the child to exit, re-checks the worktree, and only then switches. If the
-worktree is no longer clean or the switch fails (for example, `master` is
-checked out in another worktree), the error appears in the timeline, the current
-session stays in place, and the new-session reset does not run. While the
-switch is pending the status line shows `switching to master…`, and prompt
-submission and session retargeting are refused until it finishes.
+`Ctrl+C` and `Ctrl+S` with a draft or shown suggestion cancel a pending check
+and then do their usual cancel/exit or submit/fill action; `Esc` cancels only
+the pending check and resumes any pending prompt, suggestion, or watch start.
+If a task or hydration is still running when `y` is chosen, `Ctrl+N` cancels
+it, waits for the child to exit, re-checks the worktree, and only then
+switches. If the worktree is no longer clean, the switch fails (for example,
+`master` is checked out in another worktree), or Git refuses to replace an
+ignored file, the error appears in the timeline, the current session stays in
+place, and the new-session reset does not run. While the switch is pending the
+status line shows `switching to master…`, and prompt submission and session
+retargeting are refused until it finishes.
 
 ### `/resume` and `/sessions`
 
@@ -359,11 +362,12 @@ path above, and `-fork` stays mutually exclusive with `-resume` in both forms.
 
 `/new`, `/resume`, `/sessions`, `/model`, and `/profile` are rejected while a
 task or startup replay is running or draining. Finish or cancel it first
-(Ctrl+C), or use `Ctrl+N` to cancel and start a new session in one action; the
-retarget stays refused until the canceled child has been reaped. The same wait
-applies while a retiring session owner is still stopping or a `Ctrl+N` branch
-switch is pending. `Ctrl+N` can show its branch question while a task is
-running; choosing `y` waits for the canceled child before switching.
+(Ctrl+C), or use `Ctrl+N` to cancel and start a new session, answering its
+branch question first when one appears; the retarget stays refused until the
+canceled child has been reaped. The same wait applies while a retiring session
+owner is still stopping or a `Ctrl+N` branch switch is pending. `Ctrl+N` can
+show its branch question while a task is running; choosing `y` waits for the
+canceled child before switching.
 
 ## Project trust
 

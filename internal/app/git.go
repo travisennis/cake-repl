@@ -291,7 +291,10 @@ func inspectGitWorktree(ctx context.Context, cwd string) (gitWorktreeCheck, erro
 	if err != nil {
 		return gitWorktreeCheck{}, err
 	}
-	if inside.ExitCode != 0 || strings.TrimSpace(string(inside.Stdout)) != "true" {
+	if inside.ExitCode != 0 {
+		return gitWorktreeCheck{}, fmt.Errorf("checking git work tree: %w", gitExitFailure(inside))
+	}
+	if strings.TrimSpace(string(inside.Stdout)) != "true" {
 		return gitWorktreeCheck{Skip: "not inside a git work tree"}, nil
 	}
 	branch, detached, err := gitWorktreeBranch(ctx, cwd)
@@ -377,7 +380,7 @@ func gitOperationInProgress(ctx context.Context, cwd string) (bool, error) {
 }
 
 func switchToMaster(ctx context.Context, cwd string) error {
-	res, err := gitCommand(ctx, cwd, "switch", gitMasterBranch)
+	res, err := gitCommand(ctx, cwd, "switch", "--no-overwrite-ignore", gitMasterBranch)
 	if err != nil {
 		return err
 	}
