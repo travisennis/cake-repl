@@ -1,7 +1,7 @@
 {
   "source": "https://github.com/travisennis/cake",
-  "tag": "unreleased",
-  "commit": "d6b8849f1fd13807e94e5f532bb7454fb8f8bed9",
+  "tag": "v0.4.0",
+  "commit": "e12f14567abf57a265482bb7183276bf06bece39",
   "path": "docs/schemas/stream-json-1.schema.json",
-  "sha256": "98e1383d763f621b2ef1b6e9fa9e8f816933df376df6ad25c7306ceadb1b8b76"
+  "sha256": "b1febfe3ddeb0de8d8dfd11c4b90ee0e4fe979774c3337710714e0625282eba6"
 }
