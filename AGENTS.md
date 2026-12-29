@@ -20,11 +20,14 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
   stream-json one-shot output mode with the documented live session, fork,
   no-session, model, profile, tools, no-tools, add-dir, toolbox, sandbox,
   no-skills, skills, and system-prompt flags, or the supported read-only
-  `replay <uuid>`, `sessions list --json`, and `trust --status --json`
-  commands; never read cake session files, parse its human text, or import its
-  internals. The one human-text exception is the exit-3 context-mismatch
-  preflight marker that selects the one-shot `--fork` retry. Dispatch serve
-  frames on `type` before validating: control frames (`ready`, `idle`,
+  `replay <uuid>`, `sessions list --json [--session <UUID>]`, and
+  `trust --status --json` commands; never read cake session files, parse its
+  human text, or import its internals. The one human-text exception is the
+  exit-3 context-mismatch preflight marker that selects the one-shot `--fork`
+  retry. A validated session UUID and `sessions list --json --session <UUID>`
+  exiting 3 selects the full-listing title lookup once and remembers that
+  binary for the process; an invalid UUID never triggers the fallback.
+  Dispatch serve frames on `type` before validating: control frames (`ready`,
   `prompt_accepted`, `queued`, `prompt_cancelled`, `serve_error`,
   `mcp_server_status`, `mcp_reconnect_result`) are serve frames and never reach
   the stream-json record decoder, while unknown types stay `Unknown` and

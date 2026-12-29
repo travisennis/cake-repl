@@ -465,7 +465,11 @@ that working directory, and cake ignores paths that do not exist or are not
 directories.
 
 The title comes from the optional `title`, `title_source`, and `title_state`
-fields of the read-only `cake sessions list --json` listing. cake-repl
+fields of the read-only `cake sessions list --json` listing. The
+active-session lookup asks for just that session with `cake sessions list
+--json --session <uuid>`, so polling does not scan every session; an older
+cake that rejects the flag falls back to the full listing for the rest of the
+process. cake-repl
 refreshes it when a resume target is selected or its stored directory is
 restored, and during a new session's first turn it polls the listing after the
 prompt is observed so a fallback preview appears immediately and is replaced

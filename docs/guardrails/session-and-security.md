@@ -458,8 +458,11 @@ owns the invariants that walkthrough must not contradict.
   under a live serve owner. It stops on a final title, a `title_state` other
   than `generating`, a target change, a lookup failure, or quit; a cake without
   `title_state` keeps the bounded 20-second legacy poll and stops at turn end.
-  The targeted lookup streams the listing and cancels its group as soon as it
-  has the matching session row, without retaining or debug-logging unrelated
+  The active-session title lookup first runs the targeted `sessions list --json
+  --session <UUID>` through the bounded `childproc.Execute` path; an exit 3 for
+  a validated UUID marks that binary unsupported for the process and falls back
+  once to the streaming full-listing lookup, which cancels its group as soon as
+  it has the matching session row, without retaining or debug-logging unrelated
   rows, and every individual lookup keeps the same cancellable, tracked
   lifecycle.
   `ListSessions`

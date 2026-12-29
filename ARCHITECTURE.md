@@ -44,7 +44,9 @@ It communicates only through:
 - `cake --output-format stream-json replay <uuid>` for read-only transcript
   hydration of a resume target or a fork source,
 - `cake sessions list --json` for read-only session listing (versioned JSON
-  envelope, including the optional session display title),
+  envelope, including the optional session display title), and `cake sessions
+  list --json --session <UUID>` for the active session's title lookup, with a
+  full-listing fallback for older cake builds,
 - `cake trust --status --json` for the read-only startup project-trust check
   (versioned diagnostic document),
 - `--resume <uuid>` session selection, with initial `--fork [<uuid>]` support and
@@ -202,9 +204,14 @@ best-effort stdout emitter. Keep it that way.
   retained tail into duplicate timeline items.
 - **Session listing is read-only.** `cake sessions list --json` is invoked only
   from `internal/cake`, with the same working directory as a live prompt, to list
-  that directory's sessions. It is informational (list, select, and read a
-  session's display title, never mutate), decodes forward-compatibly — a
-  missing `title` from an older cake leaves the working-directory fallback —
+  that directory's sessions. The active session's title lookup uses the
+  targeted `--session <UUID>` form so it reads one session file instead of
+  scanning the directory; it decodes the same envelope, treats a missing or
+  uninspectable row as absent, and falls back once to the full streaming listing
+  when an older cake exits 3 for a validated UUID (remembered per binary for the
+  process, never decided by parsing stderr). It is informational (list, select,
+  and read a session's display title, never mutate), decodes forward-compatibly
+  — a missing `title` from an older cake leaves the working-directory fallback —
   and degrades to an empty or warning state on any failure rather than a fatal
   error. It is also a model-owned, cancellable operation: closing or replacing
   the browser, replacing or clearing the active-session title target, and
@@ -216,19 +223,20 @@ best-effort stdout emitter. Keep it that way.
   pins the chosen session through the `/resume <uuid>` transition, seeding the
   selected summary's known title without another listing. The active session's
   title is refreshed when a resume target is selected or its stored directory
-  is restored. The title lookup streams the listing and cancels it once the
-  target session row is found, without retaining or debug-logging unrelated
-  sessions. During a new session's first turn the lookup starts after the
-  streamed user message is observed, so a fallback prompt preview appears as
-  soon as the prompt is saved and keeps refreshing while `title_source` is
-  `fallback` and `title_state` is `generating`, including after a short turn
-  under a live serve owner. It stops when the title is `generated` or `manual`
-  or `title_state` is not `generating` (unknown future values are final), on a
-  target change, a lookup failure, or exit; a cake without `title_state` keeps
-  the bounded 20-second legacy poll covering cake's 15-second title-generation
-  timeout. Every request is model-owned and cancellable, superseded results are
-  dropped by request identity, and title lookup failures are debug-log-only and
-  never add timeline warnings.
+  is restored. The targeted title lookup uses the bounded `childproc.Execute`
+  path for its one-row response; the legacy fallback streams the listing and
+  cancels it once the target session row is found, without retaining or
+  debug-logging unrelated sessions. During a new session's first turn the lookup
+  starts after the streamed user message is observed, so a fallback prompt
+  preview appears as soon as the prompt is saved and keeps refreshing while
+  `title_source` is `fallback` and `title_state` is `generating`, including after
+  a short turn under a live serve owner. It stops when the title is `generated`
+  or `manual` or `title_state` is not `generating` (unknown future values are
+  final), on a target change, a lookup failure, or exit; a cake without
+  `title_state` keeps the bounded 20-second legacy poll covering cake's
+  15-second title-generation timeout. Every request is model-owned and
+  cancellable, superseded results are dropped by request identity, and title
+  lookup failures are debug-log-only and never add timeline warnings.
 - **Project trust preflight is read-only and advisory.** At startup, one
   `cake trust --status --json` call reads cake's versioned diagnostic document
   for the configured working directory, deferred for a startup resume until

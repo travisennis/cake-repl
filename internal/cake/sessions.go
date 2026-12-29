@@ -1,18 +1,24 @@
 package cake
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/travisennis/cake-repl/internal/childproc"
 )
 
 const sessionsOutputLimit = 8 << 20
+
+var targetedLookupUnsupported sync.Map
+
+var errTargetedLookupUnsupported = errors.New("targeted session lookup unsupported")
 
 type SessionSummary struct {
 	SessionID   string
@@ -74,6 +80,84 @@ func ListSessions(ctx context.Context, opts SessionsOptions) ([]SessionSummary, 
 }
 
 func LookupSession(ctx context.Context, opts SessionsOptions, sessionID string) (SessionSummary, bool, error) {
+	if ctx.Err() != nil {
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), "")
+	}
+	if !targetedLookupDisabled(opts.Bin) {
+		summary, found, err := lookupSessionTargeted(ctx, opts, sessionID)
+		switch {
+		case err == nil:
+			return summary, found, nil
+		case errors.Is(err, errTargetedLookupUnsupported):
+			disableTargetedLookup(opts.Bin)
+		default:
+			return SessionSummary{}, false, err
+		}
+	}
+	return lookupSessionLegacy(ctx, opts, sessionID)
+}
+
+func targetedLookupDisabled(bin string) bool {
+	_, ok := targetedLookupUnsupported.Load(bin)
+	return ok
+}
+
+func disableTargetedLookup(bin string) {
+	targetedLookupUnsupported.Store(bin, struct{}{})
+}
+
+func lookupSessionTargeted(ctx context.Context, opts SessionsOptions, sessionID string) (SessionSummary, bool, error) {
+	res := childproc.Execute(childproc.ExecuteOptions{
+		Context:            ctx,
+		Bin:                opts.Bin,
+		Args:               []string{"sessions", "list", "--json", "--session", sessionID},
+		Cwd:                opts.Cwd,
+		ImmediateGroupKill: true,
+		OutputLimit:        sessionsOutputLimit,
+		DebugLog:           opts.DebugLog,
+	})
+	if res.Canceled {
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), res.Stderr)
+	}
+	if res.Err != nil || res.ExitCode != 0 {
+		if res.Err == nil && res.ExitCode == 3 && validSessionUUID(sessionID) {
+			return SessionSummary{}, false, errTargetedLookupUnsupported
+		}
+		cause := res.Err
+		if cause == nil {
+			cause = fmt.Errorf("exit status %d", res.ExitCode)
+		}
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, cause, res.Stderr)
+	}
+	if res.Overflowed {
+		return SessionSummary{}, false, fmt.Errorf("%s sessions list output exceeded %d bytes", opts.Bin, sessionsOutputLimit)
+	}
+	summary, found, err := decodeSessionLookup(bytes.NewReader(res.Stdout), sessionID)
+	if err != nil {
+		return SessionSummary{}, false, fmt.Errorf("decoding sessions list output: %w", err)
+	}
+	return summary, found, nil
+}
+
+func validSessionUUID(id string) bool {
+	if len(id) != 36 {
+		return false
+	}
+	for i := range len(id) {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if id[i] != '-' {
+				return false
+			}
+			continue
+		}
+		if !isHexDigit(id[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func lookupSessionLegacy(ctx context.Context, opts SessionsOptions, sessionID string) (SessionSummary, bool, error) {
 	if ctx.Err() != nil {
 		return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), "")
 	}

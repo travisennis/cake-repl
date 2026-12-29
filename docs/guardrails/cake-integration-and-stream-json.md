@@ -38,8 +38,9 @@ consumes cake events. This is the project's core external contract.
   invocations are the read-only, informational `cake sessions list --json`, run
   with the same working directory as a live prompt to list that directory's
   sessions for the session browser, bare `-fork` resolution, and the active
-  session's display title, and the read-only `cake trust --status --json`
-  startup preflight
+  session's display title, the targeted `cake sessions list --json --session
+  <UUID>` for the active session's title, and the read-only `cake trust
+  --status --json` startup preflight
   described below. `--` must stay so a prompt beginning with `-` is never
   parsed as a flag.
 - **Serve protocol (`cake serve`).** A live conversation uses one long-lived
@@ -263,8 +264,9 @@ consumes cake events. This is the project's core external contract.
   It never reads or writes a session file.
 - **Engine isolation.** No reading cake session files, no parsing cake's
   human-readable output, no importing cake internals. The CLI (NDJSON streams
-  and the versioned `sessions list --json` and `trust --status --json`
-  envelopes) is the only contract; it is invoked only from `internal/cake`.
+  and the versioned `sessions list --json` (including the `--session <UUID>`
+  form) and `trust --status --json` envelopes) is the only contract; it is
+  invoked only from `internal/cake`.
   Replay failures are structured `replay_error` records and non-zero exits:
   input errors use exit 3; corrupt, unsupported-format, and permission errors
   use exit 1. Older cake binaries that do not support replay must degrade to a
@@ -289,9 +291,16 @@ consumes cake events. This is the project's core external contract.
   pipe, cannot hang the REPL. The active-session title lookup is the same
   read-only operation with its own request identity: it cancels on a retarget,
   `/new`, `Ctrl+N`, or quit, drops superseded results, and a failure is
-  debug-log-only with no timeline warning. It streams the listing and cancels
-  the helper as soon as it has decoded the target session row, so unrelated
-  sessions are not retained or debug-logged. It decodes `title`, `title_source`,
+  debug-log-only with no timeline warning. It first runs `cake sessions list
+  --json --session <UUID>` through the bounded `childproc.Execute` path, so the
+  response is one row and unrelated sessions are never scanned; a missing
+  session is an empty success. An exit 3 for a validated UUID means an older
+  cake rejected the `--session` flag, so the lookup retries once with the full
+  `sessions list --json` streaming listing and remembers that binary for the
+  process; never parse cake's stderr to decide. The legacy path streams the
+  listing and cancels the helper as soon as it has decoded the target session
+  row, so unrelated sessions are not retained or debug-logged. It decodes
+  `title`, `title_source`,
   and `title_state`: a `fallback` title is usable only when `first_prompt` is
   present, and a `generated` or `manual` title is final. A startup resume,
   restored directory, or `/resume` uses one lookup, while a picker selection
@@ -342,7 +351,8 @@ consumes cake events. This is the project's core external contract.
   driving the REPL against a real `cake` and, when the stream shape changed,
   exercising the affected commands by hand (`serve --session new --stdio` with
   stdin closed and no prompt, `replay <uuid>`, `sessions list --json`,
-  `trust --status --json`, or an external `cake-suggest`).
+  `sessions list --json --session <UUID>`, `trust --status --json`, or an
+  external `cake-suggest`).
 - There is no fixture harness. When a failure mode needs a fake engine, write a
   temporary script outside the repository and do not commit it. For serve,
   drive a fake engine through tmux: ready validation, three prompts on one
@@ -383,6 +393,12 @@ consumes cake events. This is the project's core external contract.
   model call unless you are explicitly testing a live call.
 - When a change touches decoding, say in the handoff whether a real-cake round
   trip was run or the coverage is unknown.
+- For the targeted session listing, exercise a real cake build and a temporary
+  legacy shim outside the repository: `--session` is passed, one row decodes,
+  a missing session yields not-found without a warning, an unreadable target
+  yields warning-empty, and an exit 3 for a validated UUID falls back once to
+  the full listing and stops retrying for that process; an invalid UUID does
+  not fall back.
 
 ## Common failure modes
 
@@ -433,6 +449,10 @@ consumes cake events. This is the project's core external contract.
   strict-drift failure, or `-no-session` must keep the ordinary error and pin.
   The retry itself is a fresh run, so it must never retry again; the resume
   operation key, not the fork source, gates eligibility.
+- **Falling back on every targeted lookup exit 3.** Only an exit 3 for a
+  validated session UUID may select the full-listing title lookup, and that
+  fallback is one retry remembered per binary for the process; an invalid UUID
+  keeps its error, and the legacy lookup's exit 3 never falls back again.
 - **Treating fork hydration as a resume.** `-fork [<uuid>]` replays the source
   session only to render it. Its `session_meta`, `task_start`, `task_complete`,
   `turn_usage`, and `compaction` records must not set the session pin, run

@@ -434,7 +434,10 @@ renders it in plain text like every other surface.
   The session title comes from the optional `title`, `title_source`, and
   `title_state` fields of the read-only `cake sessions list --json` listing: an
   older cake omits them and keeps the working-directory title and first-prompt
-  picker preview. The lookup is model-owned and cancellable; it runs when a
+  picker preview. The active-session lookup reads only that session with
+  `sessions list --json --session <UUID>`; a cake without `--session` (exit 3
+  for the validated UUID) falls back once to the full listing for the process.
+  The lookup is model-owned and cancellable; it runs when a
   resume target is selected or its stored directory is restored, and the first
   turn of a new session polls it after the streamed user message is observed: a
   fallback title from the first prompt appears as soon as the prompt is

@@ -19,7 +19,9 @@ cake whose `sessions list --json` includes `title`; an older cake keeps the
 working-directory title and the first-prompt picker preview. A cake that also
 reports `title_state` lets the REPL stop first-turn title polling as soon as
 generation finishes; an older cake keeps the bounded 20-second poll and stops
-at turn end.
+at turn end. Targeted single-session title lookup needs `sessions list --json
+--session <uuid>`; an older cake that rejects the flag falls back to the full
+listing for that process, so polling still works but scans every session.
 
 The startup project-trust warning needs `trust --status --json`; with an older
 cake the preflight is silent and the first prompt still reports cake's exit-3

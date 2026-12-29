@@ -50,7 +50,8 @@ cake-repl
   --json` includes `title`; older builds keep the working-directory title and
   the first-prompt picker preview. A build that also reports `title_state` lets
   the REPL stop first-turn title polling as soon as generation ends; older
-  builds keep the bounded poll. See
+  builds keep the bounded poll. Targeted `--session` title lookups need a build
+  that accepts the flag; older builds fall back to the full listing. See
   [sessions](docs/sessions.md#live-session-owner) and
   [compaction](docs/features.md#native-compaction).
 - `cake-suggest` on `PATH` only when prompt suggestions are enabled.
