@@ -16,7 +16,10 @@ cake resolves the latest session at the first prompt. The session picker —
 `sessions list --json`; without it the picker shows a non-fatal warning and the
 prompt stays available. Session titles in the terminal title and footer need a
 cake whose `sessions list --json` includes `title`; an older cake keeps the
-working-directory title and the first-prompt picker preview.
+working-directory title and the first-prompt picker preview. A cake that also
+reports `title_state` lets the REPL stop first-turn title polling as soon as
+generation finishes; an older cake keeps the bounded 20-second poll and stops
+at turn end.
 
 The startup project-trust warning needs `trust --status --json`; with an older
 cake the preflight is silent and the first prompt still reports cake's exit-3

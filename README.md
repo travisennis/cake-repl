@@ -48,7 +48,9 @@ cake-repl
   optional cake commands; older builds warn and remain usable. Session titles
   in the terminal title and footer need a Cake build whose `sessions list
   --json` includes `title`; older builds keep the working-directory title and
-  the first-prompt picker preview. See
+  the first-prompt picker preview. A build that also reports `title_state` lets
+  the REPL stop first-turn title polling as soon as generation ends; older
+  builds keep the bounded poll. See
   [sessions](docs/sessions.md#live-session-owner) and
   [compaction](docs/features.md#native-compaction).
 - `cake-suggest` on `PATH` only when prompt suggestions are enabled.

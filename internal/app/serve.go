@@ -770,8 +770,10 @@ func (m *Model) handleServeStreamEvent(serve *serveState, ev cake.Event, turn *s
 		turn.taskStarted = true
 		turn.taskID = e.TaskID
 		m.applyEvent(ev)
-		if titleCmd := m.startFreshSessionTitlePolling(); titleCmd != nil {
-			return titleCmd
+	case cake.Message:
+		m.applyEvent(ev)
+		if e.Role == "user" {
+			return m.startFreshSessionTitlePolling()
 		}
 	case cake.TaskComplete:
 		if !turn.taskStarted {

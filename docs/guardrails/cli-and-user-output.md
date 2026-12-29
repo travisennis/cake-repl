@@ -431,20 +431,24 @@ renders it in plain text like every other surface.
   last known session title — once the program returns, which covers the exits
   the model never observes (SIGINT, SIGTERM, a recovered panic). That sequence
   is written only to a terminal, never into redirected output.
-  The session title comes from the optional `title` and `title_source` fields
-  of the read-only `cake sessions list --json` listing: an older cake omits
-  them and keeps the working-directory title and first-prompt picker preview.
-  The lookup is model-owned and cancellable; it runs when a resume target is
-  selected or its stored directory is restored, and the first turn of a new
-  session polls it while the turn is in flight: a fallback title from the
-  first prompt appears as soon as the prompt is persisted, and the lookup
-  keeps refreshing until a generated or manual title arrives, the turn ends or
-  is canceled, the target changes, or a 20-second window covering cake's
-  15-second title-generation timeout expires. A picker selection seeds the
-  known summary title without another listing, and `-no-session` runs skip the
-  lookup because they persist no title. `/new`, `Ctrl+N`, and a retarget clear
-  or replace the title immediately, and a lookup failure stays debug-log-only
-  with no timeline warning.
+  The session title comes from the optional `title`, `title_source`, and
+  `title_state` fields of the read-only `cake sessions list --json` listing: an
+  older cake omits them and keeps the working-directory title and first-prompt
+  picker preview. The lookup is model-owned and cancellable; it runs when a
+  resume target is selected or its stored directory is restored, and the first
+  turn of a new session polls it after the streamed user message is observed: a
+  fallback title from the first prompt appears as soon as the prompt is
+  persisted, and the lookup keeps refreshing while `title_source` is `fallback`
+  and `title_state` is `generating`, including across a turn end under a live
+  serve owner. It stops when a generated or manual title arrives, `title_state`
+  is no longer `generating` (unknown future values are final), the target
+  changes, the lookup fails, or the REPL exits; a cake without `title_state`
+  keeps the older bounded poll that stops at turn end or the 20-second window
+  covering cake's 15-second title-generation timeout. A picker selection seeds
+  the known summary title without another listing, and `-no-session` runs skip
+  the lookup because they persist no title. `/new`, `Ctrl+N`, and a retarget
+  clear or replace the title immediately, and a lookup failure stays
+  debug-log-only with no timeline warning.
   `-no-color` /
   the Ascii color profile must keep producing usable ASCII output. Markdown
   renders via glamour with compact REPL-themed headings, quotes, links, code,

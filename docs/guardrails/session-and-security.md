@@ -452,10 +452,16 @@ owns the invariants that walkthrough must not contradict.
   model-owned too: they are canceled when the browser closes or the title
   target changes, when they are replaced, on quit, and
   by `main`'s teardown for an exit the Update loop never observed. During a
-  new session's first turn the title lookup polls the same bounded read-only
-  listing until a generated or manual title arrives, the turn ends, the
-  target changes, or its 20-second window closes; the poll stops on quit and
-  every individual lookup keeps the same cancellable, tracked lifecycle.
+  new session's first turn the title lookup starts after the streamed user
+  message is observed and polls the same read-only listing while `title_source`
+  is `fallback` and `title_state` is `generating`, including across a turn end
+  under a live serve owner. It stops on a final title, a `title_state` other
+  than `generating`, a target change, a lookup failure, or quit; a cake without
+  `title_state` keeps the bounded 20-second legacy poll and stops at turn end.
+  The targeted lookup streams the listing and cancels its group as soon as it
+  has the matching session row, without retaining or debug-logging unrelated
+  rows, and every individual lookup keeps the same cancellable, tracked
+  lifecycle.
   `ListSessions`
   cancels by killing the listing's group outright and bounds teardown with
   `WaitDelay` (a hard kill — the listing has no state to flush), so a stuck

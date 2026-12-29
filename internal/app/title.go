@@ -13,17 +13,20 @@ import (
 const (
 	sessionTitlePollInterval = 2 * time.Second
 	sessionTitlePollRetry    = 500 * time.Millisecond
-	sessionTitlePollWindow   = 20 * time.Second
+	sessionTitleLegacyWindow = 20 * time.Second
+	sessionTitleRetryLimit   = 5
 )
 
 type sessionTitleState struct {
 	sessionID string
 	value     string
 	source    string
+	state     string
 	loaded    bool
 	postTurn  bool
 	polled    bool
 	polling   bool
+	unready   int
 	pollUntil time.Time
 	cancel    context.CancelFunc
 	done      chan struct{}
@@ -35,6 +38,7 @@ type sessionTitleMsg struct {
 	found       bool
 	title       string
 	source      string
+	state       string
 	firstPrompt string
 	err         error
 }
@@ -75,6 +79,7 @@ func (m *Model) retargetSessionTitle(id string) {
 
 func (m *Model) stopSessionTitlePolling() {
 	m.title.polling = false
+	m.title.unready = 0
 	m.title.pollUntil = time.Time{}
 }
 
@@ -106,23 +111,18 @@ func (m *Model) startSessionTitleLookup() tea.Cmd {
 	id := m.title.sessionID
 	cfg := m.cfg
 	return func() tea.Msg {
-		sessions, err := cake.ListSessions(ctx, cake.SessionsOptions{
-			Bin:      cfg.CakeBin,
-			Cwd:      cfg.Cwd,
-			DebugLog: cfg.DebugLog,
-		})
+		summary, found, err := cake.LookupSession(ctx, cake.SessionsOptions{
+			Bin: cfg.CakeBin,
+			Cwd: cfg.Cwd,
+		}, id)
 		close(done)
 		msg := sessionTitleMsg{req: req, sessionID: id, err: err}
-		if err == nil {
-			for _, s := range sessions {
-				if strings.EqualFold(s.SessionID, id) {
-					msg.found = true
-					msg.title = strings.TrimSpace(s.Title)
-					msg.source = strings.TrimSpace(s.TitleSource)
-					msg.firstPrompt = strings.TrimSpace(s.FirstPrompt)
-					break
-				}
-			}
+		if err == nil && found {
+			msg.found = true
+			msg.title = strings.TrimSpace(summary.Title)
+			msg.source = strings.TrimSpace(summary.TitleSource)
+			msg.state = strings.TrimSpace(summary.TitleState)
+			msg.firstPrompt = strings.TrimSpace(summary.FirstPrompt)
 		}
 		return msg
 	}
@@ -162,11 +162,15 @@ func (m *Model) startFreshSessionTitlePolling() tea.Cmd {
 	}
 	m.title.polled = true
 	m.title.polling = true
-	m.title.pollUntil = time.Now().Add(sessionTitlePollWindow)
+	m.title.unready = 0
+	m.title.pollUntil = time.Now().Add(sessionTitleLegacyWindow)
 	return m.startSessionTitleLookup()
 }
 
 func (m *Model) syncSessionTitleAfterTurn() tea.Cmd {
+	if m.title.polling && sessionTitleGenerating(m.title.state) {
+		return nil
+	}
 	m.stopSessionTitlePolling()
 	id := m.titleSessionID()
 	if id == "" {
@@ -205,9 +209,11 @@ func (m *Model) applySessionTitle(msg sessionTitleMsg) tea.Cmd {
 		m.logDebug("session title lookup: " + msg.err.Error())
 		return nil
 	}
+	state := strings.TrimSpace(msg.state)
 	usable := false
 	if msg.found {
 		m.title.loaded = true
+		m.title.state = state
 		title := strings.TrimSpace(msg.title)
 		if title != "" && !sessionTitleUnready(msg.source, msg.firstPrompt) {
 			usable = true
@@ -217,7 +223,7 @@ func (m *Model) applySessionTitle(msg sessionTitleMsg) tea.Cmd {
 			}
 		}
 	}
-	if !m.title.polling {
+	if !m.title.polling && (!msg.found || !sessionTitleGenerating(state)) {
 		return nil
 	}
 	if sessionTitleFinal(m.title.source, m.title.value) {
@@ -228,14 +234,44 @@ func (m *Model) applySessionTitle(msg sessionTitleMsg) tea.Cmd {
 		m.stopSessionTitlePolling()
 		return nil
 	}
-	if !m.title.pollUntil.IsZero() && time.Now().After(m.title.pollUntil) {
+	if msg.found && usable && msg.source != "fallback" {
+		m.title.postTurn = true
 		m.stopSessionTitlePolling()
 		return nil
 	}
-	delay := sessionTitlePollInterval
-	if !usable && m.title.value == "" {
-		delay = sessionTitlePollRetry
+	if msg.found && state != "" {
+		if !sessionTitleGenerating(state) && usable {
+			m.title.postTurn = true
+			m.stopSessionTitlePolling()
+			return nil
+		}
+		if sessionTitleGenerating(state) {
+			m.title.polling = true
+			m.title.pollUntil = time.Time{}
+		}
 	}
+	if state == "" && !m.title.pollUntil.IsZero() && time.Now().After(m.title.pollUntil) {
+		m.stopSessionTitlePolling()
+		return nil
+	}
+	if !usable {
+		return m.scheduleSessionTitleRetry()
+	}
+	m.title.unready = 0
+	return m.scheduleSessionTitlePoll(sessionTitlePollInterval)
+}
+
+func (m *Model) scheduleSessionTitleRetry() tea.Cmd {
+	if m.title.unready >= sessionTitleRetryLimit {
+		m.stopSessionTitlePolling()
+		return nil
+	}
+	m.title.unready++
+	return m.scheduleSessionTitlePoll(sessionTitlePollRetry)
+}
+
+func (m *Model) scheduleSessionTitlePoll(delay time.Duration) tea.Cmd {
+	m.title.polling = true
 	req := m.titleSeq
 	id := m.title.sessionID
 	return tea.Tick(delay, func(time.Time) tea.Msg {
@@ -254,11 +290,15 @@ func (m *Model) handleSessionTitlePoll(msg sessionTitlePollMsg) tea.Cmd {
 	if m.title.done != nil {
 		return nil
 	}
-	if !m.title.pollUntil.IsZero() && time.Now().After(m.title.pollUntil) {
+	if m.title.state == "" && !m.title.pollUntil.IsZero() && time.Now().After(m.title.pollUntil) {
 		m.stopSessionTitlePolling()
 		return nil
 	}
 	return m.startSessionTitleLookup()
+}
+
+func sessionTitleGenerating(state string) bool {
+	return state == "generating"
 }
 
 func sessionTitleFinal(source, title string) bool {

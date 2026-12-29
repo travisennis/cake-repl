@@ -464,19 +464,22 @@ the directory where it was started. Relative `-add-dir` paths resolve against
 that working directory, and cake ignores paths that do not exist or are not
 directories.
 
-The title comes from the optional `title` and `title_source` fields of the
-read-only `cake sessions list --json` listing. cake-repl refreshes it when a
-resume target is selected or its stored directory is restored, and during a new
-session's first turn it polls the listing until a generated or manual title
-arrives so the title appears while the turn is still running. A fallback title
-preview from the first prompt shows as soon as the prompt is saved and is
-replaced when generation finishes; the poll stops at turn end or cancellation,
-a target change, or 20 seconds after the turn starts. A picker selection uses
-the title from the listing immediately. `/new`, `Ctrl+N`, and a retarget clear
-or replace the previous session's title immediately. A cake that does not
-report titles keeps the working-directory title. The footer's leftmost field
-shows `<project> | <title>` when the title is known, truncated to fit, and
-`<project>` otherwise.
+The title comes from the optional `title`, `title_source`, and `title_state`
+fields of the read-only `cake sessions list --json` listing. cake-repl
+refreshes it when a resume target is selected or its stored directory is
+restored, and during a new session's first turn it polls the listing after the
+prompt is observed so a fallback preview appears immediately and is replaced
+when generation finishes. The poll continues while `title_source` is `fallback`
+and `title_state` is `generating`, including after a short turn ends in a
+long-lived serve owner, and stops when the title becomes `generated` or
+`manual` or `title_state` is no longer `generating`; a target change, lookup
+failure, or quit also cancels it. A cake without `title_state` keeps the older
+bounded poll, which stops at turn end or 20 seconds after the prompt is
+observed. A picker selection uses the title from the listing immediately.
+`/new`, `Ctrl+N`, and a retarget clear or replace the previous session's title
+immediately. A cake that does not report titles keeps the working-directory
+title. The footer's leftmost field shows `<project> | <title>` when the title is
+known, truncated to fit, and `<project>` otherwise.
 
 ### Program status
 

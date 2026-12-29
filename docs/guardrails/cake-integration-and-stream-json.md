@@ -274,33 +274,41 @@ consumes cake events. This is the project's core external contract.
 - **Read-only session listing.** `cake sessions list --json` returns the
   envelope `{schema_version, command, status, summary, data.sessions[]}` where
   each session carries `session_id`, `first_prompt`, and `timestamp` (cake 0.1.0,
-  `schema_version` 1), and a newer cake also returns `title` and `title_source`
-  (`manual`, `generated`, or `fallback`). Decode it forward-compatibly: ignore
-  unknown fields and a newer `schema_version`, and treat a missing `title` as
-  unavailable so an older cake keeps the working-directory fallback. It is
-  informational only — list, select, and read a session's display title, never
-  mutate — and any non-zero exit, malformed JSON, or unsupported envelope
-  degrades to an empty, fallback, or warning state, never a fatal error. The
-  listing is a model-owned operation: closing or replacing the browser and
-  quitting cancel it, a superseded result is dropped by request identity, and
-  `ListSessions` bounds its teardown with `WaitDelay` so a stuck helper, or a
-  descendant holding the inherited stdout pipe, cannot hang the REPL. The
-  active-session title lookup is the same read-only operation with its own
-  request identity: it cancels on a retarget, `/new`, `Ctrl+N`, or quit, drops
-  superseded results, and a failure is debug-log-only with no timeline
-  warning. It decodes `title` and `title_source`: a `fallback` title is usable
-  only when `first_prompt` is present, and a `generated` or `manual` title is
-  final. A startup resume, restored directory, or `/resume` uses one lookup,
-  while a picker selection seeds the summary title without another invocation.
-  During a new session's first turn the lookup polls this same listing: the
-  first request starts at `task_start`, a prompt preview appears as soon as it
-  is readable, and subsequent requests repeat until a final title, the end of
-  that turn, a target change, or a 20-second window covering cake's 15-second
-  title-generation timeout. A found session with neither `title` nor
-  `title_source` (an older cake) stops the poll. Every request stays
-  cancellable and tracked like the single lookup, and `-no-session` runs persist
-  no title and skip it. The browser shows a session's `title` when nonempty and
-  falls back to `first_prompt`.
+  `schema_version` 1), and a newer cake also returns `title`, `title_source`
+  (`manual`, `generated`, or `fallback`), and `title_state` (`generating` or
+  `final`). Decode it forward-compatibly: ignore unknown fields and a newer
+  `schema_version`, treat a missing `title` as unavailable so an older cake
+  keeps the working-directory fallback, and treat an unknown future
+  `title_state` value as final. It is informational only — list, select, and
+  read a session's display title, never mutate — and any non-zero exit,
+  malformed JSON, or unsupported envelope degrades to an empty, fallback, or
+  warning state, never a fatal error. The listing is a model-owned operation:
+  closing or replacing the browser and quitting cancel it, a superseded result
+  is dropped by request identity, and `ListSessions` bounds its teardown with
+  `WaitDelay` so a stuck helper, or a descendant holding the inherited stdout
+  pipe, cannot hang the REPL. The active-session title lookup is the same
+  read-only operation with its own request identity: it cancels on a retarget,
+  `/new`, `Ctrl+N`, or quit, drops superseded results, and a failure is
+  debug-log-only with no timeline warning. It streams the listing and cancels
+  the helper as soon as it has decoded the target session row, so unrelated
+  sessions are not retained or debug-logged. It decodes `title`, `title_source`,
+  and `title_state`: a `fallback` title is usable only when `first_prompt` is
+  present, and a `generated` or `manual` title is final. A startup resume,
+  restored directory, or `/resume` uses one lookup, while a picker selection
+  seeds the summary title without another invocation. During a new session's
+  first turn the lookup starts after the streamed user message is observed, so
+  the session and prompt exist, and a prompt preview appears as soon as it is
+  readable. Subsequent requests repeat while `title_source` is `fallback` and
+  `title_state` is `generating`, including after the turn ends under a live
+  serve owner, and stop when `title_source` is not `fallback`, `title_state` is
+  not `generating` (unknown future values are final), the target changes, the
+  REPL exits, or the lookup fails. A cake without `title_state` keeps the
+  bounded legacy poll: it stops on a final title, turn end, target change, or
+  the 20-second window covering cake's 15-second title-generation timeout. A
+  found session with neither `title` nor `title_source` (an older cake) stops
+  the poll. Every request stays cancellable and tracked like the single
+  lookup, and `-no-session` runs persist no title and skip it. The browser
+  shows a session's `title` when nonempty and falls back to `first_prompt`.
 - **Project trust preflight.** The startup probe is one read-only
   `cake trust --status --json` invocation through `internal/cake`, with the
   configured `-cake-bin`, the same `-cwd` and environment as a live prompt, a

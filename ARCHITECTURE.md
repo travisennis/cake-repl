@@ -216,13 +216,19 @@ best-effort stdout emitter. Keep it that way.
   pins the chosen session through the `/resume <uuid>` transition, seeding the
   selected summary's known title without another listing. The active session's
   title is refreshed when a resume target is selected or its stored directory
-  is restored; during a new session's first turn the same read-only listing is
-  polled so a fallback prompt preview appears as soon as the prompt is saved
-  and keeps refreshing until a `generated` or `manual` title arrives, the turn
-  ends, the target changes, or a 20-second window covering cake's 15-second
-  title-generation timeout expires. Every request is model-owned and
-  cancellable, superseded results are dropped by request identity, and title
-  lookup failures are debug-log-only and never add timeline warnings.
+  is restored. The title lookup streams the listing and cancels it once the
+  target session row is found, without retaining or debug-logging unrelated
+  sessions. During a new session's first turn the lookup starts after the
+  streamed user message is observed, so a fallback prompt preview appears as
+  soon as the prompt is saved and keeps refreshing while `title_source` is
+  `fallback` and `title_state` is `generating`, including after a short turn
+  under a live serve owner. It stops when the title is `generated` or `manual`
+  or `title_state` is not `generating` (unknown future values are final), on a
+  target change, a lookup failure, or exit; a cake without `title_state` keeps
+  the bounded 20-second legacy poll covering cake's 15-second title-generation
+  timeout. Every request is model-owned and cancellable, superseded results are
+  dropped by request identity, and title lookup failures are debug-log-only and
+  never add timeline warnings.
 - **Project trust preflight is read-only and advisory.** At startup, one
   `cake trust --status --json` call reads cake's versioned diagnostic document
   for the configured working directory, deferred for a startup resume until

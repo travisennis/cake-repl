@@ -178,14 +178,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.run == nil || msg.key != m.runOp.key {
 			return m, nil
 		}
+		sawUser := false
 		if msg.key.generation == m.session.Generation() {
 			for _, ev := range msg.evs {
+				if message, ok := ev.(cake.Message); ok && message.Role == "user" {
+					sawUser = true
+				}
 				m.applyEvent(ev)
 			}
 		}
 		m.syncViewport()
-		titleCmd := m.startFreshSessionTitlePolling()
-		return m, tea.Batch(waitForRun(m.run, msg.key), titleCmd)
+		if sawUser {
+			titleCmd := m.startFreshSessionTitlePolling()
+			return m, tea.Batch(waitForRun(m.run, msg.key), titleCmd)
+		}
+		return m, waitForRun(m.run, msg.key)
 
 	case serveEventsMsg:
 		return m.handleServeEvents(msg)

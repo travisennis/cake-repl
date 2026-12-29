@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/travisennis/cake-repl/internal/childproc"
@@ -18,6 +19,7 @@ type SessionSummary struct {
 	FirstPrompt string
 	Title       string
 	TitleSource string
+	TitleState  string
 	Timestamp   time.Time
 }
 
@@ -27,15 +29,18 @@ type SessionsOptions struct {
 	DebugLog io.Writer
 }
 
+type sessionRow struct {
+	SessionID   string `json:"session_id"`
+	FirstPrompt string `json:"first_prompt"`
+	Title       string `json:"title"`
+	TitleSource string `json:"title_source"`
+	TitleState  string `json:"title_state"`
+	Timestamp   string `json:"timestamp"`
+}
+
 type sessionsEnvelope struct {
 	Data struct {
-		Sessions []struct {
-			SessionID   string `json:"session_id"`
-			FirstPrompt string `json:"first_prompt"`
-			Title       string `json:"title"`
-			TitleSource string `json:"title_source"`
-			Timestamp   string `json:"timestamp"`
-		} `json:"sessions"`
+		Sessions []sessionRow `json:"sessions"`
 	} `json:"data"`
 }
 
@@ -57,11 +62,7 @@ func ListSessions(ctx context.Context, opts SessionsOptions) ([]SessionSummary, 
 		case cause == nil:
 			cause = fmt.Errorf("exit status %d", res.ExitCode)
 		}
-		msg := fmt.Sprintf("running %s sessions list: %v", opts.Bin, cause)
-		if res.Stderr != "" {
-			msg += ": " + res.Stderr
-		}
-		return nil, errors.New(msg)
+		return nil, sessionsCommandError(opts.Bin, cause, res.Stderr)
 	}
 	if res.Overflowed {
 		return nil, fmt.Errorf("%s sessions list output exceeded %d bytes", opts.Bin, sessionsOutputLimit)
@@ -70,6 +71,74 @@ func ListSessions(ctx context.Context, opts SessionsOptions) ([]SessionSummary, 
 		fmt.Fprintf(opts.DebugLog, "sessions list: %s\n", res.Stdout)
 	}
 	return decodeSessions(res.Stdout)
+}
+
+func LookupSession(ctx context.Context, opts SessionsOptions, sessionID string) (SessionSummary, bool, error) {
+	if ctx.Err() != nil {
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), "")
+	}
+	lookupCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := childproc.NewCommand(lookupCtx, opts.Bin, []string{"sessions", "list", "--json"}, opts.Cwd, childproc.CommandOptions{
+		ImmediateGroupKill: true,
+		DebugLog:           opts.DebugLog,
+	})
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return SessionSummary{}, false, fmt.Errorf("opening %s sessions list stdout: %w", opts.Bin, err)
+	}
+	stderr := childproc.NewTailBuffer(childproc.DefaultStderr)
+	cmd.Stderr = stderr
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return SessionSummary{}, false, fmt.Errorf("starting %s sessions list: %w", opts.Bin, err)
+	}
+	limited := &io.LimitedReader{R: stdout, N: sessionsOutputLimit}
+	summary, found, decodeErr := decodeSessionLookup(limited, sessionID)
+	if found {
+		cancel()
+		_ = cmd.Wait()
+		cmd.Reaped()
+		return summary, true, nil
+	}
+	if decodeErr != nil {
+		cancel()
+		_ = cmd.Wait()
+		cmd.Reaped()
+		switch {
+		case ctx.Err() != nil:
+			return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), stderr.String())
+		case limited.N == 0:
+			return SessionSummary{}, false, fmt.Errorf("%s sessions list output exceeded %d bytes", opts.Bin, sessionsOutputLimit)
+		default:
+			return SessionSummary{}, false, fmt.Errorf("decoding sessions list output: %w", decodeErr)
+		}
+	}
+	waitErr := cmd.Wait()
+	cmd.Reaped()
+	if ctx.Err() != nil {
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), stderr.String())
+	}
+	outcome := childproc.Classify(cmd.Cmd, waitErr, lookupCtx.Err(), false, stderr)
+	if outcome.Err != nil || outcome.ExitCode != 0 {
+		cause := outcome.Err
+		switch {
+		case outcome.Canceled:
+			cause = errors.New("canceled")
+		case cause == nil:
+			cause = fmt.Errorf("exit status %d", outcome.ExitCode)
+		}
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, cause, stderr.String())
+	}
+	return SessionSummary{}, false, nil
+}
+
+func sessionsCommandError(bin string, cause error, stderr string) error {
+	msg := fmt.Sprintf("running %s sessions list: %v", bin, cause)
+	if stderr != "" {
+		msg += ": " + stderr
+	}
+	return errors.New(msg)
 }
 
 func decodeSessions(raw []byte) ([]SessionSummary, error) {
@@ -82,15 +151,146 @@ func decodeSessions(raw []byte) ([]SessionSummary, error) {
 		return nil, nil
 	}
 	out := make([]SessionSummary, 0, len(rows))
-	for _, r := range rows {
-		if r.SessionID == "" {
+	for _, row := range rows {
+		if row.SessionID == "" {
 			continue
 		}
-		s := SessionSummary{SessionID: r.SessionID, FirstPrompt: r.FirstPrompt, Title: r.Title, TitleSource: r.TitleSource}
-		if ts, err := time.Parse(time.RFC3339, r.Timestamp); err == nil {
-			s.Timestamp = ts
-		}
-		out = append(out, s)
+		out = append(out, sessionSummary(row))
 	}
 	return out, nil
+}
+
+func decodeSessionLookup(r io.Reader, sessionID string) (SessionSummary, bool, error) {
+	dec := json.NewDecoder(r)
+	token, err := dec.Token()
+	if err != nil {
+		return SessionSummary{}, false, err
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '{' {
+		return SessionSummary{}, false, errors.New("expected sessions envelope object")
+	}
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return SessionSummary{}, false, err
+		}
+		key, ok := token.(string)
+		if !ok {
+			return SessionSummary{}, false, errors.New("expected sessions envelope field")
+		}
+		if key == "data" {
+			summary, found, err := decodeSessionData(dec, sessionID)
+			if err != nil || found {
+				return summary, found, err
+			}
+			continue
+		}
+		if err := skipJSONValue(dec); err != nil {
+			return SessionSummary{}, false, err
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return SessionSummary{}, false, err
+	}
+	return SessionSummary{}, false, nil
+}
+
+func decodeSessionData(dec *json.Decoder, sessionID string) (SessionSummary, bool, error) {
+	token, err := dec.Token()
+	if err != nil {
+		return SessionSummary{}, false, err
+	}
+	if token == nil {
+		return SessionSummary{}, false, nil
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '{' {
+		return SessionSummary{}, false, errors.New("expected sessions data object")
+	}
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return SessionSummary{}, false, err
+		}
+		key, ok := token.(string)
+		if !ok {
+			return SessionSummary{}, false, errors.New("expected sessions data field")
+		}
+		if key == "sessions" {
+			summary, found, err := decodeSessionRows(dec, sessionID)
+			if err != nil || found {
+				return summary, found, err
+			}
+			continue
+		}
+		if err := skipJSONValue(dec); err != nil {
+			return SessionSummary{}, false, err
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return SessionSummary{}, false, err
+	}
+	return SessionSummary{}, false, nil
+}
+
+func decodeSessionRows(dec *json.Decoder, sessionID string) (SessionSummary, bool, error) {
+	token, err := dec.Token()
+	if err != nil {
+		return SessionSummary{}, false, err
+	}
+	if token == nil {
+		return SessionSummary{}, false, nil
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '[' {
+		return SessionSummary{}, false, errors.New("expected sessions array")
+	}
+	for dec.More() {
+		var row sessionRow
+		if err := dec.Decode(&row); err != nil {
+			return SessionSummary{}, false, err
+		}
+		if row.SessionID != "" && strings.EqualFold(row.SessionID, sessionID) {
+			return sessionSummary(row), true, nil
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return SessionSummary{}, false, err
+	}
+	return SessionSummary{}, false, nil
+}
+
+func skipJSONValue(dec *json.Decoder) error {
+	token, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	delim, ok := token.(json.Delim)
+	if !ok || (delim != '{' && delim != '[') {
+		return nil
+	}
+	for dec.More() {
+		if delim == '{' {
+			if _, keyErr := dec.Token(); keyErr != nil {
+				return keyErr
+			}
+		}
+		if valueErr := skipJSONValue(dec); valueErr != nil {
+			return valueErr
+		}
+	}
+	_, err = dec.Token()
+	return err
+}
+
+func sessionSummary(row sessionRow) SessionSummary {
+	summary := SessionSummary{
+		SessionID:   row.SessionID,
+		FirstPrompt: row.FirstPrompt,
+		Title:       row.Title,
+		TitleSource: row.TitleSource,
+		TitleState:  row.TitleState,
+	}
+	if ts, err := time.Parse(time.RFC3339, row.Timestamp); err == nil {
+		summary.Timestamp = ts
+	}
+	return summary
 }
