@@ -16,6 +16,7 @@ const sessionsOutputLimit = 8 << 20
 type SessionSummary struct {
 	SessionID   string
 	FirstPrompt string
+	Title       string
 	Timestamp   time.Time
 }
 
@@ -30,6 +31,7 @@ type sessionsEnvelope struct {
 		Sessions []struct {
 			SessionID   string `json:"session_id"`
 			FirstPrompt string `json:"first_prompt"`
+			Title       string `json:"title"`
 			Timestamp   string `json:"timestamp"`
 		} `json:"sessions"`
 	} `json:"data"`
@@ -82,7 +84,7 @@ func decodeSessions(raw []byte) ([]SessionSummary, error) {
 		if r.SessionID == "" {
 			continue
 		}
-		s := SessionSummary{SessionID: r.SessionID, FirstPrompt: r.FirstPrompt}
+		s := SessionSummary{SessionID: r.SessionID, FirstPrompt: r.FirstPrompt, Title: r.Title}
 		if ts, err := time.Parse(time.RFC3339, r.Timestamp); err == nil {
 			s.Timestamp = ts
 		}

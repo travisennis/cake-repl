@@ -212,6 +212,9 @@ type Model struct {
 	sessionListReq    uint64
 	sessionListCancel context.CancelFunc
 	sessionListDone   map[uint64]chan struct{}
+
+	titleSeq uint64
+	title    sessionTitleState
 }
 
 func New(cfg Config) Model {
@@ -286,6 +289,12 @@ func New(cfg Config) Model {
 
 	if cfg.HistoryFile != "" {
 		m.loadHistory(cfg.HistoryFile)
+	}
+
+	if !cfg.RestoreCwd {
+		if cmd := m.syncSessionTitle(false); cmd != nil {
+			m.startupCmd = tea.Batch(m.startupCmd, cmd)
+		}
 	}
 
 	return m
@@ -437,8 +446,11 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func windowTitle(cwd, marker string) string {
+func windowTitle(cwd, sessionTitle, marker string) string {
 	title := "cake: " + ui.Sanitize(homeRelativePath(cwd))
+	if sessionTitle != "" {
+		title = ui.Sanitize(sessionTitle) + " | cake"
+	}
 	if marker != "" {
 		title = marker + " " + title
 	}
@@ -468,7 +480,11 @@ func homeRelativePath(path string) string {
 }
 
 func IdleTitleSequence(cwd string) string {
-	return ansi.SetWindowTitle(windowTitle(cwd, ""))
+	return ansi.SetWindowTitle(windowTitle(cwd, "", ""))
+}
+
+func (m Model) IdleTitleSequence() string {
+	return ansi.SetWindowTitle(windowTitle(m.cfg.Cwd, m.title.value, ""))
 }
 
 func (m *Model) renderTimelineItem(it ui.Item, width int) string {

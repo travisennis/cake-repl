@@ -23,7 +23,11 @@ func (i sessionItem) FilterValue() string { return i.summary.SessionID }
 
 func newSessionItem(s cake.SessionSummary, now time.Time) sessionItem {
 	title := ui.Sanitize(ui.ShortID(s.SessionID)) + "  " + relativeTime(s.Timestamp, now)
-	if prompt := strings.Join(strings.Fields(ui.Sanitize(s.FirstPrompt)), " "); prompt != "" {
+	preview := s.Title
+	if strings.TrimSpace(preview) == "" {
+		preview = s.FirstPrompt
+	}
+	if prompt := strings.Join(strings.Fields(ui.Sanitize(preview)), " "); prompt != "" {
 		title += "  " + prompt
 	}
 	return sessionItem{summary: s, title: title}

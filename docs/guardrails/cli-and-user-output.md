@@ -391,6 +391,10 @@ renders it in plain text like every other surface.
   filled text remains ordinary input: while it remains in the composer
   unchanged, submit bypasses slash-command parsing, and editing it restores
   normal command parsing. The ghost itself is never parsed as a slash command.
+  The footer's left metadata shows the project directory (joined with the
+  session title when known), model, context usage, mode, and background
+  activity as space permits, in that order; a project/title label that exceeds
+  the space truncates with `…` while keeping the project name.
   The footer advertises only
   actions the current gate accepts: send and newline while idle;
   `Ctrl+C cancel · Ctrl+N new session` while a task is in flight;
@@ -406,10 +410,12 @@ renders it in plain text like every other surface.
   `switching to master…`. Those status lines are sanitized single-line text
   that truncate the question before the key hints and render plain under
   `-no-color`. While the TUI is running, the terminal
-  title is `cake: <working directory>`, using the directory
-  selected by `-cwd` or the startup directory by default, with the home
-  directory prefix shortened to `~`.
-  The title carries `●` while a task is in flight, `[loading]` while
+  title is `<session title> | cake` when the active session has a title, or
+  `cake: <working directory>` otherwise, using the directory selected by
+  `-cwd`, a restored resume directory, or the startup directory by default,
+  with the home directory prefix shortened to `~` in the fallback.
+  The title carries a spinner frame while a task is in flight (the composer's
+  spinner frame, advancing on the same tick), `[loading]` while
   history hydrates, `[stopping]` while a canceled run, replay, or retiring
   session owner drains,
   `[browsing]` while the session browser is open, and `[exiting]` while the
@@ -417,10 +423,17 @@ renders it in plain text like every other surface.
   idle has no marker. The title never
   names a state the REPL has left: `View` declares it on every frame from the
   current presentation state, so Bubble Tea applies it on transitions and
-  renderer restarts, and `main` writes the idle title sequence once the program
-  returns, which covers the exits the model never observes (SIGINT, SIGTERM, a
-  recovered panic). That sequence is written only to a terminal, never into
-  redirected output.
+  renderer restarts, and `main` writes the idle title sequence — carrying the
+  last known session title — once the program returns, which covers the exits
+  the model never observes (SIGINT, SIGTERM, a recovered panic). That sequence
+  is written only to a terminal, never into redirected output.
+  The session title comes from the optional `title` field of the read-only
+  `cake sessions list --json` listing: an older cake omits it and keeps the
+  working-directory title and first-prompt picker preview. The lookup is
+  model-owned and cancellable; it runs when a resume target is selected or its
+  stored directory is restored, and once after a new session's first completed
+  turn. `/new`, `Ctrl+N`, and a retarget clear or replace the title immediately,
+  and a lookup failure stays debug-log-only with no timeline warning.
   `-no-color` /
   the Ascii color profile must keep producing usable ASCII output. Markdown
   renders via glamour with compact REPL-themed headings, quotes, links, code,

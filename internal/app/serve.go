@@ -472,6 +472,7 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 	if e.Cwd == "" {
 		return m.failServeReady(serve, turn, "cake serve ready missing cwd")
 	}
+	cwdRestored := false
 	if !sameDirectory(e.Cwd, m.cfg.Cwd) {
 		if !m.cfg.RestoreCwd || serve.fresh {
 			return m.failServeReady(serve, turn, fmt.Sprintf("cake serve cwd %q does not match working directory %q", e.Cwd, m.cfg.Cwd))
@@ -480,6 +481,7 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 		serve.options.Cwd = e.Cwd
 		m.applyRestoredProjectHelpers(e.Cwd)
 		m.cfg.RestoreCwd = false
+		cwdRestored = true
 	}
 	trustCmd := m.startDeferredTrustProbe()
 	withTrust := func(cmd tea.Cmd) tea.Cmd {
@@ -505,6 +507,11 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 	}
 	m.session.OnServeReady(e.SessionID)
 
+	var titleCmd tea.Cmd
+	if !serve.fresh {
+		titleCmd = m.syncSessionTitle(cwdRestored)
+	}
+
 	if turn.interruptionRequested || m.runOp.draining() {
 		next, cmd := m.settleServeTurn(turn, serveTurnResult{
 			outcome:     outcomeCanceled,
@@ -512,7 +519,7 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 			statusState: programstatus.Idle,
 		})
 		*m = next
-		return withTrust(cmd)
+		return withTrust(tea.Batch(cmd, titleCmd))
 	}
 	if err := serve.client.Prompt(turn.promptID, turn.prompt); err != nil {
 		m.stopServeOwner()
@@ -523,10 +530,10 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 			statusMessage: "cake serve prompt failed",
 		})
 		*m = next
-		return withTrust(cmd)
+		return withTrust(tea.Batch(cmd, titleCmd))
 	}
 	turn.sent = true
-	return withTrust(nil)
+	return withTrust(titleCmd)
 }
 
 func (m *Model) failServeReady(serve *serveState, turn *serveTurn, text string) tea.Cmd {

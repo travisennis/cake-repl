@@ -337,7 +337,8 @@ use the pinned id you chose. Re-selecting the current session keeps its
 identity, and `/session`'s `last:` line still shows how the previous run ended.
 
 `/sessions` opens a navigable list of this directory's past sessions: a short
-id, a relative age, and the first prompt, read from the supported, read-only
+id, a relative age, and the session title when cake reports one (otherwise the
+first prompt), read from the supported, read-only
 `cake sessions list --json` command. Arrow keys and `PgUp`/`PgDn` move the
 selection; `Enter` resumes the highlighted session exactly like
 `/resume <uuid>` (it pins the next prompt and does not replay history); `Esc`
@@ -444,12 +445,12 @@ down. Use `/session` to inspect the reported id and next-run target.
 
 ### Title
 
-While running, cake-repl sets the terminal title to
-`cake: <working directory>`. A home-directory prefix is shortened to `~`;
-other paths stay absolute. A marker prefixes that title while an operation is
-active:
+While running, cake-repl sets the terminal title to `<session title> | cake`
+when the active session has a title, and to `cake: <working directory>`
+otherwise. A home-directory prefix is shortened to `~` in the fallback; other
+paths stay absolute. A marker prefixes that title while an operation is active:
 
-- `●` for a task.
+- a spinner frame for a task.
 - `[loading]` for history hydration.
 - `[stopping]` for a canceled child or a retiring session owner that is still
   draining.
@@ -461,6 +462,15 @@ is busy. The `-cwd` flag selects that working directory; otherwise cake-repl use
 the directory where it was started. Relative `-add-dir` paths resolve against
 that working directory, and cake ignores paths that do not exist or are not
 directories.
+
+The title comes from the optional `title` field of the read-only
+`cake sessions list --json` listing. cake-repl refreshes it when a resume target
+is selected or its stored directory is restored, and once after a new session's
+first completed turn; `/new`, `Ctrl+N`, and a retarget clear or replace the
+previous session's title immediately. A cake that does not report titles keeps
+the working-directory title. The footer's leftmost field shows
+`<project> | <title>` when the title is known, truncated to fit, and `<project>`
+otherwise.
 
 ### Program status
 

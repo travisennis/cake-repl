@@ -37,7 +37,7 @@ func (m Model) View() tea.View {
 		"",
 		m.statusLineFor(p),
 	}, "\n"))
-	v.WindowTitle = windowTitle(m.cfg.Cwd, p.titleMarker)
+	v.WindowTitle = windowTitle(m.cfg.Cwd, m.title.value, p.titleMarker)
 	return v
 }
 
@@ -86,6 +86,7 @@ func (m Model) statusLineFor(p presentation) string {
 
 	return ui.StatusLine(m.theme, m.frameWidth(), ui.Status{
 		Project:    filepath.Base(m.cfg.Cwd),
+		Title:      m.title.value,
 		Model:      m.displayModel(),
 		Context:    context,
 		Mode:       mode,

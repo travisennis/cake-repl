@@ -458,7 +458,11 @@ func run() (err error) {
 			eraseInlineComposer(mod.ComposerRows())
 		}
 	}
-	resetTerminalTitle(cfg.Cwd)
+	titleSeq := app.IdleTitleSequence(cfg.Cwd)
+	if ok {
+		titleSeq = mod.IdleTitleSequence()
+	}
+	writeTerminal(titleSeq)
 	if err != nil {
 		return err
 	}
@@ -773,13 +777,6 @@ func inlineComposerCleanup(rows int) string {
 		return ""
 	}
 	return ansi.CursorUp(rows) + ansi.EraseScreenBelow
-}
-
-func resetTerminalTitle(cwd string) {
-	if !stdoutIsTerminal() {
-		return
-	}
-	fmt.Fprint(os.Stdout, app.IdleTitleSequence(cwd))
 }
 
 func clearTerminalNotifications(notifications *app.TerminalNotifications) {

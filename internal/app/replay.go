@@ -202,6 +202,7 @@ func (m Model) handleReplayEvents(msg replayEventsMsg) (tea.Model, tea.Cmd) {
 		if trustCmd := m.startDeferredTrustProbe(); trustCmd != nil {
 			cmd = tea.Batch(cmd, trustCmd)
 		}
+		cmd = tea.Batch(cmd, m.syncSessionTitle(true))
 	}
 	return m, cmd
 }
@@ -243,6 +244,7 @@ func (m Model) finishReplay(msg replayDoneMsg) (tea.Model, tea.Cmd) {
 	m.syncViewport()
 	next, cmd := m.afterPresentationChange()
 	next, cmd = next.maybeStartInitialPromptAfter(cmd)
+	cmd = tea.Batch(cmd, next.syncSessionTitle(false))
 	if !hydratedCompletion || next.pendingPrompt != "" {
 		return next, cmd
 	}

@@ -237,6 +237,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.browser.loaded(len(items))
 		return m, nil
 
+	case sessionTitleMsg:
+		m.applySessionTitle(msg)
+		if m.exiting() {
+			return m.maybeQuit()
+		}
+		return m, nil
+
 	case tea.MouseWheelMsg:
 		if msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown {
 			if m.composerHit(msg.Y) {
@@ -317,6 +324,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 	m.cancelReplay()
 	m.clearSuggestion()
 	m.cancelSessionList()
+	m.cancelSessionTitle()
 	m.syncViewport()
 	next, cmd := m.afterPresentationChange()
 	if statusCmd == nil {
@@ -337,7 +345,7 @@ func (m Model) maybeQuit() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.runBusy() || m.replayBusy() || m.suggestionBusy() ||
-		len(m.sessionListDone) > 0 || m.serve != nil ||
+		len(m.sessionListDone) > 0 || m.title.done != nil || m.serve != nil ||
 		m.gitCheck.active() || m.gitSwitch.active() {
 		return m, nil
 	}
@@ -510,10 +518,10 @@ func (m Model) handleBrowserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if it, ok := m.sessionList.SelectedItem().(sessionItem); ok {
 			m.closeBrowser()
-			next, _ := m.resumeSession(it.summary.SessionID)
+			next, resumeCmd := m.resumeSession(it.summary.SessionID)
 			model := next.(Model)
 			model, promptCmd := model.maybeStartInitialPrompt()
-			return model, promptCmd
+			return model, tea.Batch(resumeCmd, promptCmd)
 		}
 		return m, nil
 	case "up", "down", "pgup", "pgdown", "home", "end":
@@ -527,6 +535,7 @@ func (m Model) handleBrowserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) startNewSessionWithNotice(notice string) (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
 	m.session.Reset()
+	m.resetSessionTitle()
 	m.cfg.RestoreCwd = false
 	m.watch.queue = nil
 	var statusCmd tea.Cmd
@@ -775,6 +784,7 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 			m.retireServe()
 		}
 		m.session.Reset()
+		m.resetSessionTitle()
 		m.cfg.RestoreCwd = false
 		m.watch.queue = nil
 		m.native.reset()
@@ -907,7 +917,8 @@ func (m Model) resumeSession(id string) (tea.Model, tea.Cmd) {
 	}
 	m.watch.queue = nil
 	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt resumes session " + id})
-	return m, nil
+	titleCmd := m.syncSessionTitle(true)
+	return m, titleCmd
 }
 
 func (m Model) persistHistory(text string) (oversized bool) {
@@ -1378,6 +1389,9 @@ func (m Model) completeTurn(statusState programstatus.State, statusMessage strin
 	var cmds []tea.Cmd
 	if statusCmd != nil {
 		cmds = append(cmds, statusCmd)
+	}
+	if titleCmd := m.syncSessionTitleAfterTurn(); titleCmd != nil {
+		cmds = append(cmds, titleCmd)
 	}
 	if m.completedTurn() && !m.watchQueued() {
 		next, cmd := m.maybeStartSuggestion()

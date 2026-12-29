@@ -37,7 +37,9 @@ consumes cake events. This is the project's core external contract.
   `--fork`, so the hydrated history is the fork source. The other permitted
   invocations are the read-only, informational `cake sessions list --json`, run
   with the same working directory as a live prompt to list that directory's
-  sessions, and the read-only `cake trust --status --json` startup preflight
+  sessions for the session browser, bare `-fork` resolution, and the active
+  session's display title, and the read-only `cake trust --status --json`
+  startup preflight
   described below. `--` must stay so a prompt beginning with `-` is never
   parsed as a flag.
 - **Serve protocol (`cake serve`).** A live conversation uses one long-lived
@@ -272,14 +274,22 @@ consumes cake events. This is the project's core external contract.
 - **Read-only session listing.** `cake sessions list --json` returns the
   envelope `{schema_version, command, status, summary, data.sessions[]}` where
   each session carries `session_id`, `first_prompt`, and `timestamp` (cake 0.1.0,
-  `schema_version` 1). Decode it forward-compatibly: ignore unknown fields and a
-  newer `schema_version`. It is informational only — list and select, never
+  `schema_version` 1), and a newer cake also returns `title` and `title_source`
+  (`manual`, `generated`, or `fallback`). Decode it forward-compatibly: ignore
+  unknown fields and a newer `schema_version`, and treat a missing `title` as
+  unavailable so an older cake keeps the working-directory fallback. It is
+  informational only — list, select, and read a session's display title, never
   mutate — and any non-zero exit, malformed JSON, or unsupported envelope
-  degrades to an empty or warning state, never a fatal error. The listing is a
-  model-owned operation: closing or replacing the browser and quitting cancel it,
-  a superseded result is dropped by request identity, and `ListSessions` bounds
-  its teardown with `WaitDelay` so a stuck helper, or a descendant holding the
-  inherited stdout pipe, cannot hang the REPL.
+  degrades to an empty, fallback, or warning state, never a fatal error. The
+  listing is a model-owned operation: closing or replacing the browser and
+  quitting cancel it, a superseded result is dropped by request identity, and
+  `ListSessions` bounds its teardown with `WaitDelay` so a stuck helper, or a
+  descendant holding the inherited stdout pipe, cannot hang the REPL. The
+  active-session title lookup is the same read-only operation with its own
+  request identity: it cancels on a retarget, `/new`, `Ctrl+N`, or quit, drops
+  superseded results, and a failure is debug-log-only with no timeline
+  warning. The browser shows a session's `title` when nonempty and falls back
+  to `first_prompt`.
 - **Project trust preflight.** The startup probe is one read-only
   `cake trust --status --json` invocation through `internal/cake`, with the
   configured `-cake-bin`, the same `-cwd` and environment as a live prompt, a

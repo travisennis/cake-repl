@@ -448,8 +448,9 @@ owns the invariants that walkthrough must not contradict.
   cancels it through its `Done` channel. `Registry.suspended` remains a
   two-state coordination flag rather than a phase: it only answers whether a
   suspend cycle is active. stderr is retained as a bounded tail for error
-  display. The read-only session listing is model-owned
-  too: it is canceled when the browser closes, when it is replaced, on quit, and
+  display. The read-only session listing and active-session title lookup are
+  model-owned too: they are canceled when the browser closes or the title
+  target changes, when they are replaced, on quit, and
   by `main`'s teardown for an exit the Update loop never observed. `ListSessions`
   cancels by killing the listing's group outright and bounds teardown with
   `WaitDelay` (a hard kill — the listing has no state to flush), so a stuck
@@ -500,8 +501,8 @@ owns the invariants that walkthrough must not contradict.
   last `View`.
   A release that fails abandons the cycle before either stop and leaves the REPL
   running rather than stopping with raw mode still enabled. The short-lived
-  read-only listing and project-trust probe are not tracked; they cannot touch
-  the terminal but can continue through a suspend. Inline mode parks the
+  read-only listing, title lookup, and project-trust probe are not tracked; they
+  cannot touch the terminal but can continue through a suspend. Inline mode parks the
   suspension on the alternate screen so the shell's own output cannot land in
   the live region.
   Uncatchable SIGSTOP and a REPL killed while stopped are best-effort and
@@ -656,9 +657,10 @@ owns the invariants that walkthrough must not contradict.
   context. `runner.go` shows how the atomic phase preserves ordering.
 - **Zombie / runaway processes.** Removing the group-kill timer or the later
   `WaitDelay` fallback, or allowing more than one concurrent run. For the
-  read-only session listing, the same applies to its group cancellation,
-  `WaitDelay` bound, and model-owned cancellation: dropping any lets a slow
-  listing keep running after the browser is closed or the REPL exits.
+  read-only session listing or title lookup, the same applies to its group
+  cancellation, `WaitDelay` bound, and model-owned cancellation: dropping any
+  lets a slow helper keep running after the browser closes, the title target
+  changes, or the REPL exits.
 - **Engine terminal corruption.** Dropping the `Setsid` helper, applying it
   after `Start`, or adding a pty fallback lets a child reopen `/dev/tty` and
   change modes, read input, or write over the frame. Do not treat a detached

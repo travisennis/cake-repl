@@ -20,7 +20,9 @@ cake-repl
   suggestion while the composer is empty.
 - The composer grows as you type. During a turn it shows elapsed time, and
   active tools are marked in the conversation.
-- The footer shows the project, model, and context usage as space permits.
+- The footer shows the project directory and, when cake reports one, the
+  active session's title (`<project> | <title>`), along with the model and
+  context usage as space permits.
   Use `/session` for session IDs and detailed completion stats.
 - `Ctrl+C` interrupts the active turn without closing the session owner;
   `/new` or `Ctrl+N` retires the owner and starts a fresh session. On a clean
@@ -43,7 +45,10 @@ cake-repl
   per conversation; older builds and `-no-session` use one-shot runs, and an
   initial `-fork` uses one-shot for its first prompt. Replay, the picker, and
   the startup trust warning need
-  optional cake commands; older builds warn and remain usable. See
+  optional cake commands; older builds warn and remain usable. Session titles
+  in the terminal title and footer need a Cake build whose `sessions list
+  --json` includes `title`; older builds keep the working-directory title and
+  the first-prompt picker preview. See
   [sessions](docs/sessions.md#live-session-owner) and
   [compaction](docs/features.md#native-compaction).
 - `cake-suggest` on `PATH` only when prompt suggestions are enabled.

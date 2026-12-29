@@ -67,7 +67,7 @@ func (m Model) basePresentation() presentation {
 			activity:    activityRunning,
 			label:       label + " " + elapsedText(time.Since(m.runStarted)),
 			hint:        "Ctrl+C cancel · Ctrl+N new session",
-			titleMarker: "●",
+			titleMarker: m.spin.View(),
 		}
 	case m.runOp.draining():
 		return presentation{

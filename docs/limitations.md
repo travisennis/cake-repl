@@ -14,7 +14,9 @@ A bare `-fork` also needs `sessions list --json`; without it, cake-repl warns an
 cake resolves the latest session at the first prompt. The session picker —
 `/sessions`, and a bare `-resume` at startup — needs a cake binary that supports
 `sessions list --json`; without it the picker shows a non-fatal warning and the
-prompt stays available.
+prompt stays available. Session titles in the terminal title and footer need a
+cake whose `sessions list --json` includes `title`; an older cake keeps the
+working-directory title and the first-prompt picker preview.
 
 The startup project-trust warning needs `trust --status --json`; with an older
 cake the preflight is silent and the first prompt still reports cake's exit-3

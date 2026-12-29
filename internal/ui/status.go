@@ -10,6 +10,7 @@ import (
 
 type Status struct {
 	Project    string
+	Title      string
 	Model      string
 	Context    string
 	Mode       string
@@ -45,7 +46,37 @@ func StatusLine(th Theme, width int, status Status) string {
 
 	mode := fit(status.Mode)
 	background := fit(status.Background)
-	project := fit(flattenLine(Sanitize(status.Project)))
+	project := ""
+	{
+		label := flattenLine(Sanitize(status.Project))
+		title := flattenLine(Sanitize(status.Title))
+		switch {
+		case label == "":
+			label = title
+		case title != "":
+			label += " | " + title
+		}
+		if label != "" {
+			budget := free
+			if hasField {
+				budget -= lipgloss.Width(sep)
+			}
+			if budget >= 1 {
+				if lipgloss.Width(label) > budget {
+					label = ansi.Truncate(label, budget, "…")
+				}
+				if label != "" {
+					size := lipgloss.Width(label)
+					if hasField {
+						size += lipgloss.Width(sep)
+					}
+					free -= size
+					hasField = true
+					project = label
+				}
+			}
+		}
+	}
 	context := ""
 	if status.Context != "" {
 		context = fit(status.Context + " context")
