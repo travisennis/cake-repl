@@ -35,7 +35,7 @@ Do not add tests; this repository has none.
 2. Record the count before editing:
 
    ```bash
-   just comment-count
+   mise exec -- just comment-count
    ```
 
 3. List the machine directives that must survive:
@@ -99,41 +99,32 @@ Then delete the comment.
 
 ## Ratchet
 
-The checker supports a partial migration. Do not try to finish the whole tree
-in one pass if the scope is large.
-
-1. Set `tools/commentcheck/limit.txt` to the current count from
-   `just comment-count`. This is the one deliberate allowance for the migration.
-2. Run `just comment-baseline` to record the comments that remain.
-3. Delete what you classified. After each pass, lower the limit to the new
-   count and run `just comment-baseline` again.
-4. Never raise the limit. A change that raises it is not a cleanup.
-5. Before handoff, run `just comment-check`. It fails on a new comment, an extra
-   duplicate, or a stale allowlist entry. If it fails because the baseline is
-   stale, lower the limit and regenerate the baseline.
-
-When the scope reaches zero, the allowlist is empty and the limit is `0`.
+The tree is at zero prose comments: `tools/commentcheck/limit.txt` is `0` and
+`tools/commentcheck/allowlist.txt` is empty. Never raise the limit or add an
+allowlist entry; `comment-check` fails on a new prose comment. If the allowlist
+is stale after a deletion, regenerate it with
+`mise exec -- just comment-baseline` and confirm the count is still `0`.
 
 ## Verify
 
 Run:
 
 ```bash
-just fmt-check
-just vet
-just lint
-just deadcode
-just build
+mise exec -- just fmt-check
+mise exec -- just vet
+mise exec -- just lint
+mise exec -- just deadcode
+mise exec -- just build
 ```
 
-`just lint` runs `comment-check` first. For a broad change, run `just ci`. Read
-the changed documents back before handoff.
+`mise exec -- just lint` runs `comment-check` first. For a broad change, run
+`mise exec -- just ci`. Read the changed documents back before handoff.
 
 ## Report
 
 Report:
 
-- the scope and the count before and after (`just comment-count`);
+- the scope and the count before and after (`mise exec -- just comment-count`);
 - lines removed, measured from `git diff --shortstat` or
   `git diff -U0 -- '*.go' | grep -cE '^-\s*//'`;
 - counts per category, with a few concrete examples;

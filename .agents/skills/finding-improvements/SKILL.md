@@ -89,7 +89,7 @@ Review only what is directly supported by code evidence. Keep findings framed as
 - **Data crossing into interpreters**: SQL or shell operations assembled from untrusted data (injection), dynamic execution APIs used with runtime input, or filesystem paths derived from it (path traversal). Describe the safer API or validation boundary; do not provide runnable examples.
 - **Access control**: entry points lacking identity checks, authorization enforced only on the caller's side, or object access by ID without ownership checks (IDOR).
 - **Input contracts**: API boundaries that trust request bodies without schema validation, file upload handling without clear type/size/storage constraints, or broad object assignment from request data into persistence models (mass assignment).
-- **Dependency posture**: run the ecosystem's audit command (`npm audit`, `pip-audit`, `cargo audit`, `go vulncheck`) in read-only mode. Report only critical/high advisories that affect reachable runtime code or build/distribution paths; avoid low-signal audit noise.
+- **Dependency posture**: run the ecosystem's audit command (`npm audit`, `pip-audit`, `cargo audit`, `govulncheck`) in read-only mode. Report only critical/high advisories that affect reachable runtime code or build/distribution paths; avoid low-signal audit noise.
 - **Production configuration**: debug or verbose behavior enabled by default, or hardening options left off where the deployment surface supports them.
 - **Data minimization**: PII or sensitive operational data in logs, stack traces returned to clients, or internal error details exposed through API responses.
 
@@ -186,13 +186,12 @@ Wait for the selection. Do not write up findings the user didn't accept.
 
 ### Phase 4 --- Hand off accepted findings
 
-For each accepted finding, produce one self-contained work item. Before writing it, record `git rev-parse --short HEAD` so the item names the commit it describes. Report the items in the response, or open GitHub issues only when the user asks.
+For each accepted finding, produce one self-contained work item. Before writing it, record `git rev-parse --short HEAD` so the item names the commit it describes. Report the items in the response.
 
 **Determining work-item metadata:**
 
 - **Priority**: P0 (security/correctness, HIGH confidence, data loss or safety), P1 (security/correctness, MED+, user-visible breakage), P2 (performance, tech debt, DX), P3 (docs, direction, nice-to-have).
 - **Effort**: S (hours), M (a day-ish), L (multi-day).
-- **Labels**: Use `type:bug` for correctness findings, `type:security` for security, `type:task` for performance, tech debt, and other, `type:feature` for direction findings. Include an `area:<module>` label derived from the affected code.
 - **Dependencies**: name the findings or issues that must land first.
 
 **Work-item structure.** Every body must be self-contained --- the executor has not seen this conversation. Structure:
@@ -233,7 +232,8 @@ Prepared N work items:
 ...
 ```
 
-If the user asks for GitHub issues, create one per accepted finding with the same body and labels.
+This repository does not use GitHub issues as a backlog; report the work items
+in the response instead of opening issues.
 
 ## Auditing a specific focus
 
