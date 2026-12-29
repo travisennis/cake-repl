@@ -36,13 +36,11 @@ consumes cake events. This is the project's core external contract.
   `sessions list --json` invocation at startup and passes that exact UUID to
   `--fork`, so the hydrated history is the fork source. The other permitted
   invocations are the read-only, informational `cake sessions list --json`, run
-  with the same working directory as a live prompt to list that directory's
-  sessions for the session browser, bare `-fork` resolution, and the active
-  session's display title, the targeted `cake sessions list --json --session
-  <UUID>` for the active session's title, and the read-only `cake trust
-  --status --json` startup preflight
-  described below. `--` must stay so a prompt beginning with `-` is never
-  parsed as a flag.
+  with the same working directory as a live prompt, for the session browser and
+  bare `-fork` resolution; the targeted `cake sessions list --json --session
+  <UUID>` for the active session's display title; and the read-only `cake trust
+  --status --json` startup preflight described below. `--` must stay so a
+  prompt beginning with `-` is never parsed as a flag.
 - **Serve protocol (`cake serve`).** A live conversation uses one long-lived
   `cake <shared flags> serve --session new|<uuid> --stdio` owner through
   `internal/cake/serve.go`; one-shot `--output-format stream-json` remains the
@@ -300,24 +298,24 @@ consumes cake events. This is the project's core external contract.
   process; never parse cake's stderr to decide. The legacy path streams the
   listing and cancels the helper as soon as it has decoded the target session
   row, so unrelated sessions are not retained or debug-logged. It decodes
-  `title`, `title_source`,
-  and `title_state`: a `fallback` title is usable only when `first_prompt` is
-  present, and a `generated` or `manual` title is final. A startup resume,
-  restored directory, or `/resume` uses one lookup, while a picker selection
-  seeds the summary title without another invocation. During a new session's
-  first turn the lookup starts after the streamed user message is observed, so
-  the session and prompt exist, and a prompt preview appears as soon as it is
-  readable. Subsequent requests repeat while `title_source` is `fallback` and
-  `title_state` is `generating`, including after the turn ends under a live
-  serve owner, and stop when `title_source` is not `fallback`, `title_state` is
-  not `generating` (unknown future values are final), the target changes, the
-  REPL exits, or the lookup fails. A cake without `title_state` keeps the
-  bounded legacy poll: it stops on a final title, turn end, target change, or
-  the 20-second window covering cake's 15-second title-generation timeout. A
-  found session with neither `title` nor `title_source` (an older cake) stops
-  the poll. Every request stays cancellable and tracked like the single
-  lookup, and `-no-session` runs persist no title and skip it. The browser
-  shows a session's `title` when nonempty and falls back to `first_prompt`.
+  `title`, `title_source`, and `title_state`: a `fallback` title is usable only
+  when `first_prompt` is present, and a `generated` or `manual` title is final.
+  A startup resume, restored directory, or `/resume` uses one lookup, while a
+  picker selection seeds the summary title without another invocation. During a
+  new session's first turn the lookup starts after the streamed user message is
+  observed, so the session and prompt exist, and a prompt preview appears as
+  soon as it is readable. Subsequent requests repeat while `title_source` is
+  `fallback` and `title_state` is `generating`, including after the turn ends
+  under a live serve owner, and stop when `title_source` is not `fallback`,
+  `title_state` is not `generating` (unknown future values are final), the
+  target changes, the REPL exits, or the lookup fails. A cake without
+  `title_state` keeps the bounded legacy poll: it stops on a final title, turn
+  end, target change, or the 20-second window covering cake's 15-second
+  title-generation timeout. A found session with neither `title` nor
+  `title_source` (an older cake) stops the poll. Every request stays cancellable
+  and tracked like the single lookup, and `-no-session` runs persist no title
+  and skip it. The browser shows a session's `title` when nonempty and falls
+  back to `first_prompt`.
 - **Project trust preflight.** The startup probe is one read-only
   `cake trust --status --json` invocation through `internal/cake`, with the
   configured `-cake-bin`, the same `-cwd` and environment as a live prompt, a

@@ -465,18 +465,17 @@ that working directory, and cake ignores paths that do not exist or are not
 directories.
 
 The title comes from the optional `title`, `title_source`, and `title_state`
-fields of the read-only `cake sessions list --json` listing. The
-active-session lookup asks for just that session with `cake sessions list
---json --session <uuid>`, so polling does not scan every session; an older
-cake that rejects the flag falls back to the full listing for the rest of the
-process. cake-repl
+fields of the read-only `cake sessions list --json` listing. The active-session
+lookup asks for just that session with `cake sessions list --json --session
+<uuid>`, so polling does not scan every session; an older cake that rejects the
+flag falls back to the full listing for the rest of the process. cake-repl
 refreshes it when a resume target is selected or its stored directory is
 restored, and during a new session's first turn it polls the listing after the
-prompt is observed so a fallback preview appears immediately and is replaced
-when generation finishes. The poll continues while `title_source` is `fallback`
-and `title_state` is `generating`, including after a short turn ends in a
-long-lived serve owner, and stops when the title becomes `generated` or
-`manual` or `title_state` is no longer `generating`; a target change, lookup
+streamed user message is observed so a fallback preview appears immediately and
+is replaced when generation finishes. The poll continues while `title_source`
+is `fallback` and `title_state` is `generating`, including after a short turn
+ends in a long-lived serve owner, and stops when the title becomes `generated`
+or `manual` or `title_state` is no longer `generating`; a target change, lookup
 failure, or quit also cancels it. A cake without `title_state` keeps the older
 bounded poll, which stops at turn end or 20 seconds after the prompt is
 observed. A picker selection uses the title from the listing immediately.
