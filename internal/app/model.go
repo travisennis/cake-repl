@@ -447,14 +447,24 @@ func (m Model) Init() tea.Cmd {
 }
 
 func windowTitle(cwd, sessionTitle, marker string) string {
-	title := "cake: " + ui.Sanitize(homeRelativePath(cwd))
-	if sessionTitle != "" {
-		title = ui.Sanitize(sessionTitle) + " | cake"
+	title := "cake: " + titleLine(homeRelativePath(cwd))
+	if sanitized := titleLine(sessionTitle); sanitized != "" {
+		title = sanitized + " | cake"
 	}
 	if marker != "" {
 		title = marker + " " + title
 	}
 	return title
+}
+
+func titleLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r == '\r' || r == '\n' {
+			return ' '
+		}
+		return r
+	}, ui.Sanitize(s))
+	return strings.TrimSpace(s)
 }
 
 func homeRelativePath(path string) string {

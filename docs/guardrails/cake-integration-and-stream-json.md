@@ -288,8 +288,19 @@ consumes cake events. This is the project's core external contract.
   active-session title lookup is the same read-only operation with its own
   request identity: it cancels on a retarget, `/new`, `Ctrl+N`, or quit, drops
   superseded results, and a failure is debug-log-only with no timeline
-  warning. The browser shows a session's `title` when nonempty and falls back
-  to `first_prompt`.
+  warning. It decodes `title` and `title_source`: a `fallback` title is usable
+  only when `first_prompt` is present, and a `generated` or `manual` title is
+  final. A startup resume, restored directory, or `/resume` uses one lookup,
+  while a picker selection seeds the summary title without another invocation.
+  During a new session's first turn the lookup polls this same listing: the
+  first request starts at `task_start`, a prompt preview appears as soon as it
+  is readable, and subsequent requests repeat until a final title, the end of
+  that turn, a target change, or a 20-second window covering cake's 15-second
+  title-generation timeout. A found session with neither `title` nor
+  `title_source` (an older cake) stops the poll. Every request stays
+  cancellable and tracked like the single lookup, and `-no-session` runs persist
+  no title and skip it. The browser shows a session's `title` when nonempty and
+  falls back to `first_prompt`.
 - **Project trust preflight.** The startup probe is one read-only
   `cake trust --status --json` invocation through `internal/cake`, with the
   configured `-cake-bin`, the same `-cwd` and environment as a live prompt, a

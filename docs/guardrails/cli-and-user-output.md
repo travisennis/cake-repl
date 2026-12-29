@@ -335,7 +335,8 @@ renders it in plain text like every other surface.
   The footer shows project, model and context on the left and available keys
   on the right. Unsaved and pending-fork modes and a background suggestion's
   elapsed time are shown when applicable. Fit complete fields to terminal
-  cells, preserving the primary action and exceptional modes first. The
+  cells, preserving the primary action and exceptional modes first, then the
+  model and context fields before truncating the project/title label. The
   displayed model uses the reported model configuration name or provider
   identity, falling back to the selected model. The context
   field is cake's newest complete main-agent `turn_usage` measurement, rendered
@@ -393,8 +394,11 @@ renders it in plain text like every other surface.
   normal command parsing. The ghost itself is never parsed as a slash command.
   The footer's left metadata shows the project directory (joined with the
   session title when known), model, context usage, mode, and background
-  activity as space permits, in that order; a project/title label that exceeds
-  the space truncates with `…` while keeping the project name.
+  activity. The primary shortcut and exceptional modes are fitted first, then
+  model and context, and the project/title label uses the remaining cells: an
+  oversized title truncates with `…` while keeping the project name, the
+  title is dropped before the project name, and only a budget narrower than
+  the project name itself truncates it.
   The footer advertises only
   actions the current gate accepts: send and newline while idle;
   `Ctrl+C cancel · Ctrl+N new session` while a task is in flight;
@@ -427,13 +431,20 @@ renders it in plain text like every other surface.
   last known session title — once the program returns, which covers the exits
   the model never observes (SIGINT, SIGTERM, a recovered panic). That sequence
   is written only to a terminal, never into redirected output.
-  The session title comes from the optional `title` field of the read-only
-  `cake sessions list --json` listing: an older cake omits it and keeps the
-  working-directory title and first-prompt picker preview. The lookup is
-  model-owned and cancellable; it runs when a resume target is selected or its
-  stored directory is restored, and once after a new session's first completed
-  turn. `/new`, `Ctrl+N`, and a retarget clear or replace the title immediately,
-  and a lookup failure stays debug-log-only with no timeline warning.
+  The session title comes from the optional `title` and `title_source` fields
+  of the read-only `cake sessions list --json` listing: an older cake omits
+  them and keeps the working-directory title and first-prompt picker preview.
+  The lookup is model-owned and cancellable; it runs when a resume target is
+  selected or its stored directory is restored, and the first turn of a new
+  session polls it while the turn is in flight: a fallback title from the
+  first prompt appears as soon as the prompt is persisted, and the lookup
+  keeps refreshing until a generated or manual title arrives, the turn ends or
+  is canceled, the target changes, or a 20-second window covering cake's
+  15-second title-generation timeout expires. A picker selection seeds the
+  known summary title without another listing, and `-no-session` runs skip the
+  lookup because they persist no title. `/new`, `Ctrl+N`, and a retarget clear
+  or replace the title immediately, and a lookup failure stays debug-log-only
+  with no timeline warning.
   `-no-color` /
   the Ascii color profile must keep producing usable ASCII output. Markdown
   renders via glamour with compact REPL-themed headings, quotes, links, code,

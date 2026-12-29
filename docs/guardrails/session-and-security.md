@@ -451,7 +451,12 @@ owns the invariants that walkthrough must not contradict.
   display. The read-only session listing and active-session title lookup are
   model-owned too: they are canceled when the browser closes or the title
   target changes, when they are replaced, on quit, and
-  by `main`'s teardown for an exit the Update loop never observed. `ListSessions`
+  by `main`'s teardown for an exit the Update loop never observed. During a
+  new session's first turn the title lookup polls the same bounded read-only
+  listing until a generated or manual title arrives, the turn ends, the
+  target changes, or its 20-second window closes; the poll stops on quit and
+  every individual lookup keeps the same cancellable, tracked lifecycle.
+  `ListSessions`
   cancels by killing the listing's group outright and bounds teardown with
   `WaitDelay` (a hard kill — the listing has no state to flush), so a stuck
   helper, or a descendant holding the inherited stdout pipe, cannot hang the REPL.
@@ -502,9 +507,9 @@ owns the invariants that walkthrough must not contradict.
   A release that fails abandons the cycle before either stop and leaves the REPL
   running rather than stopping with raw mode still enabled. The short-lived
   read-only listing, title lookup, and project-trust probe are not tracked; they
-  cannot touch the terminal but can continue through a suspend. Inline mode parks the
-  suspension on the alternate screen so the shell's own output cannot land in
-  the live region.
+  cannot touch the terminal but can continue through a suspend. Inline mode
+  parks the suspension on the alternate screen so the shell's own output cannot
+  land in the live region.
   Uncatchable SIGSTOP and a REPL killed while stopped are best-effort and
   documented, never implied.
 - **Replay isolation.** Replay is read-only and must not alter the session run

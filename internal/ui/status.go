@@ -20,6 +20,7 @@ type Status struct {
 
 func StatusLine(th Theme, width int, status Status) string {
 	const sep = " · "
+	sepWidth := lipgloss.Width(sep)
 	hints := strings.Split(status.Hint, sep)
 	right := hints[0]
 	if lipgloss.Width(right) > width {
@@ -30,58 +31,46 @@ func StatusLine(th Theme, width int, status Status) string {
 	if right != "" {
 		free -= 2
 	}
-	hasField := false
-	fit := func(value string) string {
-		size := lipgloss.Width(value)
-		if hasField {
-			size += lipgloss.Width(sep)
+	used := 0
+	take := func(value string) string {
+		if value == "" {
+			return ""
 		}
-		if value == "" || size > free {
+		size := lipgloss.Width(value)
+		if used > 0 {
+			size += sepWidth
+		}
+		if size > free {
 			return ""
 		}
 		free -= size
-		hasField = true
+		used++
 		return value
 	}
 
-	mode := fit(status.Mode)
-	background := fit(status.Background)
-	project := ""
-	{
-		label := flattenLine(Sanitize(status.Project))
-		title := flattenLine(Sanitize(status.Title))
-		switch {
-		case label == "":
-			label = title
-		case title != "":
-			label += " | " + title
-		}
-		if label != "" {
-			budget := free
-			if hasField {
-				budget -= lipgloss.Width(sep)
-			}
-			if budget >= 1 {
-				if lipgloss.Width(label) > budget {
-					label = ansi.Truncate(label, budget, "…")
-				}
-				if label != "" {
-					size := lipgloss.Width(label)
-					if hasField {
-						size += lipgloss.Width(sep)
-					}
-					free -= size
-					hasField = true
-					project = label
-				}
-			}
-		}
-	}
+	mode := take(status.Mode)
+	background := take(status.Background)
+	model := take(flattenLine(Sanitize(status.Model)))
 	context := ""
 	if status.Context != "" {
-		context = fit(status.Context + " context")
+		context = take(status.Context + " context")
 	}
-	model := fit(flattenLine(Sanitize(status.Model)))
+	project := ""
+	budget := free
+	if used > 0 {
+		budget -= sepWidth
+	}
+	if budget >= 1 {
+		label := projectTitleLabel(status.Project, status.Title, budget)
+		if label != "" {
+			free -= lipgloss.Width(label)
+			if used > 0 {
+				free -= sepWidth
+			}
+			used++
+			project = label
+		}
+	}
 	var left []string
 	for _, field := range []struct {
 		value string
@@ -111,6 +100,43 @@ func StatusLine(th Theme, width int, status Status) string {
 	metadata := strings.Join(left, th.PromptHint.Render(sep))
 	gap := max(0, width-lipgloss.Width(metadata)-lipgloss.Width(right))
 	return metadata + strings.Repeat(" ", gap) + right
+}
+
+func projectTitleLabel(project, title string, budget int) string {
+	project = flattenLine(Sanitize(project))
+	title = flattenLine(Sanitize(title))
+	if project == "" {
+		project = title
+		title = ""
+	}
+	if project == "" {
+		return ""
+	}
+	if title == "" {
+		if lipgloss.Width(project) <= budget {
+			return project
+		}
+		return ansi.Truncate(project, budget, "…")
+	}
+	const divider = " | "
+	full := project + divider + title
+	if lipgloss.Width(full) <= budget {
+		return full
+	}
+	projectWidth := lipgloss.Width(project)
+	if budget <= projectWidth {
+		return ansi.Truncate(project, budget, "…")
+	}
+	remaining := budget - projectWidth - lipgloss.Width(divider)
+	if remaining >= 1 {
+		if lipgloss.Width(title) <= remaining {
+			return project + divider + title
+		}
+		if remaining >= 2 {
+			return project + divider + ansi.Truncate(title, remaining, "…")
+		}
+	}
+	return project
 }
 
 func ConfirmLine(th Theme, width int, question, hint string) string {

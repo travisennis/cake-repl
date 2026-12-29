@@ -119,7 +119,7 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   keys.go                Key bindings.
   history.go             In-memory prompt history.
   sessions.go            /sessions browser state, rows, and layout.
-  title.go               Active-session title lookup state and selection.
+  title.go               Active-session title lookup, first-turn polling, and selection.
   trust.go               Startup project-trust probe result and advisory warning.
   git.go                 Ctrl+N Git worktree preflight, modal branch prompt, and local master switch.
   theme.go               Theme selection state, `/theme` resolution, native background query, light/dark notifications, and appearance invalidation.
@@ -213,10 +213,16 @@ best-effort stdout emitter. Keep it that way.
   a stuck helper cannot hang the REPL. The browser opens from `/sessions` and
   from the startup picker a bare `-resume` requests, which lists through this
   same operation, shows `title` when nonempty (otherwise `first_prompt`), and
-  pins the chosen session through the `/resume <uuid>` transition. The active
-  session's title is refreshed when a resume target is selected or its stored
-  directory is restored, and once after a new session's first completed turn;
-  title lookup failures are debug-log-only and never add timeline warnings.
+  pins the chosen session through the `/resume <uuid>` transition, seeding the
+  selected summary's known title without another listing. The active session's
+  title is refreshed when a resume target is selected or its stored directory
+  is restored; during a new session's first turn the same read-only listing is
+  polled so a fallback prompt preview appears as soon as the prompt is saved
+  and keeps refreshing until a `generated` or `manual` title arrives, the turn
+  ends, the target changes, or a 20-second window covering cake's 15-second
+  title-generation timeout expires. Every request is model-owned and
+  cancellable, superseded results are dropped by request identity, and title
+  lookup failures are debug-log-only and never add timeline warnings.
 - **Project trust preflight is read-only and advisory.** At startup, one
   `cake trust --status --json` call reads cake's versioned diagnostic document
   for the configured working directory, deferred for a startup resume until

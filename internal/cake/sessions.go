@@ -17,6 +17,7 @@ type SessionSummary struct {
 	SessionID   string
 	FirstPrompt string
 	Title       string
+	TitleSource string
 	Timestamp   time.Time
 }
 
@@ -32,6 +33,7 @@ type sessionsEnvelope struct {
 			SessionID   string `json:"session_id"`
 			FirstPrompt string `json:"first_prompt"`
 			Title       string `json:"title"`
+			TitleSource string `json:"title_source"`
 			Timestamp   string `json:"timestamp"`
 		} `json:"sessions"`
 	} `json:"data"`
@@ -84,7 +86,7 @@ func decodeSessions(raw []byte) ([]SessionSummary, error) {
 		if r.SessionID == "" {
 			continue
 		}
-		s := SessionSummary{SessionID: r.SessionID, FirstPrompt: r.FirstPrompt, Title: r.Title}
+		s := SessionSummary{SessionID: r.SessionID, FirstPrompt: r.FirstPrompt, Title: r.Title, TitleSource: r.TitleSource}
 		if ts, err := time.Parse(time.RFC3339, r.Timestamp); err == nil {
 			s.Timestamp = ts
 		}

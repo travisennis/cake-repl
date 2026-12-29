@@ -184,7 +184,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.syncViewport()
-		return m, waitForRun(m.run, msg.key)
+		titleCmd := m.startFreshSessionTitlePolling()
+		return m, tea.Batch(waitForRun(m.run, msg.key), titleCmd)
 
 	case serveEventsMsg:
 		return m.handleServeEvents(msg)
@@ -238,11 +239,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case sessionTitleMsg:
-		m.applySessionTitle(msg)
+		cmd := m.applySessionTitle(msg)
 		if m.exiting() {
 			return m.maybeQuit()
 		}
-		return m, nil
+		return m, cmd
+
+	case sessionTitlePollMsg:
+		return m, m.handleSessionTitlePoll(msg)
 
 	case tea.MouseWheelMsg:
 		if msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown {
@@ -324,6 +328,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 	m.cancelReplay()
 	m.clearSuggestion()
 	m.cancelSessionList()
+	m.stopSessionTitlePolling()
 	m.cancelSessionTitle()
 	m.syncViewport()
 	next, cmd := m.afterPresentationChange()
@@ -518,7 +523,7 @@ func (m Model) handleBrowserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if it, ok := m.sessionList.SelectedItem().(sessionItem); ok {
 			m.closeBrowser()
-			next, resumeCmd := m.resumeSession(it.summary.SessionID)
+			next, resumeCmd := m.resumeSession(it.summary.SessionID, it.summary.Title, it.summary.TitleSource)
 			model := next.(Model)
 			model, promptCmd := model.maybeStartInitialPrompt()
 			return model, tea.Batch(resumeCmd, promptCmd)
@@ -791,7 +796,7 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 		m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt starts a fresh cake session"})
 
 	case CmdResume:
-		return m.resumeSession(cmd.Arg)
+		return m.resumeSession(cmd.Arg, "", "")
 
 	case CmdSessions:
 		next, cmd := m.openSessionBrowser()
@@ -893,7 +898,7 @@ func (m Model) selectionClearedText(kind string) string {
 	return "next prompt " + kind + ": (cake default)"
 }
 
-func (m Model) resumeSession(id string) (tea.Model, tea.Cmd) {
+func (m Model) resumeSession(id, title, titleSource string) (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
 	if m.serve != nil {
 		current := m.serve.ready && strings.EqualFold(m.serve.sessionID, id)
@@ -917,6 +922,10 @@ func (m Model) resumeSession(id string) (tea.Model, tea.Cmd) {
 	}
 	m.watch.queue = nil
 	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt resumes session " + id})
+	if strings.TrimSpace(title) != "" {
+		m.seedSessionTitle(id, title, titleSource)
+		return m, nil
+	}
 	titleCmd := m.syncSessionTitle(true)
 	return m, titleCmd
 }
