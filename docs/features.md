@@ -135,12 +135,12 @@ not real input until accepted.
 and a second `Ctrl+S` submits it. While its text is exactly unchanged,
 including leading and trailing whitespace, a filled suggestion is still sent as
 a prompt, never executed as a slash command; any edit restores normal command
-parsing. Typing and up/down
-history recall hide the ghost until the composer is empty again, and `Ctrl+U`
-restores it by clearing the draft, including a recalled entry. Tab completion,
-prompt submission, a new session, a resume, and quit discard it. Slash commands
-other than `/new`, `/resume`, `/sessions`, and `/exit` preserve the ghost; the
-composer returns to showing it after the command is submitted.
+parsing. Typing and up/down history recall hide the ghost until the composer is
+empty again, and `Ctrl+U` restores it by clearing the draft, including a
+recalled entry. Tab completion, prompt submission, a new session, a resume, and
+quit discard it. Slash commands other than `/new`, `/resume`, `/sessions`, and
+`/exit` preserve the ghost; the composer returns to showing it after the
+command is submitted.
 
 The feature is opt-in, off by default, and experimental: suggestion quality has
 not been qualified.

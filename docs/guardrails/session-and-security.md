@@ -113,9 +113,9 @@ owns the invariants that walkthrough must not contradict.
   it. Malformed `\x02` JSON-string records (including `null` or an unparsable
   value) are skipped and counted in a content-free warning instead of surfacing
   a control-prefixed prompt; legacy unprefixed lines still load. An incomplete
-  read keeps the valid entries before the error and adds a content-free warning,
-  and a failed or oversized read never truncates the file; the load-time
-  rewrite still happens only after a complete read.
+  read keeps the valid entries before the error and adds a content-free warning.
+  A failed read never truncates the file; the load-time rewrite still happens
+  only after a complete read.
 - **Session hydration.** Startup `-resume <uuid>` launches the read-only cake
   replay command before accepting a new prompt. Ordered replay events hydrate
   the local timeline; metadata restores known session/task ids, and replayed

@@ -40,8 +40,8 @@ consumes cake events. This is the project's core external contract.
   `--fork`, so the hydrated history is the fork source. The pending fork fields
   are consumed when the first fresh turn starts and are cleared by `/new`,
   `Ctrl+N`, or a changed `/resume` target; only fresh runs receive them. The
-  other permitted
-  invocations are the read-only, informational `cake sessions list --json`, run
+  other permitted invocations are the read-only, informational
+  `cake sessions list --json`, run
   with the same working directory as a live prompt, for the session browser and
   bare `-fork` resolution; the targeted `cake sessions list --json --session
   <UUID>` for the active session's display title; and the read-only `cake trust

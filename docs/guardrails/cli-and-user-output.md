@@ -56,8 +56,8 @@ commands or help text (`internal/app/commands.go`), key bindings
   merges an existing config. `-config` and `-no-config` are rejected with
   `init`, and every other flag must precede it. If the default path cannot be
   resolved from an absolute `XDG_CONFIG_HOME` or an absolute home directory's
-  `.config`, `init` fails with `cannot determine the config directory`. The written
-  template is a fully commented reference of the config shape below and
+  `.config`, `init` fails with `cannot determine the config directory`. The
+  written template is a fully commented reference of the config shape below and
   changes no behavior until edited.
 - **Config file shape.** TOML config supports only stable REPL defaults:
   `cake-bin`, `model`, `profile`, `theme`, `output-limit`,
@@ -280,10 +280,10 @@ renders it in plain text like every other surface.
   authority paths/keys and changed paths/change labels are collapsed in
   first-seen order, empty entries are skipped, and distinct changes for one
   path are joined. `trusted` and `not_required` are silent. The warning is
-  advisory and never gates input, so
-  it normally appears before the first prompt but an immediate submission can
-  arrive first. A non-zero exit, an older cake without the command, malformed
-  output, or a timeout is debug-log-only. The probe is skipped when
+  advisory and never gates input, so it normally appears before the first
+  prompt but an immediate submission can arrive first. A non-zero exit, an
+  older cake without the command, malformed output, or a timeout is
+  debug-log-only. The probe is skipped when
   `CAKE_TRUST_PROJECT=1` or `CAKE_PROJECT_CONFIG=off` is set, because live
   prompts do not depend on the project's persistent trust record. The probe
   never writes the trust

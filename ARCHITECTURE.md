@@ -201,11 +201,10 @@ best-effort stdout emitter. Keep it that way.
   pending fork fields are consumed when that first fresh turn starts and are
   cleared by `/new`, `Ctrl+N`, or a changed `/resume` target; only fresh runs
   receive them. A bare `-resume` never reaches this path: it opens the session
-  picker, which runs
-  only the read-only session listing, so no replay runs before the first
-  prompt. A session containing a context checkpoint renders one `compaction`
-  marker at the record's physical position and never expands the checkpoint's
-  retained tail into duplicate timeline items.
+  picker, which runs only the read-only session listing, so no replay runs
+  before the first prompt. A session containing a context checkpoint renders
+  one `compaction` marker at the record's physical position and never expands
+  the checkpoint's retained tail into duplicate timeline items.
 - **Session listing is read-only.** `cake sessions list --json` is invoked only
   from `internal/cake`, with the same working directory as a live prompt, to list
   that directory's sessions. The active session's title lookup uses the
@@ -498,13 +497,13 @@ best-effort stdout emitter. Keep it that way.
   through a user turn, and a queued watch event suppresses starting a new
   prompt suggestion, so user input wins. `/new`, `Ctrl+N`, a changed `/resume`
   target, or disabling watches clears the queue; re-selecting the
-  already-current `/resume` target leaves it intact. The automatic prompt carries the
-  reserved `[cake-repl-watch]`
-  marker and an untrusted-data suffix; live rendering uses one `KindWatch`
-  provenance row rather than a user row, and replay recognizes the marker so
-  resumed history does not present the automatic prompt as a user message. The
-  feature has no subagent schema or cursor coupling: the subagent inbox is one
-  configured source, and its report hook or tool owns delivery. Only XDG
+  already-current `/resume` target leaves it intact. The automatic prompt
+  carries the reserved `[cake-repl-watch]` marker and an untrusted-data suffix;
+  live rendering uses one `KindWatch` provenance row rather than a user row,
+  and replay recognizes the marker so resumed history does not present the
+  automatic prompt as a user message. The feature has no subagent schema or
+  cursor coupling: the subagent inbox is one configured source, and its report
+  hook or tool owns delivery. Only XDG
   config or an explicit `-config` may define sources or enable/tune the
   feature; the automatic project-local layer may only disable it. The watcher
   runs no subprocess and scans directories in the update loop.

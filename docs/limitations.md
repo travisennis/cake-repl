@@ -45,9 +45,9 @@ use `serve` image attachments. An owner that exits mid-turn is reported as a
 failure and is not retried automatically, except that an interrupted
 `task_complete` already settled as canceled keeps that outcome. The next prompt
 starts a new owner on the pinned session. A `Ctrl+C` before the owner's `ready`
-frame cancels the
-turn when the handshake ends or the owner exits, but a handshake that never
-completes keeps draining until `Ctrl+N` or `/exit` stops the owner.
+frame cancels the turn when the handshake ends or the owner exits, but a
+handshake that never completes keeps draining until `Ctrl+N` or `/exit` stops
+the owner.
 
 An owner that advertises `mcp_reconnect` publishes safe MCP server status and
 accepts an explicit `/mcp reconnect <server>` for one unavailable server with
@@ -104,7 +104,7 @@ next startup fail. If an oversized record is already in the file, startup loads
 every other entry and warns that the record was skipped. Malformed `\x02` JSON
 records are skipped with a content-free warning instead of surfacing as prompts,
 and an incomplete read keeps the valid entries before the error and warns
-without exposing content; a failed or oversized read never rewrites the file.
+without exposing content; a failed read never rewrites the file.
 
 Paste and programmatic composer loads are capped cumulatively at 1,000 logical
 lines and 1 MiB: a paste counts the existing draft, while replacement loads are

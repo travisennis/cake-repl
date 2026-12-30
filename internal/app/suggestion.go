@@ -256,7 +256,7 @@ func (m *Model) fillSuggestion() {
 	if m.setComposerValue(text) {
 		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: composerTruncationWarning()})
 	}
-	m.suggestion.filledText = text
+	m.suggestion.filledText = m.input.Value()
 	m.layout()
 	m.followComposerCursor()
 }
