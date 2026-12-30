@@ -103,9 +103,15 @@ func (o Options) Args() []string {
 		args = append(args, "--profile", o.Profile)
 	}
 	for _, dir := range o.AddDirs {
+		if dir == "" {
+			continue
+		}
 		args = append(args, "--add-dir", dir)
 	}
 	for _, dir := range o.ToolboxDirs {
+		if dir == "" {
+			continue
+		}
 		args = append(args, "--toolbox", dir)
 	}
 	if o.Sandbox != "" {
@@ -288,9 +294,7 @@ func start(parent context.Context, opts Options) (*Run, error) {
 		for {
 			line, readErr := reader.next()
 			if len(line) > 0 {
-				if opts.DebugLog != nil {
-					fmt.Fprintf(opts.DebugLog, "stdout: %s", line)
-				}
+				writeDebugStreamLine(opts.DebugLog, "stdout", line)
 				ev, parseErr := ParseLine(line)
 				if parseErr != nil {
 					sendEvent(ParseError{Line: snippet(string(line), 200), Err: parseErr})
@@ -327,6 +331,16 @@ func start(parent context.Context, opts Options) (*Run, error) {
 	}()
 
 	return run, nil
+}
+
+func writeDebugStreamLine(w io.Writer, label string, line []byte) {
+	if w == nil || len(line) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%s: %s", label, line)
+	if line[len(line)-1] != '\n' {
+		fmt.Fprintln(w)
+	}
 }
 
 func snippet(s string, n int) string {

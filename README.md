@@ -155,9 +155,12 @@ behavior: [sessions](docs/sessions.md).
 ## Configuration
 
 `cake-repl` runs without a config file. `cake-repl init` writes a commented
-starter to `$XDG_CONFIG_HOME/cake-repl/config.toml` (default:
-`~/.config/cake-repl/config.toml`); flags must precede it, and `-config` and
-`-no-config` are rejected.
+starter to `$XDG_CONFIG_HOME/cake-repl/config.toml` when `XDG_CONFIG_HOME` is
+absolute, or to an absolute home directory's `.config/cake-repl/config.toml`
+otherwise; `init` fails with `cannot determine the config directory` when
+neither resolves. Flags must precede `init`; `-config` and `-no-config` are
+rejected with it, and an explicit empty `-config ""` is rejected on a normal
+run.
 
 ```toml
 cake-bin = "cake"
@@ -264,7 +267,9 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `/clear` | clear the timeline (session state is kept) |
 
 Submitting a slash command other than `/new`, `/resume`, `/sessions`, and
-`/exit` preserves a shown prompt suggestion.
+`/exit` preserves a shown prompt suggestion. Commands that take no argument
+(`/help`, `/exit`, `/quit`, `/q`, `/new`, `/clear`, `/sessions`) reject extra
+arguments with a usage error.
 
 ## Limitations
 
@@ -278,9 +283,12 @@ Submitting a slash command other than `/new`, `/resume`, `/sessions`, and
   output, then full output. Results keep at most 1 MiB; truncated mode shows
   2,000 bytes.
 - The timeline is unbounded by default. `-max-timeline-items` bounds entries;
-  message text and arguments remain unbounded per entry.
+  message text and arguments remain unbounded per entry. Pasted or loaded
+  composer text is capped at 1,000 logical lines or 1 MiB, and malformed or
+  oversized history records are skipped with content-free warnings.
 - Terminal escapes are stripped. `-tool-color` keeps only SGR in tool output;
-  assistant `http(s)` URLs may use generated OSC 8 hyperlinks.
+  assistant `http(s)` URLs may use generated OSC 8 hyperlinks for complete
+  standalone URLs, with trailing punctuation left outside.
 - One prompt at a time. Detached runs make `/dev/tty` tools (`sudo`, SSH
   passphrases, `gh auth login`, terminal editors) fail; Windows has no isolation.
 - Context compaction runs inside Cake and is configured in Cake's settings.

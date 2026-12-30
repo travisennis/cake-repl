@@ -117,9 +117,9 @@ func parseCommand(args []string) (string, error) {
 	return "", fmt.Errorf("unexpected argument %q (prompts are entered inside the REPL)", args[0])
 }
 
-func validateFlags(command string, resume, fork optionalString, configPath string, noConfig bool) error {
+func validateFlags(command string, resume, fork optionalString, configPath string, configExplicit, noConfig bool) error {
 	if command == commandInit {
-		if configPath != "" || noConfig {
+		if configExplicit || noConfig {
 			return errors.New("-config and -no-config cannot be used with init")
 		}
 		return nil
@@ -133,8 +133,11 @@ func validateFlags(command string, resume, fork optionalString, configPath strin
 	if fork.value != "" && !app.IsSessionID(fork.value) {
 		return fmt.Errorf("invalid -fork uuid: %s", fork.value)
 	}
-	if configPath != "" && noConfig {
+	if configExplicit && noConfig {
 		return fmt.Errorf("-config and -no-config are mutually exclusive")
+	}
+	if configExplicit && configPath == "" {
+		return fmt.Errorf("-config requires a non-empty path")
 	}
 	return nil
 }
@@ -389,14 +392,14 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	if err = validateFlags(command, f.resume, f.fork, *f.configPath, *f.noConfig); err != nil {
+	explicit := explicitFlags(flag.CommandLine)
+	if err = validateFlags(command, f.resume, f.fork, *f.configPath, explicit["config"], *f.noConfig); err != nil {
 		return err
 	}
 	if command == commandInit {
 		return runInit()
 	}
 
-	explicit := explicitFlags(flag.CommandLine)
 	profile := resolveColorProfile(*f.noColor)
 
 	cfg, err := effectiveConfig(f, explicit, profile, os.Stderr)

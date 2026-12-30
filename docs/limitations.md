@@ -42,8 +42,10 @@ session's exclusive lock, so another `cake --resume <uuid>` for that session
 fails until the owner stops, and prompts and retargets are refused until a
 stopping or canceled owner exits; the REPL sends text-only prompts and does not
 use `serve` image attachments. An owner that exits mid-turn is reported as a
-failure and is not retried automatically; the next prompt starts a new owner on
-the pinned session. A `Ctrl+C` before the owner's `ready` frame cancels the
+failure and is not retried automatically, except that an interrupted
+`task_complete` already settled as canceled keeps that outcome. The next prompt
+starts a new owner on the pinned session. A `Ctrl+C` before the owner's `ready`
+frame cancels the
 turn when the handshake ends or the owner exits, but a handshake that never
 completes keeps draining until `Ctrl+N` or `/exit` stops the owner.
 
@@ -99,8 +101,16 @@ set `-max-timeline-items` to bound how many entries are kept.
 record. A larger submission — for example a huge paste that begins with `/` — is
 dropped with a content-free warning rather than written, so it cannot make the
 next startup fail. If an oversized record is already in the file, startup loads
-every other entry and warns that the record was skipped; the file itself is
-never truncated by a failed read.
+every other entry and warns that the record was skipped. Malformed `\x02` JSON
+records are skipped with a content-free warning instead of surfacing as prompts,
+and an incomplete read keeps the valid entries before the error and warns
+without exposing content; a failed or oversized read never rewrites the file.
+
+Paste and programmatic composer loads are capped cumulatively at 1,000 logical
+lines and 1 MiB: a paste counts the existing draft, while replacement loads are
+bounded too. Overflow is truncated on a rune and line boundary; paste and a
+filled suggestion that must be shortened show a warning. This keeps an
+accidental large paste from growing the draft without bound.
 
 ## Terminal output
 
@@ -126,8 +136,12 @@ generated OSC 8 hyperlink naming that same URL, so a link glamour wraps across
 lines can still be opened from any fragment, and the terminal's link preview
 shows the full destination. The sequence is generated after sanitization from
 the URL text itself, never passed through from the stream, and `-no-color` emits
-none. A URL with non-ASCII text, or one used as a link label, stays plain text.
-The raw bytes are still recorded when `-debug-log` is set.
+none. Only a complete standalone visible ASCII URL is linked: a URL that is
+only a prefix or suffix of a larger token, or text with non-ASCII URL
+characters, stays plain. Trailing prose punctuation and brackets stay outside
+links, wrapped URL fragments link across plain or blockquote continuations, and
+markdown fallback output is sanitized. The raw bytes are still recorded when
+`-debug-log` is set.
 
 Hook events are shown only when they deny, stop, or fail; successful hook noise
 is hidden (recorded in the `-debug-log` file when one is set).

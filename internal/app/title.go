@@ -83,17 +83,24 @@ func (m *Model) stopSessionTitlePolling() {
 	m.title.pollUntil = time.Time{}
 }
 
-func (m *Model) seedSessionTitle(id, title, source string) {
+func (m *Model) seedSessionTitle(id, title, source, state string) {
+	if m.cfg.NoSession {
+		m.resetSessionTitle()
+		return
+	}
 	id = strings.TrimSpace(id)
 	title = strings.TrimSpace(title)
 	if id == "" || title == "" {
 		return
 	}
+	source = strings.TrimSpace(source)
+	state = strings.TrimSpace(state)
 	m.retargetSessionTitle(id)
 	m.title.value = title
-	m.title.source = strings.TrimSpace(source)
+	m.title.source = source
+	m.title.state = state
 	m.title.loaded = true
-	m.title.postTurn = true
+	m.title.postTurn = !sessionTitleProvisional(source, state)
 	m.title.polled = true
 }
 
@@ -198,10 +205,11 @@ func (m *Model) syncSessionTitleAfterTurn() tea.Cmd {
 	if m.session.LastComplete == nil {
 		return nil
 	}
-	if !changed && m.title.postTurn {
+	provisional := m.title.loaded && sessionTitleProvisional(m.title.source, m.title.state)
+	if !changed && m.title.postTurn && !provisional {
 		return nil
 	}
-	if !changed && m.title.loaded && (m.session.Creation == nil || sessionTitleFinal(m.title.source, m.title.value)) {
+	if !changed && m.title.loaded && !provisional && (m.session.Creation == nil || sessionTitleFinal(m.title.source, m.title.value)) {
 		return nil
 	}
 	m.title.postTurn = true
@@ -311,6 +319,10 @@ func (m *Model) handleSessionTitlePoll(msg sessionTitlePollMsg) tea.Cmd {
 
 func sessionTitleGenerating(state string) bool {
 	return state == "generating"
+}
+
+func sessionTitleProvisional(source, state string) bool {
+	return source == "fallback" && sessionTitleGenerating(state)
 }
 
 func sessionTitleFinal(source, title string) bool {

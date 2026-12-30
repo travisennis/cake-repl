@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
@@ -53,8 +54,11 @@ func Add(rendered, source string) string {
 			}
 			start := search + i
 			search = start + 1
+			if !standaloneURLStart(plain, start) {
+				continue
+			}
 			ranges, end, ok := matchURL(plain, start, url)
-			if !ok {
+			if !ok || !standaloneURLEnd(plain, end) {
 				continue
 			}
 			for _, r := range ranges {
@@ -172,12 +176,56 @@ func matchURL(plain string, start int, url string) ([][2]int, int, bool) {
 	return ranges, p, true
 }
 
+func standaloneURLStart(plain string, start int) bool {
+	if start <= 0 {
+		return true
+	}
+	r, _ := utf8.DecodeLastRuneInString(plain[:start])
+	if r >= utf8.RuneSelf {
+		return unicode.IsPunct(r) || unicode.IsSpace(r)
+	}
+	return !urlContinuationRune(r)
+}
+
+func urlContinuationRune(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return true
+	}
+	return strings.ContainsRune("-._~:/?#@!$&*+,;=%[]", r)
+}
+
+func standaloneURLEnd(plain string, end int) bool {
+	return !urlContinuesInVisible(plain[end:])
+}
+
+func urlContinuesInVisible(rest string) bool {
+	for len(rest) > 0 {
+		r, size := utf8.DecodeRuneInString(rest)
+		if r >= utf8.RuneSelf {
+			return !unicode.IsPunct(r) && !unicode.IsSpace(r)
+		}
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			return true
+		}
+		if strings.ContainsRune("-:~/?@$&+=%[]", r) {
+			return true
+		}
+		if !strings.ContainsRune(".,;!?'\"()#{}^|*_", r) {
+			return false
+		}
+		rest = rest[size:]
+	}
+	return false
+}
+
 func skipWrap(plain string, p int, want byte) (int, bool) {
 	q := p
 	for q < len(plain) && (plain[q] == ' ' || plain[q] == '\t' || plain[q] == '\r') {
 		q++
 	}
-	if q == p || q >= len(plain) || plain[q] != '\n' {
+	if q >= len(plain) || plain[q] != '\n' {
 		return 0, false
 	}
 	q++

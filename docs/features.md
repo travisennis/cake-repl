@@ -132,9 +132,10 @@ ghost text in the composer, replacing the `Type a prompt…` placeholder. It is
 not real input until accepted.
 
 `Ctrl+S` inserts the suggested text into the composer, where it can be edited,
-and a second `Ctrl+S` submits it. While its text is unchanged and still in the
-composer, a filled suggestion is still sent as a prompt, never executed as a
-slash command; editing it restores normal command parsing. Typing and up/down
+and a second `Ctrl+S` submits it. While its text is exactly unchanged,
+including leading and trailing whitespace, a filled suggestion is still sent as
+a prompt, never executed as a slash command; any edit restores normal command
+parsing. Typing and up/down
 history recall hide the ghost until the composer is empty again, and `Ctrl+U`
 restores it by clearing the draft, including a recalled entry. Tab completion,
 prompt submission, a new session, a resume, and quit discard it. Slash commands
@@ -215,8 +216,9 @@ is pending. A failed, canceled, incomplete, or warned replay does not. An
 unavailable replayed working directory marks the replay warned, so the launch
 project cannot trigger an automatic suggestion. A bare `-resume` picker hydrates
 nothing and keeps the no-suggestion-until-first-turn behavior. Reloaded project
-helper settings are validated before the helpers are enabled; invalid settings
-disable automatic suggestions with one warning.
+helper settings are validated before the helpers are enabled; a load or
+validation failure disables automatic suggestions and path watches, clears
+queued watch events, and shows one warning.
 
 ### Requirements and scope
 
@@ -291,14 +293,20 @@ prompt is not added to prompt history.
 
 The watcher only starts the turn. A report delivered by the subagent report hook
 or by the `subagent` tool is still that tool's output; cake-repl does not parse
-the inbox, mirror its schema, or consume its cursor.
+the inbox, mirror its schema, or consume its cursor. Queued events are cleared
+by `/new`, `Ctrl+N`, a changed `/resume` target, a restored helper-config
+failure, or disabling watches; re-selecting the already-current `/resume`
+target preserves the queue.
 
 ### Requirements
 
 Trusted config only: XDG config or an explicit `-config`. The automatically
 loaded `.cake-repl.toml` may only set `watch.enabled = false`; enabling a watch,
 tuning `watch.interval`, and every `[[watch.sources]]` entry there are ignored
-with warnings. See [trusted vs project-local](config.md#trusted-vs-project-local).
+with warnings. If a restored session directory's `.cake-repl.toml` cannot be
+loaded or validated, suggestions and watches are both disabled and queued watch
+events are cleared with one warning. See
+[trusted vs project-local](config.md#trusted-vs-project-local).
 
 Enabling a watch requires at least one source. Each source requires `path` and
 `prompt`, and its pattern must be a valid `filepath.Match` pattern.

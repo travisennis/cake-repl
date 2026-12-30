@@ -307,7 +307,7 @@ func (m *Model) loadHistory(path string) {
 	}
 	defer f.Close() //nolint:errcheck // best-effort on close
 
-	entries, skipped, err := readHistory(f)
+	entries, skipped, malformed, err := readHistory(f)
 
 	if err == nil && len(entries) > maxHistoryEntries {
 		entries = entries[len(entries)-maxHistoryEntries:]
@@ -324,9 +324,15 @@ func (m *Model) loadHistory(path string) {
 	if skipped > 0 {
 		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: historySkipWarning(skipped)})
 	}
+	if malformed > 0 {
+		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: historyMalformedWarning(malformed)})
+	}
+	if err != nil {
+		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: historyReadWarning})
+	}
 }
 
-func readHistory(r io.Reader) (entries []string, skipped int, err error) {
+func readHistory(r io.Reader) (entries []string, skipped, malformed int, err error) {
 	br := bufio.NewReaderSize(r, maxHistoryRecordBytes)
 	for {
 		line, rerr := br.ReadSlice('\n')
@@ -336,30 +342,30 @@ func readHistory(r io.Reader) (entries []string, skipped int, err error) {
 				_, rerr = br.ReadSlice('\n')
 			}
 			if rerr != nil && !errors.Is(rerr, io.EOF) {
-				return entries, skipped, rerr
+				return entries, skipped, malformed, rerr
 			}
 			if errors.Is(rerr, io.EOF) {
-				return entries, skipped, nil
+				return entries, skipped, malformed, nil
 			}
 			continue
 		}
 		if rerr != nil && !errors.Is(rerr, io.EOF) {
-			return entries, skipped, rerr
+			return entries, skipped, malformed, rerr
 		}
 		if s := trimHistoryLine(line); s != "" {
 			if strings.HasPrefix(s, jsonlPrefix) {
-				var v string
-				if json.Unmarshal([]byte(s[len(jsonlPrefix):]), &v) == nil {
-					entries = append(entries, v)
+				var v *string
+				if json.Unmarshal([]byte(s[len(jsonlPrefix):]), &v) == nil && v != nil {
+					entries = append(entries, *v)
 				} else {
-					entries = append(entries, s)
+					malformed++
 				}
 			} else {
 				entries = append(entries, s)
 			}
 		}
 		if errors.Is(rerr, io.EOF) {
-			return entries, skipped, nil
+			return entries, skipped, malformed, nil
 		}
 	}
 }
@@ -372,6 +378,12 @@ func trimHistoryLine(line []byte) string {
 func historySkipWarning(n int) string {
 	return fmt.Sprintf("skipped %d oversized history record(s) (over %d MiB)", n, maxHistoryRecordBytes>>20)
 }
+
+func historyMalformedWarning(n int) string {
+	return fmt.Sprintf("skipped %d malformed history record(s)", n)
+}
+
+const historyReadWarning = "prompt history could not be read completely"
 
 func historyTooLargeWarning() string {
 	return fmt.Sprintf("prompt too large to save to history (over %d MiB)", maxHistoryRecordBytes>>20)

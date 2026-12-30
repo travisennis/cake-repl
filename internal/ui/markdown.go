@@ -24,7 +24,7 @@ var (
 
 func RenderMarkdown(text string, width int, appearance Appearance, profile colorprofile.Profile) string {
 	if strings.TrimSpace(text) == "" {
-		return text
+		return Sanitize(text)
 	}
 	if width < 8 {
 		width = 8
@@ -34,14 +34,14 @@ func RenderMarkdown(text string, width int, appearance Appearance, profile color
 	r := getRendererLocked(width, profile, appearance)
 	if r == nil {
 		mdMu.Unlock()
-		return lipgloss.NewStyle().Width(width).Render(text)
+		return renderMarkdownFallback(text, width)
 	}
 
 	out, err := r.Render(text)
 	mdMu.Unlock()
 
 	if err != nil {
-		return lipgloss.NewStyle().Width(width).Render(text)
+		return renderMarkdownFallback(text, width)
 	}
 
 	out = strings.TrimPrefix(out, "\n")
@@ -50,12 +50,16 @@ func RenderMarkdown(text string, width int, appearance Appearance, profile color
 	if profile <= colorprofile.Ascii {
 		out = Sanitize(out)
 		if strings.TrimSpace(out) == "" {
-			out = text
+			out = Sanitize(text)
 		}
 		return lipgloss.NewStyle().Width(width).Render(out)
 	}
 
 	return hyperlink.Add(scrubKeepingSGR(out, ""), text)
+}
+
+func renderMarkdownFallback(text string, width int) string {
+	return lipgloss.NewStyle().Width(width).Render(Sanitize(text))
 }
 
 func getRendererLocked(width int, profile colorprofile.Profile, appearance Appearance) *glamour.TermRenderer {

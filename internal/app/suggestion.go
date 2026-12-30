@@ -262,7 +262,7 @@ func (m *Model) fillSuggestion() {
 }
 
 func (m Model) filledSuggestion() bool {
-	return m.suggestion.filledText != "" && strings.TrimSpace(m.input.Value()) == m.suggestion.filledText
+	return m.suggestion.filledText != "" && m.input.Value() == m.suggestion.filledText
 }
 
 func (m *Model) cancelSuggestion() {

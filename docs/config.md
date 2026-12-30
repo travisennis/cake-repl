@@ -14,11 +14,14 @@ cake-repl init
 The command creates missing parent directories and writes a commented reference
 of every supported key, so the file changes no behavior until edited. If the
 file already exists, init reports the conflict, writes nothing, and exits
-nonzero.
+nonzero. If no absolute config directory can be resolved, init fails with
+`cannot determine the config directory`.
 
 `init` is the only accepted positional command. It always writes the XDG path.
 Use `-config <path>` on a normal run to load a different file. `-config` and
-`-no-config` are rejected with `init`, and every flag must precede it.
+`-no-config` are rejected with `init`, every flag must precede it, and on a
+normal run an explicit empty `-config ""` is rejected with `-config requires a
+non-empty path`.
 
 ## Paths
 
@@ -30,13 +33,22 @@ over XDG-level values.
 | `$XDG_CONFIG_HOME/cake-repl/config.toml` (default: `~/.config/cake-repl/config.toml`) | lower |
 | `.cake-repl.toml` in the current directory | higher |
 
+An absolute `XDG_CONFIG_HOME` selects the XDG path. When it is unset or
+relative, cake-repl uses an absolute home directory's `.config`; if neither is
+available, the XDG layer is absent rather than resolved against the current
+directory.
+
 Pass `-config <path>` to use a single custom config file instead of the default
 paths. Pass `-no-config` to skip config file loading entirely. `-config` and
-`-no-config` are mutually exclusive.
+`-no-config` are mutually exclusive, and an explicit empty `-config ""` is
+rejected.
 
 When a startup resume restores the session's working directory and the default
 config paths are in use, the safe helper opt-outs in that directory's
-`.cake-repl.toml` replace the invocation directory's helper opt-outs.
+`.cake-repl.toml` replace the invocation directory's helper opt-outs. If the
+restored file cannot be loaded or validated, automatic suggestions and path
+watches are both disabled, queued watch events are cleared, and one warning is
+shown; the resume itself continues.
 
 ## Trusted vs project-local
 

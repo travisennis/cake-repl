@@ -71,7 +71,9 @@ owns the invariants that walkthrough must not contradict.
   from the owner's startup options, so re-selecting
   the owner's value keeps it. Prompts and retargets stay refused while a
   stopping owner is unreaped, like a draining run. An owner that exits mid-turn
-  is a failure, never a one-shot retry. A fatal startup `serve_error` before the
+  settles as a failure and is never retried automatically, except that an
+  interrupted `task_complete` already marked canceled keeps that outcome. A
+  fatal startup `serve_error` before the
   prompt is sent waits for the owner to exit and falls back to one-shot for that
   prompt only, leaving serve enabled so a resumed context mismatch reaches the
   existing exit-3 fork retry. A prompt the user canceled, discarded, or is
@@ -108,7 +110,11 @@ owns the invariants that walkthrough must not contradict.
   dropped rather than written (with a content-free warning that never echoes the
   prompt), and an oversized record already in the file is drained and skipped at
   load with a content-free warning, keeping the valid records before and after
-  it. A failed or oversized read never truncates the file; the load-time
+  it. Malformed `\x02` JSON-string records (including `null` or an unparsable
+  value) are skipped and counted in a content-free warning instead of surfacing
+  a control-prefixed prompt; legacy unprefixed lines still load. An incomplete
+  read keeps the valid entries before the error and adds a content-free warning,
+  and a failed or oversized read never truncates the file; the load-time
   rewrite still happens only after a complete read.
 - **Session hydration.** Startup `-resume <uuid>` launches the read-only cake
   replay command before accepting a new prompt. Ordered replay events hydrate
@@ -129,8 +135,9 @@ owns the invariants that walkthrough must not contradict.
   restores the session's working directory, the safe helper opt-outs in that
   directory's `.cake-repl.toml` are loaded and validated before a suggestion or
   automatic watch turn can start. A malformed or invalid restored project file
-  disables automatic suggestions and adds one warning; it never aborts the
-  resume. An unavailable stored working directory marks hydration warned, so
+  disables both automatic suggestions and path watches, clears queued watch
+  events, and adds one warning; it never aborts the resume. An unavailable
+  stored working directory marks hydration warned, so
   the launch project cannot start an automatic suggestion in its place. A
   pending `-prompt` submits only after hydration settles (or its replay fails)
   and suppresses the post-hydration suggestion while it waits.
@@ -170,7 +177,10 @@ owns the invariants that walkthrough must not contradict.
   unset, no pin is taken, and no post-hydration suggestion starts because the
   forked session has no id yet. The first prompt remains a fresh
   `cake --fork [<uuid>]` invocation, and a replay failure leaves that pending
-  fork unchanged. A bare `-fork` resolves this directory's newest session with
+  fork unchanged. `/new`, `Ctrl+N`, and a changed `/resume` target clear the
+  pending fork fields (`Fork` and `ForkID`); the first fresh turn consumes both
+  when it starts, and only fresh run options receive them. A bare `-fork`
+  resolves this directory's newest session with
   the read-only listing before hydration and forks that exact id; a listing
   failure warns, starts no replay, and leaves cake's own bare `--fork`
   resolution to the first prompt.
@@ -182,7 +192,10 @@ owns the invariants that walkthrough must not contradict.
   cancellable, `WaitDelay`-bounded operation as a `/sessions` listing,
   and a failed listing is a non-fatal warning that leaves the prompt usable. A
   pending `-prompt` waits for the picker to close, then submits on the picked
-  session or the fresh session after dismissal.
+  session or the fresh session after dismissal. A picked row seeds its summary
+  title and `title_state`; a provisional `fallback` + `generating` title
+  remains eligible for a post-turn lookup, while `-no-session` seeds nothing
+  and skips lookup.
 - **Project trust preflight is read-only and advisory.** During startup, one
   `cake trust --status --json` probe inspects the effective working directory,
   which a startup `-resume <uuid>` may replace with the session's stored
@@ -193,7 +206,10 @@ owns the invariants that walkthrough must not contradict.
   invocation directory). When it
   returns, an `untrusted`, `changed`, `invalid`, or unrecognized state appends
   one warning naming the authority-bearing files or changes, canonical project
-  root, and the `cake trust` command; `trusted` and `not_required` are silent.
+  root, and the `cake trust` command; duplicate authority paths/keys and changed
+  paths/change labels are collapsed in first-seen order, empty entries are
+  skipped, and distinct changes for one path are joined. `trusted` and
+  `not_required` are silent.
   The probe never writes a trust record, never runs `cake trust`, and never
   gates input, so it normally warns before the first prompt but an immediate
   submission can arrive first. Any probe failure is debug-log-only, so an older
@@ -246,8 +262,9 @@ owns the invariants that walkthrough must not contradict.
   still match, and it is shown as dim placeholder ghost text, not as the
   textarea value. `Ctrl+S` inserts the ghost into the composer as editable text
   and never submits by itself; a second `Ctrl+S` submits the filled text as an
-  ordinary prompt with slash-command parsing bypassed while it remains in the
-  composer unchanged. Editing the filled text restores normal parsing. Typing
+  ordinary prompt with slash-command parsing bypassed only while the composer
+  value exactly matches the filled text (including leading/trailing
+  whitespace). Any edit restores normal parsing. Typing
   and history recall hide the ghost but keep it, and clearing the composer
   (including `Ctrl+U`, a recalled entry, or walking back to the saved draft)
   restores it; completion, submit, `/new`, `/resume`, `/sessions`, quit, and an
@@ -287,7 +304,9 @@ owns the invariants that walkthrough must not contradict.
   automatic turn starts only while idle with an empty composer and no live or
   draining run or replay; it never interrupts a turn, waits
   behind a submitted user turn, and is suppressed while a watch event is
-  queued so a prompt suggestion cannot compete. The automatic prompt starts
+  queued so a prompt suggestion cannot compete. `/new`, `Ctrl+N`, a changed
+  `/resume` target, or disabling watches clears the queue; re-selecting the
+  already-current `/resume` target preserves it. The automatic prompt starts
   with the reserved `[cake-repl-watch]` marker and an untrusted-data suffix;
   live rendering uses a `KindWatch` row, replay recognizes the marker, and the
   prompt is not written to prompt history. Only XDG config or an explicit
@@ -324,10 +343,13 @@ owns the invariants that walkthrough must not contradict.
   and session retargeting gated until its result is settled; `/resume` sets
   the next mode explicitly. A bare `-resume`
   starts at `RunFresh` and only the picked row moves it to `RunResume`. An initial
-  `--fork` is consumed by its first fresh prompt, then the resulting session
-  is pinned with `--resume`; its startup history hydration never moves the mode
-  to resume or pins the source. The same flag is the one-shot fallback for a
-  resumed run that cake refuses with the exit-3 context-mismatch preflight:
+  `--fork` is consumed by its first fresh prompt (both fork fields clear only
+  when that turn starts, and only fresh run options receive them), then the
+  resulting session is pinned with `--resume`; `/new`, `Ctrl+N`, and a changed
+  `/resume` target clear a pending fork. Its startup history hydration never
+  moves the mode to resume or pins the source. The same flag is the one-shot
+  fallback for a resumed run that cake refuses with the exit-3 context-mismatch
+  preflight:
   the retry repeats the same prompt without a second user timeline row or
   history entry, and the pin stays on the old target until the fork announces
   its own id. A canceled run, a non-mismatch exit 3, and `-no-session` never
@@ -342,8 +364,10 @@ owns the invariants that walkthrough must not contradict.
   its own, `/session copy` and the exit hint fall back to the pinned target. Re-selecting the already current target is
   a no-op that keeps the reported identity and model; `/session`'s `last:` line
   stays as the previous run's labeled history — it is display only and can
-  never pin. **Active-run restriction:** prompt submission and `/new`, `/resume`,
-  `/sessions`, `/model`, and `/profile` are rejected while a task is in flight
+  never pin. A same-target `/resume` also preserves queued watch events;
+  `/new`, `Ctrl+N`, and a changed target clear them. **Active-run
+  restriction:** prompt submission and `/new`, `/resume`, `/sessions`, `/model`,
+  and `/profile` are rejected while a task is in flight
   or draining, with distinct in-flight and drain warnings, and while a retiring
   session owner is unreaped. Only `/session`,
   `/help`, `/clear`, `/exit`, and `/mcp reconnect <server>` remain available
@@ -388,9 +412,12 @@ owns the invariants that walkthrough must not contradict.
 - **Secret handling.** Raw stream lines may contain prompts, tool output, and
   secrets. They go **only** to `-debug-log` (opened `0o600`; the mode applies
   at creation — an existing file's permissions are not narrowed), never to the
-  timeline or stdout. Do not add logging that leaks raw stream content
-  elsewhere. The one exception is an explicit user action: `Ctrl+Y` copies the
-  raw (unsanitized) markdown of the most recent assistant response to the
+  timeline or stdout. Each raw stdout line is newline-terminated before later
+  diagnostics are written, even when the stream ends without a final newline,
+  so a diagnostic cannot be appended to an unterminated record. Do not add
+  logging that leaks raw stream content elsewhere. The one exception is an
+  explicit user action: `Ctrl+Y` copies the raw (unsanitized) markdown of the
+  most recent assistant response to the
   system clipboard on request, and never automatically. The copy runs as a
   command, off the single Update loop, with the text snapshotted at the
   keypress, so a slow or stuck platform helper cannot freeze cancel, quit, the
@@ -584,7 +611,9 @@ owns the invariants that walkthrough must not contradict.
 
 - **Retrying an unknown owner outcome or skipping the stopping gate.** A serve
   owner that exits mid-turn or reports a fatal error settles the turn as a
-  failure; never resend the prompt. Only protocol/version/missing-feature
+  failure; never resend the prompt. The one exception is an interrupted
+  `task_complete` that already settled canceled, which keeps that outcome when
+  the owner exits. Only protocol/version/missing-feature
   mismatches (which disable serve), an owner that exits before `ready` without a
   fatal `serve_error`, and a fatal startup `serve_error` before the prompt is
   sent fall back to one-shot; the latter starts only after the owner is reaped
@@ -656,10 +685,17 @@ owns the invariants that walkthrough must not contradict.
   SGR in tool output; widen it to other item kinds or other escape families and
   it becomes this failure mode. Relying on glamour to discard escapes is not a
   defense.
-- **Persisting an unreadable prompt-history record.** Writing an entry larger
-  than the history reader's buffer, so the next startup cannot read the file, or
-  replacing the bounded reader with an unbounded one. Keep the writer and reader
-  on the same 1 MiB record bound and drain-and-skip oversized records instead.
+- **Persisting an unreadable or misleading prompt-history record.** Writing an
+  entry larger than the history reader's buffer, so the next startup cannot
+  read the file, or replacing the bounded reader with an unbounded one. Keep the
+  writer and reader on the same 1 MiB record bound and drain-and-skip oversized
+  records instead. Skip malformed `\x02` JSON records with a content-free
+  warning, warn without exposing content on an incomplete read, and never
+  rewrite the file after a failed read.
+- **Leaving restored helpers enabled after a failed reload.** A malformed or
+  invalid restored `.cake-repl.toml` must disable both automatic suggestions
+  and path watches, clear queued watch events, and add one warning; never abort
+  the resume or let either helper start from stale settings.
 - **Trusting the input pass to cover decoded markdown.** `ui.Sanitize` runs on
   the markdown source, but glamour unescapes character references while
   rendering, so the rendered output needs its own scrub; removing that scrub

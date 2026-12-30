@@ -252,6 +252,8 @@ func (m Model) startServeTurn(prompt string, opts cake.Options, record bool) (Mo
 	m.runStarted = time.Now()
 	m.thinking = false
 	m.cfg.Fork = false
+	m.cfg.ForkID = ""
+	m.resetCompletion()
 	if opts.Mode == cake.RunFresh {
 		m.session.Creation = controlsFromOptions(opts)
 	}
@@ -942,7 +944,7 @@ func (m Model) handleServeFallbackDone(turn *serveTurn, reason string, disable b
 }
 
 func serveOwnerExitResult(turn *serveTurn, res cake.Result) serveTurnResult {
-	if turn.interruptionRequested || res.Canceled {
+	if turn.interruptionRequested || turn.interrupted || res.Canceled {
 		return serveTurnResult{outcome: outcomeCanceled, warningText: "canceled", statusState: programstatus.Idle}
 	}
 	if turn.errorText != "" {

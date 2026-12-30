@@ -146,18 +146,24 @@ var errMissingSuggester = errors.New("suggestions.cake-suggest-bin must name an 
 
 func DefaultPaths() (xdgPath, localPath string) {
 	xdg := os.Getenv("XDG_CONFIG_HOME")
-	if xdg == "" {
-		home, err := os.UserHomeDir()
-		if err == nil {
+	if !filepath.IsAbs(xdg) {
+		if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
 			xdg = filepath.Join(home, ".config")
+		} else {
+			xdg = ""
 		}
 	}
-	xdgPath = filepath.Join(xdg, "cake-repl", "config.toml")
+	if xdg != "" {
+		xdgPath = filepath.Join(xdg, "cake-repl", "config.toml")
+	}
 	localPath = ".cake-repl.toml"
 	return
 }
 
 func Load(path string) (*Config, []string, error) {
+	if path == "" {
+		return nil, nil, nil
+	}
 	cfg, meta, err := load(path)
 	if err != nil {
 		return nil, nil, err
@@ -166,6 +172,9 @@ func Load(path string) (*Config, []string, error) {
 }
 
 func LoadProject(path string) (cfg *Config, ignored []string, err error) {
+	if path == "" {
+		return nil, nil, nil
+	}
 	cfg, meta, err := load(path)
 	if err != nil {
 		return nil, nil, err
@@ -269,6 +278,9 @@ func definedFold(meta toml.MetaData, path ...string) bool {
 }
 
 func Merge(dst, src *Config) *Config {
+	if dst == nil {
+		dst = &Config{}
+	}
 	if src == nil {
 		return dst
 	}

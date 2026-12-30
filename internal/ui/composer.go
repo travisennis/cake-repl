@@ -8,6 +8,9 @@ import (
 )
 
 func PromptComposer(th Theme, content, activity string, width int, showInput bool) string {
+	if width < 1 {
+		width = 1
+	}
 	divider := th.PromptBorder.Render(strings.Repeat("─", width))
 	if activity != "" {
 		label := th.Activity.Render(ansi.Truncate(activity, width, "…"))

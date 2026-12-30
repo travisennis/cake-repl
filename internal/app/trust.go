@@ -100,14 +100,22 @@ func trustWarning(status cake.TrustStatus) string {
 func trustAuthoritySummary(status cake.TrustStatus) string {
 	paths := make([]string, 0, len(status.Authority))
 	keys := make(map[string][]string, len(status.Authority))
+	seenKeys := make(map[string]map[string]bool, len(status.Authority))
 	for _, source := range status.Authority {
-		if source.Path == "" {
+		if strings.TrimSpace(source.Path) == "" {
 			continue
 		}
-		if _, seen := keys[source.Path]; !seen {
+		if _, seen := seenKeys[source.Path]; !seen {
 			paths = append(paths, source.Path)
+			seenKeys[source.Path] = make(map[string]bool, len(source.Keys))
 		}
-		keys[source.Path] = append(keys[source.Path], source.Keys...)
+		for _, key := range source.Keys {
+			if strings.TrimSpace(key) == "" || seenKeys[source.Path][key] {
+				continue
+			}
+			seenKeys[source.Path][key] = true
+			keys[source.Path] = append(keys[source.Path], key)
+		}
 	}
 	if len(paths) == 0 {
 		return "authority-bearing project configuration"
@@ -128,22 +136,50 @@ func trustAuthoritySummary(status cake.TrustStatus) string {
 		len(paths), plural(len(paths)), strings.Join(details, ", "), suffix)
 }
 
+type trustChangeGroup struct {
+	path    string
+	changes []string
+	seen    map[string]bool
+}
+
 func trustChangeSummary(status cake.TrustStatus) string {
-	if len(status.Changes) == 0 {
+	groups := make([]trustChangeGroup, 0, len(status.Changes))
+	index := make(map[string]int, len(status.Changes))
+	for _, change := range status.Changes {
+		if strings.TrimSpace(change.Path) == "" {
+			continue
+		}
+		idx, ok := index[change.Path]
+		if !ok {
+			idx = len(groups)
+			index[change.Path] = idx
+			groups = append(groups, trustChangeGroup{path: change.Path, seen: map[string]bool{}})
+		}
+		detail := change.Change
+		if strings.TrimSpace(detail) == "" {
+			detail = ""
+		}
+		if detail == "" || groups[idx].seen[detail] {
+			continue
+		}
+		groups[idx].seen[detail] = true
+		groups[idx].changes = append(groups[idx].changes, detail)
+	}
+	if len(groups) == 0 {
 		return trustAuthoritySummary(status)
 	}
-	details := make([]string, 0, min(len(status.Changes), 2))
-	for _, change := range status.Changes[:min(len(status.Changes), 2)] {
-		detail := change.Path
-		if change.Change != "" {
-			detail += ": " + change.Change
+	details := make([]string, 0, min(len(groups), 2))
+	for _, group := range groups[:min(len(groups), 2)] {
+		detail := group.path
+		if len(group.changes) > 0 {
+			detail += ": " + strings.Join(group.changes, ", ")
 		}
 		details = append(details, detail)
 	}
 	suffix := ""
-	if len(status.Changes) > len(details) {
-		suffix = fmt.Sprintf(", … and %d more", len(status.Changes)-len(details))
+	if len(groups) > len(details) {
+		suffix = fmt.Sprintf(", … and %d more", len(groups)-len(details))
 	}
 	return fmt.Sprintf("%d changed file%s (%s%s)",
-		len(status.Changes), plural(len(status.Changes)), strings.Join(details, ", "), suffix)
+		len(groups), plural(len(groups)), strings.Join(details, ", "), suffix)
 }

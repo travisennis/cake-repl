@@ -168,9 +168,10 @@ best-effort stdout emitter. Keep it that way.
   stdin, and fall back to cancel/kill after a short deadline; the admission
   gate refuses prompts and retargets while an owner is stopping, including a
   canceled handshake whose owner is being stopped. An owner that exits
-  mid-turn settles the turn as a failure and is never retried automatically; a
-  fatal error or startup failure before the prompt is sent follows the
-  one-shot fallback. The owner is
+  mid-turn settles the turn as a failure and is never retried automatically,
+  except that an interrupted `task_complete` that already settled the task as
+  canceled keeps that outcome; a fatal error or startup failure before the
+  prompt is sent follows the one-shot fallback. The owner is
   registered with the process registry and suspend coordination, and its raw
   stdout lines go only to the debug log. Owner-scoped `mcp_server_status` and
   `mcp_reconnect_result` frames publish only safe server, state, reason, and
@@ -196,8 +197,11 @@ best-effort stdout emitter. Keep it that way.
   Fork-source hydration is display-only: it must not adopt the source id, task
   id, model, profile, stored run controls, or context measurement, must not
   replace the working directory, and must not pin the source session, so the
-  first prompt remains the fresh `--fork` invocation the flag asked for. A bare
-  `-resume` never reaches this path: it opens the session picker, which runs
+  first prompt remains the fresh `--fork` invocation the flag asked for. The
+  pending fork fields are consumed when that first fresh turn starts and are
+  cleared by `/new`, `Ctrl+N`, or a changed `/resume` target; only fresh runs
+  receive them. A bare `-resume` never reaches this path: it opens the session
+  picker, which runs
   only the read-only session listing, so no replay runs before the first
   prompt. A session containing a context checkpoint renders one `compaction`
   marker at the record's physical position and never expands the checkpoint's
@@ -221,7 +225,10 @@ best-effort stdout emitter. Keep it that way.
   from the startup picker a bare `-resume` requests, which lists through this
   same operation, shows `title` when nonempty (otherwise `first_prompt`), and
   pins the chosen session through the `/resume <uuid>` transition, seeding the
-  selected summary's known title without another listing. The active session's
+  selected summary's known title and `title_state` without another listing. A
+  seeded provisional `fallback` title with `title_state: generating` remains
+  eligible for a post-turn lookup; `-no-session` clears any seeded title and
+  skips lookup. The active session's
   title is refreshed when a resume target is selected or its stored directory
   is restored. The targeted title lookup uses the bounded `childproc.Execute`
   path for its one-row response; the legacy fallback streams the listing and
@@ -244,7 +251,9 @@ best-effort stdout emitter. Keep it that way.
   directory. When the result arrives, an
   `untrusted`, `changed`, `invalid`, or unrecognized state appends one warning
   naming the authority-bearing files (or changes), canonical project root, and
-  the `cake trust` command; `trusted` and `not_required` are silent. The probe
+  the `cake trust` command; duplicate authority paths/keys and changed
+  paths/change labels are collapsed in first-seen order. `trusted` and
+  `not_required` are silent. The probe
   never writes a trust record and never blocks input, so it normally warns
   before the first prompt but an immediate submission can arrive first. Any
   probe failure is debug-log-only, so an older cake, a non-zero exit, malformed
@@ -287,12 +296,16 @@ best-effort stdout emitter. Keep it that way.
   HTML character references while rendering (`&#7;`, `&#27;[2J`), so the
   decoded output is scrubbed again before it leaves the boundary — Ascii keeps
   no sequences, and a color profile keeps only the reviewed, rendition-only SGR
-  that carries the theme's styling. After that scrub, `ui.RenderMarkdown` adds
-  generated OSC 8 hyperlinks around visible `http(s)` URLs, one per wrapped
-  line segment, so a link glamour hard-wraps remains openable; the link text is
-  always the URL's own rendered characters and stream content still cannot
-  supply an escape. Sanitization works on a copy; `internal/app` and the debug
-  log keep the raw bytes.
+  that carries the theme's styling. Empty or whitespace-only input and the
+  plain-text fallback used when the Markdown renderer is unavailable or errors
+  are sanitized as well. After that scrub, `ui.RenderMarkdown` adds generated
+  OSC 8 hyperlinks around complete standalone visible `http(s)` URLs, one per
+  wrapped line segment, so a URL glamour hard-wraps across a plain or
+  blockquote continuation remains openable; fragments of longer tokens or link
+  labels stay plain, trailing prose punctuation stays outside the link, the
+  link text is always the URL's own rendered characters, and stream content
+  still cannot supply an escape. Sanitization works on a copy; `internal/app`
+  and the debug log keep the raw bytes.
 - **Session state is a pure state machine.** `sessionState` (in `session.go`)
   decides the next run mode with no I/O, which is what makes the
   hijack-prevention behavior testable. Once a run announces a session id it
@@ -342,11 +355,15 @@ best-effort stdout emitter. Keep it that way.
   creation controls are replayed on a follow-up turn; that keeps an older cake
   binary on the same sandbox and profile. `cake-repl init` writes the XDG
   config file exclusively from the commented template and never overwrites an
-  existing file. A startup resume that restores the
-  working directory reloads and validates that directory's safe
-  `.cake-repl.toml` helper opt-outs before suggestions or automatic watch turns
-  can start. Old cake-repl `[compaction]` settings are ignored with a startup
-  warning pointing to Cake's settings. A relative `CAKE_DATA_DIR` is frozen
+  existing file. `config.DefaultPaths` uses only an absolute `XDG_CONFIG_HOME`,
+  falling back to an absolute home directory's `.config`; the XDG layer is
+  absent when neither is available, and an explicit empty `-config` is
+  rejected. A startup resume that restores the working directory reloads and
+  validates that directory's safe `.cake-repl.toml` helper opt-outs before
+  suggestions or automatic watch turns can start; a load or validation failure
+  disables both helpers, clears queued watch events, and adds one warning. Old
+  cake-repl `[compaction]` settings are ignored with a startup warning pointing
+  to Cake's settings. A relative `CAKE_DATA_DIR` is frozen
   against the startup run directory before replay, so both children use one
   store. The `theme`/`-theme` choice resolves before the TUI starts to an
   explicit light, dark, or neutral appearance plus an optional queried
@@ -444,9 +461,10 @@ best-effort stdout emitter. Keep it that way.
   or switch is pending. It appears as dim
   placeholder ghost text rather than editable input. `Ctrl+S` inserts the ghost
   into the composer; a second `Ctrl+S` submits it as an ordinary prompt with
-  slash-command parsing bypassed while unchanged, so model output cannot
-  execute a command. Slash commands other than `/new`, `/resume`, `/sessions`,
-  and `/exit` preserve a shown ghost; tab completion, prompt submission, a new
+  slash-command parsing bypassed while the composer value is exactly unchanged
+  (including whitespace), so model output cannot execute a command. Slash
+  commands other than `/new`, `/resume`, `/sessions`, and `/exit` preserve a
+  shown ghost; tab completion, prompt submission, a new
   session, a retarget, and quit discard it. `-no-session` disables the feature,
   and the untrusted project-local config layer can only disable it.
 - **Compaction is Cake-owned, in-run, and in place.** Cake's `[compaction]`
@@ -478,7 +496,9 @@ best-effort stdout emitter. Keep it that way.
   most 32 source events, starts one automatic turn only while idle and the
   composer is empty, and never interrupts a running turn. A queued event waits
   through a user turn, and a queued watch event suppresses starting a new
-  prompt suggestion, so user input wins. The automatic prompt carries the
+  prompt suggestion, so user input wins. `/new`, `Ctrl+N`, a changed `/resume`
+  target, or disabling watches clears the queue; re-selecting the
+  already-current `/resume` target leaves it intact. The automatic prompt carries the
   reserved `[cake-repl-watch]`
   marker and an untrusted-data suffix; live rendering uses one `KindWatch`
   provenance row rather than a user row, and replay recognizes the marker so

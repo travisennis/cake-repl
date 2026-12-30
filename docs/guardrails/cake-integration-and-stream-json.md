@@ -21,9 +21,12 @@ consumes cake events. This is the project's core external contract.
   never runs for a canceled run, `-no-session`, or a non-mismatch exit 3. When
   the target is a resume, cake-repl omits every pass-through flag that was not
   explicitly set; cake restores the session's stored `session_meta.run_config`
-  and working directory. The hardcoded `-sandbox` default and config-derived model/profile
-  are fresh-session defaults only. A session created in this process keeps its
-  creation controls and replays them on a follow-up turn until a replay reports
+  and working directory. Empty pass-through values are omitted in every
+  invocation, including empty repeated `--add-dir` and `--toolbox` entries, so
+  they behave as unset. The hardcoded `-sandbox` default and config-derived
+  model/profile are fresh-session defaults only. A session created in this
+  process keeps its creation controls and replays them on a follow-up turn
+  until a replay reports
   a stored `run_config`, so an older engine does not change sandbox or profile
   on turn two. Read-only startup
   resume hydration runs the separate `cake --output-format stream-json replay
@@ -34,7 +37,10 @@ consumes cake events. This is the project's core external contract.
   prompt remains a fresh `cake --fork [<uuid>]` invocation. A bare `-fork`
   resolves this working directory's newest session with the permitted
   `sessions list --json` invocation at startup and passes that exact UUID to
-  `--fork`, so the hydrated history is the fork source. The other permitted
+  `--fork`, so the hydrated history is the fork source. The pending fork fields
+  are consumed when the first fresh turn starts and are cleared by `/new`,
+  `Ctrl+N`, or a changed `/resume` target; only fresh runs receive them. The
+  other permitted
   invocations are the read-only, informational `cake sessions list --json`, run
   with the same working directory as a live prompt, for the session browser and
   bare `-fork` resolution; the targeted `cake sessions list --json --session
@@ -88,7 +94,8 @@ consumes cake events. This is the project's core external contract.
   records; `task_start.session_id`, `task_complete.session_id`, and task
   `task_id` consistency is enforced, and
   `idle` closes the boundary with `success`, `error`, or `interrupted`. An
-  interrupted `task_complete` renders as canceled, never as a task failure.
+  interrupted `task_complete` renders as canceled, never as a task failure;
+  an owner exit after that record also settles canceled.
   `mcp_server_status` publishes one visible enabled server's `server`, `state`,
   safe `reason`, and optional configured `hint` after `ready` and on change,
   including during an active task. Render only those fields: never server
@@ -104,7 +111,8 @@ consumes cake events. This is the project's core external contract.
   retarget, and a `/model` or `/profile` change retire it with `shutdown`,
   close stdin, and cancel/kill after a three-second deadline. Prompts and
   retargets are refused while an owner is stopping. An owner exit mid-turn is
-  a failure and is never retried automatically; a fatal startup `serve_error`
+  a failure and is never retried automatically, except that an interrupted
+  `task_complete` keeps its canceled outcome; a fatal startup `serve_error`
   before the prompt is sent waits for the owner to exit, falls back to one-shot
   for that prompt without replaying unknown work, and leaves serve enabled so
   a resumed context mismatch reaches the exit-3 fork retry and the next prompt
@@ -115,8 +123,9 @@ consumes cake events. This is the project's core external contract.
   owner is reaped so it never races the session lock; a canceled handshake that
   ends in an unsupported `ready` or fatal startup error stops the owner and
   keeps the prompt gate closed until it is reaped too. Raw owner
-  stdout lines go only to `-debug-log`; malformed lines become `ParseError`
-  events like any stream.
+  stdout lines go only to `-debug-log`, where each line is newline-terminated
+  before later diagnostics; malformed lines become `ParseError` events like any
+  stream. The one-shot runner uses the same debug-line framing.
 - **Context-mismatch fork fallback.** `Result.ContextMismatch` is the one
   place that reads cake's human text: exit code 3, no cancellation or process
   error, the stderr marker
@@ -244,10 +253,11 @@ consumes cake events. This is the project's core external contract.
   already finished before `task_complete`). The text is sanitized,
   whitespace-collapsed to one line, and bounded before it becomes placeholder
   ghost text. `Ctrl+S` fills the composer with
-  that text without submitting; a second `Ctrl+S` submits it. While the filled
-  text is unchanged, submit bypasses slash-command parsing; editing it restores
-  normal parsing. A clean startup `-resume <uuid>` hydration ending at a
-  completed, non-errored turn starts one request after the replay is reaped.
+  that text without submitting; a second `Ctrl+S` submits it. While the
+  composer value is exactly unchanged (including whitespace), submit bypasses
+  slash-command parsing; editing it restores normal parsing. A clean startup
+  `-resume <uuid>` hydration ending at a completed, non-errored turn starts one
+  request after the replay is reaped.
   Cancellation is silent when the child is signal-terminated; a child that exits
   non-zero on its own after the cancel is a failure. A missing binary, non-zero
   exit, malformed document (including a missing required `suggested` field), or
@@ -301,7 +311,9 @@ consumes cake events. This is the project's core external contract.
   `title`, `title_source`, and `title_state`: a `fallback` title is usable only
   when `first_prompt` is present, and a `generated` or `manual` title is final.
   A startup resume, restored directory, or `/resume` uses one lookup, while a
-  picker selection seeds the summary title without another invocation. During a
+  picker selection seeds the summary title and `title_state` without another
+  invocation; a provisional `fallback` + `generating` seed remains eligible for
+  a post-turn lookup. During a
   new session's first turn the lookup starts after the streamed user message is
   observed, so the session and prompt exist, and a prompt preview appears as
   soon as it is readable. Subsequent requests repeat while `title_source` is
@@ -313,9 +325,9 @@ consumes cake events. This is the project's core external contract.
   end, target change, or the 20-second window covering cake's 15-second
   title-generation timeout. A found session with neither `title` nor
   `title_source` (an older cake) stops the poll. Every request stays cancellable
-  and tracked like the single lookup, and `-no-session` runs persist no title
-  and skip it. The browser shows a session's `title` when nonempty and falls
-  back to `first_prompt`.
+  and tracked like the single lookup. `-no-session` clears any seeded title,
+  persists no title, and skips lookup. The browser shows a session's `title`
+  when nonempty and falls back to `first_prompt`.
 - **Project trust preflight.** The startup probe is one read-only
   `cake trust --status --json` invocation through `internal/cake`, with the
   configured `-cake-bin`, the same `-cwd` and environment as a live prompt, a
@@ -331,9 +343,10 @@ consumes cake events. This is the project's core external contract.
   `-cwd`, the probe is deferred until replay restores the stored directory or a
   serve `ready` frame supplies it (or the first one-shot prompt starts in the
   invocation directory). It names the
-  state, authority or changes, canonical project root, and the `cake trust`
-  command. The warning never gates input, so an immediate submission can arrive
-  first. Any probe failure — non-zero exit,
+  state, deduplicated authority or changes (first-seen order, empty entries
+  skipped, distinct changes for one path joined), canonical project root, and
+  the `cake trust` command. The warning never gates input, so an immediate
+  submission can arrive first. Any probe failure — non-zero exit,
   older cake without the subcommand, malformed JSON, or timeout — is
   debug-log-only and never a timeline item or startup failure. Skip the probe
   when `CAKE_TRUST_PROJECT=1` or `CAKE_PROJECT_CONFIG=off` is set because the

@@ -382,9 +382,7 @@ func StartServe(opts ServeOptions) (*Serve, error) {
 		for {
 			line, readErr := reader.next()
 			if len(line) > 0 {
-				if opts.DebugLog != nil {
-					fmt.Fprintf(opts.DebugLog, "serve stdout: %s", line)
-				}
+				writeDebugStreamLine(opts.DebugLog, "serve stdout", line)
 				ev, parseErr := ParseServeLine(line)
 				if parseErr != nil {
 					sendEvent(ParseError{Line: snippet(string(line), 200), Err: parseErr})

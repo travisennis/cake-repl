@@ -54,7 +54,9 @@ commands or help text (`internal/app/commands.go`), key bindings
   untouched, and a failed write removes only the file it created. The file is
   owner-only (0600) and a created directory is 0750. It never loads, edits, or
   merges an existing config. `-config` and `-no-config` are rejected with
-  `init`, and every other flag must precede it. The written
+  `init`, and every other flag must precede it. If the default path cannot be
+  resolved from an absolute `XDG_CONFIG_HOME` or an absolute home directory's
+  `.config`, `init` fails with `cannot determine the config directory`. The written
   template is a fully commented reference of the config shape below and
   changes no behavior until edited.
 - **Config file shape.** TOML config supports only stable REPL defaults:
@@ -83,14 +85,24 @@ commands or help text (`internal/app/commands.go`), key bindings
   of an active source records existing entries as seen. Only XDG config or an
   explicit `-config` may define sources, enable watches, or tune the interval.
   Explicit `-config` may select the project file; `-no-config` skips file
-  values and warnings. Suggestions use the same provenance rule;
+  values and warnings. An explicit empty `-config ""` is rejected with
+  `-config requires a non-empty path` instead of being treated as unset.
+  `config.DefaultPaths` accepts only an absolute `XDG_CONFIG_HOME`, falls back
+  to an absolute home directory's `.config`, and leaves the XDG layer absent
+  when neither resolves. Suggestions use the same provenance rule;
   Session-specific values, including `/model`/`/profile` selections, must stay
   out of config. The `init` template lists every key commented out and is
-  behavior-preserving.
+  behavior-preserving. If a startup resume restores a directory whose
+  `.cake-repl.toml` fails to load or validate, both automatic suggestions and
+  path watches are disabled, queued watch events clear, and one warning is
+  added without aborting the resume.
 - **Slash commands.** `/help`, `/exit` `/quit` `/q`, `/new`, `/resume <uuid>`,
   `/sessions`, `/session [copy]`, `/model [<name>|default]`,
   `/profile [<name>|default]`, `/theme [auto|light|dark]`,
   `/mcp reconnect <server>`, `/clear`. Keep parsing, behavior, and names stable.
+  `/help`, `/exit`/`/quit`/`/q`, `/new`, `/clear`, and `/sessions` take no
+  arguments; extra arguments return `usage: <entered-name>` rather than being
+  ignored.
   `/new`, `/resume`, `/sessions`, `/model`, and `/profile` require an idle REPL
   (no live or draining run or replay); `Ctrl+N` remains the cancel-and-reset
   operation during an active run or hydration once its Git branch check or
@@ -188,6 +200,9 @@ commands or help text (`internal/app/commands.go`), key bindings
   resource-busy until its result is settled. While the `/sessions` browser is open its keys are modal:
   `Up`/`Down`, `PgUp`/`PgDn`, and `Home`/`End` move the selection, `Enter`
   resumes the highlighted session, and `Esc`, `q`, or `Ctrl+C` close it.
+  Tab-completion state resets on input edits, paste, history recall, clearing,
+  submission, new session or resume, and turn start; a stale completion index
+  is discarded instead of indexing past its matches.
 - **Session browser.** `/sessions` opens an idle-only overlay that replaces the
 timeline: a navigable list of this directory's past sessions from the read-only
 `cake sessions list --json` command (
@@ -200,8 +215,11 @@ and the startup listing is model-owned and cancellable exactly like the one
 `/sessions` starts.
 Each row shows a shortened session id, a relative age, and the sanitized first
 prompt; `Enter` pins the next prompt to the selected session through the same
-path as `/resume <uuid>`, and `Esc` or `q` closes the list without action. The
-overlay is modal: while open it consumes keys before the composer, and it keeps
+path as `/resume <uuid>`, seeding its summary title and `title_state`, and
+`Esc` or `q` closes the list without action. A provisional `fallback` +
+`generating` picker seed remains eligible for a post-turn title refresh; a
+`-no-session` run seeds no title and skips lookup. The overlay is modal: while
+open it consumes keys before the composer, and it keeps
 the timeline's height so the composer and status line do not move. Loading,
 empty ("no sessions in <dir>"), and failure states render in place of the list
 and the hint offers only `esc close`; a selectable list adds the move and Enter
@@ -229,8 +247,10 @@ renders it in plain text like every other surface.
   same sandbox and profile instead of falling back to config. Restoring the
   directory also reloads and validates its safe `.cake-repl.toml` helper
   opt-outs before the replay can start a suggestion or an automatic watch turn.
-  An unavailable replayed working directory marks the hydration warned and
-  suppresses an automatic suggestion. A relative `CAKE_DATA_DIR` is
+  A load or validation failure disables both automatic suggestions and path
+  watches, clears queued watch events, and adds one warning without aborting
+  the resume. An unavailable replayed working directory marks the hydration
+  warned and suppresses an automatic suggestion. A relative `CAKE_DATA_DIR` is
   resolved against the startup run directory before replay, so replay and the
   live turn use the same store after cwd restoration. Empty pass-through values
   are omitted and behave as unset, so they cannot clear a stored choice; start
@@ -256,8 +276,11 @@ renders it in plain text like every other surface.
   startup resume restores it. When it returns, an `untrusted`, `changed`,
   `invalid`, or unrecognized state adds one
   warning naming the state, authority-bearing files or changes, canonical
-  project root, and the `cake trust` command that resolves it. `trusted` and
-  `not_required` are silent. The warning is advisory and never gates input, so
+  project root, and the `cake trust` command that resolves it. Duplicate
+  authority paths/keys and changed paths/change labels are collapsed in
+  first-seen order, empty entries are skipped, and distinct changes for one
+  path are joined. `trusted` and `not_required` are silent. The warning is
+  advisory and never gates input, so
   it normally appears before the first prompt but an immediate submission can
   arrive first. A non-zero exit, an older cake without the command, malformed
   output, or a timeout is debug-log-only. The probe is skipped when
@@ -390,9 +413,14 @@ renders it in plain text like every other surface.
   place. Slash commands other than `/new`, `/resume`, `/sessions`, and `/exit`
   preserve the ghost across submission. `Ctrl+S` fills the composer with the
   suggestion instead of submitting it, and a second `Ctrl+S` submits. The
-  filled text remains ordinary input: while it remains in the composer
-  unchanged, submit bypasses slash-command parsing, and editing it restores
-  normal command parsing. The ghost itself is never parsed as a slash command.
+  filled text remains ordinary input: while its composer value exactly matches
+  the filled text (including leading and trailing whitespace), submit bypasses
+  slash-command parsing, and any edit restores normal command parsing. The
+  ghost itself is never parsed as a slash command. Pasted, recalled, or
+  programmatically loaded composer text is capped cumulatively at 1,000 logical
+  lines and 1 MiB across paste, history, and programmatic loads; paste accounts
+  for the existing draft, and truncation is rune- and line-safe with a warning
+  for paste and suggestion fill.
   The footer's left metadata shows the project directory (joined with the
   session title when known), model, context usage, mode, and background
   activity. The primary shortcut and exceptional modes are fitted first, then
@@ -449,23 +477,28 @@ renders it in plain text like every other surface.
   changes, the lookup fails, or the REPL exits; a cake without `title_state`
   keeps the older bounded poll that stops at turn end or the 20-second window
   covering cake's 15-second title-generation timeout. A picker selection seeds
-  the known summary title without another listing, and `-no-session` runs skip
-  the lookup because they persist no title. `/new`, `Ctrl+N`, and a retarget
-  clear or replace the title immediately, and a lookup failure stays
-  debug-log-only with no timeline warning.
+  the known summary title and `title_state` without another listing; a
+  provisional `fallback` + `generating` seed remains eligible for a post-turn
+  lookup, while `-no-session` clears any seeded title and skips lookup. `/new`,
+  `Ctrl+N`, and a retarget clear or replace the title immediately, and a lookup
+  failure stays debug-log-only with no timeline warning.
   `-no-color` /
   the Ascii color profile must keep producing usable ASCII output. Markdown
   renders via glamour with compact REPL-themed headings, quotes, links, code,
   and emphasis;
   the ASCII profile uses text markers and strips all ANSI. Under a color profile,
-  each visible ASCII `http(s)` URL, including one wrapped in markdown emphasis,
-  is wrapped in a generated OSC 8 hyperlink naming that same URL, so a URL
-  glamour hard-wraps across lines is openable from every visible fragment and
-  the terminal's link preview shows the full destination. A visible URL that is
-  only a prefix of longer source text stays unlinked; brackets and fragment
-  markers (`(`, `)`, `#`, `{`, `}`, `^`, `|`) end the URL only when the source
-  does not resume URL text after them. A URL with non-ASCII text stays plain,
-  and the Ascii profile emits no hyperlinks.
+  each visible ASCII `http(s)` URL that appears as a complete standalone token,
+  including one wrapped in markdown emphasis, is wrapped in a generated OSC 8
+  hyperlink naming that same URL, so a URL glamour hard-wraps across lines is
+  openable from every visible fragment and the terminal's link preview shows
+  the full destination. Wrapped fragments continue across direct newlines and
+  blockquote decorations; trailing prose punctuation and brackets stay outside
+  links. A visible URL that is a prefix or suffix of a longer token, or text
+  with non-ASCII URL characters, stays unlinked; a markdown link is linked only
+  when its visible label is the standalone URL itself. Brackets and
+  fragment markers (`(`, `)`, `#`, `{`, `}`, `^`, `|`) end the URL only when the
+  source does not resume URL text after them. Markdown fallback output and empty
+  input are sanitized before return, and the Ascii profile emits no hyperlinks.
 
   Tool-block headers
   (tool name plus argument summary) wrap to the terminal width instead of

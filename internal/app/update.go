@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
@@ -401,6 +402,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case key.Matches(msg, m.keys.ClearInput):
 		m.input.Reset()
+		m.resetCompletion()
 		m.suggestion.filledText = ""
 		m.layout()
 		m.followComposerCursor()
@@ -448,9 +450,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	m.hideSuggestion()
-	m.completionPrefix = ""
-	m.completionMatches = nil
-	m.completionIdx = 0
+	m.resetCompletion()
 
 	var cmd tea.Cmd
 	line, col, length := m.input.Line(), composerCursorColumn(m.input), m.input.Length()
@@ -471,10 +471,8 @@ func (m Model) handlePaste(text string) Model {
 		return m
 	}
 	m.hideSuggestion()
-	m.completionPrefix = ""
-	m.completionMatches = nil
-	m.completionIdx = 0
-	bounded, truncated := boundComposerText(text, m.input.LineCount())
+	m.resetCompletion()
+	bounded, truncated := boundComposerText(text, len(m.input.Value()), m.input.LineCount())
 	if bounded != "" {
 		m.input.InsertString(bounded)
 	}
@@ -487,31 +485,50 @@ func (m Model) handlePaste(text string) Model {
 }
 
 func (m *Model) setComposerValue(text string) bool {
-	bounded, truncated := boundComposerText(text, 1)
+	m.resetCompletion()
+	bounded, truncated := boundComposerText(text, 0, 1)
 	m.input.SetValue(bounded)
 	return truncated
 }
 
-func boundComposerText(text string, currentLines int) (string, bool) {
-	truncated := false
-	if len(text) > maxComposerBytes {
-		cut := maxComposerBytes
-		for cut > 0 && !utf8.RuneStart(text[cut]) {
-			cut--
+func boundComposerText(text string, currentBytes, currentLines int) (string, bool) {
+	if text == "" {
+		return text, false
+	}
+	remainingBytes := maxComposerBytes - currentBytes
+	if remainingBytes < 0 {
+		remainingBytes = 0
+	}
+	remainingLines := maxComposerLines - max(1, currentLines)
+	if remainingLines < 0 {
+		remainingLines = 0
+	}
+	var b strings.Builder
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		i += size
+		if r == utf8.RuneError {
+			continue
 		}
-		text = text[:cut]
-		truncated = true
+		bytesNeeded := utf8.RuneLen(r)
+		linesNeeded := 0
+		switch {
+		case r == '\r' || r == '\n':
+			bytesNeeded = 1
+			linesNeeded = 1
+		case r == '\t':
+			bytesNeeded = 4
+		case unicode.IsControl(r):
+			continue
+		}
+		if bytesNeeded > remainingBytes || linesNeeded > remainingLines {
+			return b.String(), true
+		}
+		b.WriteString(text[i-size : i])
+		remainingBytes -= bytesNeeded
+		remainingLines -= linesNeeded
 	}
-	allowed := maxComposerLines - currentLines + 1
-	if allowed < 1 {
-		allowed = 1
-	}
-	if strings.Count(text, "\n")+1 > allowed {
-		lines := strings.Split(text, "\n")
-		text = strings.Join(lines[:allowed], "\n")
-		truncated = true
-	}
-	return text, truncated
+	return b.String(), false
 }
 
 func composerTruncationWarning() string {
@@ -530,7 +547,7 @@ func (m Model) handleBrowserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if it, ok := m.sessionList.SelectedItem().(sessionItem); ok {
 			m.closeBrowser()
-			next, resumeCmd := m.resumeSession(it.summary.SessionID, it.summary.Title, it.summary.TitleSource)
+			next, resumeCmd := m.resumeSession(it.summary.SessionID, it.summary.Title, it.summary.TitleSource, it.summary.TitleState)
 			model := next.(Model)
 			model, promptCmd := model.maybeStartInitialPrompt()
 			return model, tea.Batch(resumeCmd, promptCmd)
@@ -548,7 +565,10 @@ func (m Model) startNewSessionWithNotice(notice string) (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
 	m.session.Reset()
 	m.resetSessionTitle()
+	m.resetCompletion()
 	m.cfg.RestoreCwd = false
+	m.cfg.Fork = false
+	m.cfg.ForkID = ""
 	m.watch.queue = nil
 	var statusCmd tea.Cmd
 	if m.serve != nil {
@@ -627,10 +647,10 @@ func (m Model) handleTabComplete() (next tea.Model, cmd tea.Cmd) {
 	m.clearSuggestion()
 	input := m.input.Value()
 
-	if m.completionPrefix != "" && input != m.completionMatches[m.completionIdx] {
-		m.completionPrefix = ""
-		m.completionMatches = nil
-		m.completionIdx = 0
+	if m.completionPrefix != "" && (m.completionIdx < 0 ||
+		m.completionIdx >= len(m.completionMatches) ||
+		m.completionMatches[m.completionIdx] != input) {
+		m.resetCompletion()
 	}
 
 	known := []string{}
@@ -642,6 +662,7 @@ func (m Model) handleTabComplete() (next tea.Model, cmd tea.Cmd) {
 	}
 
 	if m.completionPrefix == "" {
+		m.resetCompletion()
 		matches, ok := completeSlash(input, known)
 		if !ok {
 			return m, nil
@@ -663,10 +684,9 @@ func (m Model) handleTabComplete() (next tea.Model, cmd tea.Cmd) {
 
 	m.completionIdx++
 	if m.completionIdx >= len(m.completionMatches) {
-		m.input.SetValue(m.completionPrefix)
-		m.completionPrefix = ""
-		m.completionMatches = nil
-		m.completionIdx = 0
+		prefix := m.completionPrefix
+		m.resetCompletion()
+		m.input.SetValue(prefix)
 		m.layout()
 		m.followComposerCursor()
 		return m, nil
@@ -676,6 +696,12 @@ func (m Model) handleTabComplete() (next tea.Model, cmd tea.Cmd) {
 	m.layout()
 	m.followComposerCursor()
 	return m, nil
+}
+
+func (m *Model) resetCompletion() {
+	m.completionPrefix = ""
+	m.completionMatches = nil
+	m.completionIdx = 0
 }
 
 func (m Model) submit() (tea.Model, tea.Cmd) {
@@ -690,6 +716,7 @@ func (m Model) submit() (tea.Model, tea.Cmd) {
 	if text == "" {
 		return m, nil
 	}
+	m.resetCompletion()
 	if m.filledSuggestion() {
 		return m.submitPrompt(text)
 	}
@@ -706,6 +733,7 @@ func (m Model) submitText(raw string) (tea.Model, tea.Cmd) {
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: historyTooLargeWarning()})
 		}
 		m.input.Reset()
+		m.resetCompletion()
 		m.layout()
 		m.followComposerCursor()
 		if err != nil {
@@ -797,13 +825,16 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 		}
 		m.session.Reset()
 		m.resetSessionTitle()
+		m.resetCompletion()
 		m.cfg.RestoreCwd = false
+		m.cfg.Fork = false
+		m.cfg.ForkID = ""
 		m.watch.queue = nil
 		m.native.reset()
 		m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt starts a fresh cake session"})
 
 	case CmdResume:
-		return m.resumeSession(cmd.Arg, "", "")
+		return m.resumeSession(cmd.Arg, "", "", "")
 
 	case CmdSessions:
 		next, cmd := m.openSessionBrowser()
@@ -905,8 +936,9 @@ func (m Model) selectionClearedText(kind string) string {
 	return "next prompt " + kind + ": (cake default)"
 }
 
-func (m Model) resumeSession(id, title, titleSource string) (tea.Model, tea.Cmd) {
+func (m Model) resumeSession(id, title, titleSource, titleState string) (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
+	m.resetCompletion()
 	if m.serve != nil {
 		current := m.serve.ready && strings.EqualFold(m.serve.sessionID, id)
 		if !current {
@@ -926,11 +958,13 @@ func (m Model) resumeSession(id, title, titleSource string) (tea.Model, tea.Cmd)
 	m.session.UseResume(id)
 	if changed {
 		m.cfg.RestoreCwd = false
+		m.cfg.Fork = false
+		m.cfg.ForkID = ""
+		m.watch.queue = nil
 	}
-	m.watch.queue = nil
 	m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt resumes session " + id})
 	if strings.TrimSpace(title) != "" {
-		m.seedSessionTitle(id, title, titleSource)
+		m.seedSessionTitle(id, title, titleSource, titleState)
 		return m, nil
 	}
 	titleCmd := m.syncSessionTitle(true)
@@ -967,11 +1001,13 @@ func (m Model) runOptionsFor(mode cake.RunMode, resumeID, prompt string) cake.Op
 		Prompt:    prompt,
 		Mode:      mode,
 		ResumeID:  resumeID,
-		Fork:      m.cfg.Fork,
-		ForkID:    m.cfg.ForkID,
 		NoSession: m.cfg.NoSession,
 		DebugLog:  m.cfg.DebugLog,
 		Registry:  m.cfg.Runs,
+	}
+	if mode == cake.RunFresh {
+		opts.Fork = m.cfg.Fork
+		opts.ForkID = m.cfg.ForkID
 	}
 	if restore && !m.session.RestoreKnown && m.session.Creation != nil {
 		m.session.Creation.apply(&opts)
@@ -1037,6 +1073,8 @@ func (m Model) startRunCmd(prompt string, opts cake.Options, record bool) (Model
 	m.runStarted = time.Now()
 	m.thinking = false
 	m.cfg.Fork = false
+	m.cfg.ForkID = ""
+	m.resetCompletion()
 	if record {
 		if m.history.Add(prompt) && m.persistHistory(prompt) {
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: historyTooLargeWarning()})
@@ -1281,6 +1319,8 @@ func (m *Model) applyRestoredProjectHelpers(cwd string) {
 	helpers, err := m.cfg.ReloadProjectHelpers(cwd)
 	if err != nil {
 		m.cfg.Suggestions.Enabled = false
+		m.cfg.Watch.Enabled = false
+		m.watch.queue = nil
 		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "project config: " + err.Error()})
 		return
 	}

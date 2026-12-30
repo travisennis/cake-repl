@@ -80,8 +80,10 @@ session for the invocation directory with the read-only
 `cake sessions list --json` at startup and forks exactly that id, so the history
 shown is the history forked. When the listing fails, the prompt stays available
 with a startup warning and cake resolves the latest session itself at the first
-prompt. Later prompts are pinned to the forked session id and use the live
-serve owner (`--session <id>`) when serve is available.
+prompt. The pending fork is consumed when that first fresh prompt starts; `/new`,
+`Ctrl+N`, and a changed `/resume` target clear it, and only fresh runs receive it.
+Later prompts are pinned to the forked session id and use the live serve owner
+(`--session <id>`) when serve is available.
 
 ### Run controls on resume
 
@@ -194,7 +196,9 @@ idle or a task is active; reconnecting does not pause or cancel the task.
 If the `mcp_reconnect` write itself fails, the REPL stops the owner and
 reports the write error, settling an active task as a failure; when the task
 was already being canceled, it keeps the `canceled` warning and outcome and
-still reports the write error.
+still reports the write error. If the owner exits after an interrupted
+`task_complete` already settled the task as canceled, that canceled outcome is
+preserved instead of being replaced by an owner-exit failure.
 - **New session.** `/new` and `Ctrl+N` retire the owner with a `shutdown`
 frame, close its stdin, and wait for it to exit. The next prompt requests
 `--session new`. The old session remains resumable by its UUID through
@@ -335,6 +339,11 @@ name the session the next prompt continues rather than the one you came from.
 Until that session reports an id of its own, `/session copy` and the exit hint
 use the pinned id you chose. Re-selecting the current session keeps its
 identity, and `/session`'s `last:` line still shows how the previous run ended.
+Re-selecting the current target also preserves queued watch events; `/new`,
+`Ctrl+N`, and a changed target clear them. Restoring the session directory
+reloads its safe `.cake-repl.toml` helper opt-outs; if that file is malformed or
+invalid, automatic suggestions and path watches are disabled, queued watch
+events are cleared, and one warning is shown without aborting the resume.
 
 `/sessions` opens a navigable list of this directory's past sessions: a short
 id, a relative age, and the session title when cake reports one (otherwise the
@@ -342,8 +351,9 @@ first prompt), read from the supported, read-only
 `cake sessions list --json` command. Arrow keys and `PgUp`/`PgDn` move the
 selection; `Enter` resumes the highlighted session exactly like
 `/resume <uuid>` (it pins the next prompt and does not replay history), using
-the title already shown on the selected row without another listing; `Esc`
-or `q` closes the list without action.
+the title and `title_state` already shown on the selected row without another
+listing; a provisional `fallback` + `generating` title remains eligible for a
+post-turn refresh. `Esc` or `q` closes the list without action.
 
 Closing or reopening the browser stops a listing that is still loading, so a
 slow helper never keeps running after you are done with it, and a prompt typed
@@ -356,9 +366,12 @@ and `/profile`, it requires an idle REPL.
 A bare `-resume` opens the same picker at startup, before the first prompt and
 with no hydration: nothing is replayed and no session is pinned until you pick a
 row. `Enter` pins the next prompt to the highlighted session exactly like
-`/resume <uuid>`, and `Esc` or `q` leaves the REPL idle and fresh so the next
-prompt starts a new session. `-resume <uuid>` keeps the replay-and-pin startup
-path above, and `-fork` stays mutually exclusive with `-resume` in both forms.
+`/resume <uuid>`, seeds its title and `title_state`, and leaves a provisional
+`fallback` + `generating` title eligible for a post-turn refresh; `-no-session`
+seeds no title and skips title lookup. `Esc` or `q` leaves the REPL idle and
+fresh so the next prompt starts a new session. `-resume <uuid>` keeps the
+replay-and-pin startup path above, and `-fork` stays mutually exclusive with
+`-resume` in both forms.
 
 ### Active-run restriction
 
@@ -377,7 +390,9 @@ At startup cake-repl starts the read-only `cake trust --status --json` command
 once. When it returns, an untrusted, changed, or invalid `.cake/` snapshot, or
 an unrecognized trust state, adds a warning to the timeline naming the state,
 the authority-bearing files (or changes), the canonical project root, and the
-`cake trust` command that resolves it.
+`cake trust` command that resolves it. Duplicate authority paths/keys and
+changed paths/change labels are collapsed in first-seen order, empty entries
+are skipped, and distinct change labels for one path are joined.
 
 Trusted projects and projects with no authority-bearing configuration are
 silent. The probe never writes a trust record and never gates input, so the
@@ -404,7 +419,9 @@ profile, sandbox policy, resolved `--add-dir`/`--toolbox`/`--mcp-config` paths,
 working directory.
 
 Restoring that directory also reloads its safe `.cake-repl.toml` helper
-opt-outs before automatic suggestions or watches can start. A relative
+opt-outs before automatic suggestions or watches can start. A malformed or
+invalid restored project file disables both helpers, clears queued watch
+events, and shows one warning without aborting the resume. A relative
 `CAKE_DATA_DIR` is frozen against the startup run directory before replay, so
 the replay and the live prompt use the same store.
 
@@ -478,7 +495,9 @@ ends in a long-lived serve owner, and stops when the title becomes `generated`
 or `manual` or `title_state` is no longer `generating`; a target change, lookup
 failure, or quit also cancels it. A cake without `title_state` keeps the older
 bounded poll, which stops at turn end or 20 seconds after the prompt is
-observed. A picker selection uses the title from the listing immediately.
+observed. A picker selection uses the title and `title_state` from the listing
+immediately; a provisional `fallback` + `generating` seed stays eligible for a
+post-turn lookup, while `-no-session` clears any seeded title and skips lookup.
 `/new`, `Ctrl+N`, and a retarget clear or replace the previous session's title
 immediately. A cake that does not report titles keeps the working-directory
 title. The footer's leftmost field shows `<project> | <title>` when the title is

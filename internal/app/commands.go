@@ -64,6 +64,11 @@ func ParseCommand(input string) (cmd Command, ok bool, err error) {
 	for _, entry := range commandTable {
 		if entry.name == name {
 			switch entry.kind {
+			case CmdHelp, CmdExit, CmdNew, CmdClear, CmdSessions:
+				if len(args) != 0 {
+					return Command{}, true, fmt.Errorf("usage: %s", name)
+				}
+				return Command{Kind: entry.kind}, true, nil
 			case CmdResume:
 				if len(args) != 1 {
 					return Command{}, true, fmt.Errorf("usage: /resume <uuid>")
