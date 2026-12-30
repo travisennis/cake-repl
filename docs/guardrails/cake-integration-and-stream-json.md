@@ -286,23 +286,27 @@ consumes cake events. This is the project's core external contract.
   each session carries `session_id`, `first_prompt`, and `timestamp` (cake 0.1.0,
   `schema_version` 1), and a newer cake also returns `title`, `title_source`
   (`manual`, `generated`, or `fallback`), and `title_state` (`generating` or
-  `final`). Decode it forward-compatibly: ignore unknown fields and a newer
-  `schema_version`, treat a missing `title` as unavailable so an older cake
-  keeps the working-directory fallback, and treat an unknown future
-  `title_state` value as final. It is informational only — list, select, and
-  read a session's display title, never mutate — and any non-zero exit,
-  malformed JSON, or unsupported envelope degrades to an empty, fallback, or
-  warning state, never a fatal error. The listing is a model-owned operation:
-  closing or replacing the browser and quitting cancel it, a superseded result
-  is dropped by request identity, and `ListSessions` bounds its teardown with
-  `WaitDelay` so a stuck helper, or a descendant holding the inherited stdout
-  pipe, cannot hang the REPL. The active-session title lookup is the same
-  read-only operation with its own request identity: it cancels on a retarget,
-  `/new`, `Ctrl+N`, or quit, drops superseded results, and a failure is
-  debug-log-only with no timeline warning. It first runs `cake sessions list
-  --json --session <UUID>` through the bounded `childproc.Execute` path, so the
-  response is one row and unrelated sessions are never scanned; a missing
-  session is an empty success. An exit 3 for a validated UUID means an older
+  `final`). The Cake 0.4.0 release has the older shape: it omits all three
+  title fields and rejects `--session` with exit 3, so it exercises the
+  working-directory fallback and the legacy full-listing path. Decode it
+  forward-compatibly: ignore unknown fields and a newer `schema_version`,
+  treat a missing `title` as unavailable so an older cake keeps the
+  working-directory fallback, and treat an unknown future `title_state` value
+  as final. It is informational
+  only — list, select, and read a session's display title, never mutate —
+  and any non-zero exit, malformed JSON, or unsupported envelope degrades to
+  an empty, fallback, or warning state, never a fatal error. The listing is
+  a model-owned operation: closing or replacing the browser and quitting cancel
+  it, a superseded result is dropped by request identity, and `ListSessions`
+  bounds its teardown with `WaitDelay` so a stuck helper, or a descendant
+  holding the inherited stdout pipe, cannot hang the REPL. The active-session
+  title lookup is the same read-only operation with its own request identity:
+  it cancels on a retarget, `/new`, `Ctrl+N`, or quit, drops superseded
+  results, and a failure is debug-log-only with no timeline warning. It first
+  runs `cake sessions list --json --session <UUID>` through the bounded
+  `childproc.Execute` path, so the response is one row and unrelated sessions
+  are never scanned; a missing session is an empty success. An exit 3 for a
+  validated UUID means an older
   cake rejected the `--session` flag, so the lookup retries once with the full
   `sessions list --json` streaming listing and remembers that binary for the
   process; never parse cake's stderr to decide. The legacy path streams the
@@ -404,12 +408,13 @@ consumes cake events. This is the project's core external contract.
   model call unless you are explicitly testing a live call.
 - When a change touches decoding, say in the handoff whether a real-cake round
   trip was run or the coverage is unknown.
-- For the targeted session listing, exercise a real cake build and a temporary
-  legacy shim outside the repository: `--session` is passed, one row decodes,
-  a missing session yields not-found without a warning, an unreadable target
-  yields warning-empty, and an exit 3 for a validated UUID falls back once to
-  the full listing and stops retrying for that process; an invalid UUID does
-  not fall back.
+- For the targeted session listing, exercise a real cake build that supports
+  `--session` and a temporary legacy shim outside the repository (the Cake
+  0.4.0 release serves as the real legacy build and rejects the flag):
+  `--session` is passed, one row decodes, a missing session yields not-found
+  without a warning, an unreadable target yields warning-empty, and an exit 3
+  for a validated UUID falls back once to the full listing and stops retrying
+  for that process; an invalid UUID does not fall back.
 
 ## Common failure modes
 

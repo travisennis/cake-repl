@@ -51,7 +51,10 @@ cake-repl
   the first-prompt picker preview. A build that also reports `title_state` lets
   the REPL stop first-turn title polling as soon as generation ends; older
   builds keep the bounded poll. Targeted `--session` title lookups need a build
-  that accepts the flag; older builds fall back to the full listing. See
+  that accepts the flag; older builds fall back to the full listing. The Cake
+  0.4.0 release is affected: it returns no title fields and rejects targeted
+  `--session` lookups, so it keeps the working-directory title and uses the
+  full-listing fallback. See
   [sessions](docs/sessions.md#live-session-owner) and
   [compaction](docs/features.md#native-compaction).
 - `cake-suggest` on `PATH` only when prompt suggestions are enabled.
@@ -275,7 +278,9 @@ arguments with a usage error.
 
 - Replay, the picker, the trust warning, and `serve` are optional cake
   surfaces. Older builds warn or fall back to one-shot runs and remain usable;
-  a long-lived owner holds its session lock until it exits. MCP status and
+  a long-lived owner holds its session lock until it exits. The Cake 0.4.0
+  release omits session title fields and rejects targeted `--session`, so it
+  keeps the working-directory title and scans the full listing. MCP status and
   reconnect require an owner that advertises `mcp_reconnect`; one-shot runs
   have no live reconnect, so repair a failed server externally and restart or
   run again.

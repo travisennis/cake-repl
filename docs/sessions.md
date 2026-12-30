@@ -500,8 +500,13 @@ immediately; a provisional `fallback` + `generating` seed stays eligible for a
 post-turn lookup, while `-no-session` clears any seeded title and skips lookup.
 `/new`, `Ctrl+N`, and a retarget clear or replace the previous session's title
 immediately. A cake that does not report titles keeps the working-directory
-title. The footer's leftmost field shows `<project> | <title>` when the title is
-known, truncated to fit, and `<project>` otherwise.
+title. The Cake 0.4.0 release does not report the title fields and rejects
+targeted `--session` lookups with exit 3, so it keeps that fallback and scans
+the full listing. A newer Cake build reports the title fields and supports
+targeted lookup; automatic title generation is configured in Cake's settings
+with `[sessions] generate_titles = true`. The footer's leftmost field shows
+`<project> | <title>` when the title is known, truncated to fit, and
+`<project>` otherwise.
 
 ### Program status
 
