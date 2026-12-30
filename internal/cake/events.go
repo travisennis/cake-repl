@@ -106,22 +106,35 @@ func (e SessionMeta) EventType() string { return "session_meta" }
 
 type PromptContext struct {
 	Type      string `json:"type"`
-	SessionID string `json:"session_id,omitempty"`
-	TaskID    string `json:"task_id,omitempty"`
-	Prompt    string `json:"prompt,omitempty"`
-	Cwd       string `json:"cwd,omitempty"`
+	SessionID string `json:"session_id"`
+	TaskID    string `json:"task_id"`
+	Role      string `json:"role"`
+	Content   string `json:"content"`
+	Timestamp string `json:"timestamp"`
 }
 
 func (e PromptContext) EventType() string { return "prompt_context" }
 
 type SkillActivated struct {
-	Type        string `json:"type"`
-	Name        string `json:"name,omitempty"`
-	Description string `json:"description,omitempty"`
-	Path        string `json:"path,omitempty"`
+	Type      string `json:"type"`
+	SessionID string `json:"session_id"`
+	TaskID    string `json:"task_id"`
+	Timestamp string `json:"timestamp"`
+	Name      string `json:"name"`
+	Path      string `json:"path"`
 }
 
 func (e SkillActivated) EventType() string { return "skill_activated" }
+
+type McpToolsActivated struct {
+	Type      string   `json:"type"`
+	SessionID string   `json:"session_id"`
+	TaskID    string   `json:"task_id"`
+	Timestamp string   `json:"timestamp"`
+	Tools     []string `json:"tools"`
+}
+
+func (e McpToolsActivated) EventType() string { return "mcp_tools_activated" }
 
 type ReplayError struct {
 	Type      string `json:"type"`
@@ -134,24 +147,25 @@ type ReplayError struct {
 func (e ReplayError) EventType() string { return "replay_error" }
 
 type Compaction struct {
-	CheckpointVersion         int
-	CheckpointID              string
-	SessionID                 string
-	TaskID                    string
-	Timestamp                 string
-	Trigger                   string
-	Cause                     string
-	Strategy                  string
-	StrategyFallback          bool
-	SummaryTargetTokens       int
-	EstimatedSummaryTokens    int
-	Summary                   string
-	RetainedCount             int
-	EstimatedInput            CompactionEstimate
-	SummaryInstructionVersion int
-	Model                     CompactionModel
-	SummaryUsage              *CompactionSummaryUsage
-	SummaryTimeMS             int64
+	CheckpointVersion            int
+	CheckpointID                 string
+	SessionID                    string
+	TaskID                       string
+	Timestamp                    string
+	Trigger                      string
+	Cause                        string
+	Strategy                     string
+	StrategyFallback             bool
+	SummaryTargetTokens          int
+	EstimatedSummaryTokens       int
+	Summary                      string
+	RetainedCount                int
+	EstimatedInput               CompactionEstimate
+	SummaryInstructionVersion    int
+	SummaryInstructionProvenance *SummaryInstructionProvenance
+	Model                        CompactionModel
+	SummaryUsage                 *CompactionSummaryUsage
+	SummaryTimeMS                int64
 }
 
 type CompactionSummaryUsage struct {
@@ -176,6 +190,22 @@ type CompactionEstimate struct {
 type CompactionModel struct {
 	Model       string
 	ModelConfig string
+}
+
+type SummaryInstructionProvenance struct {
+	Source string
+	SHA256 string
+}
+
+func decodeSummaryInstructionProvenance(raw json.RawMessage) *SummaryInstructionProvenance {
+	var fields map[string]json.RawMessage
+	if !decodeOptionalField(raw, &fields) {
+		return nil
+	}
+	provenance := &SummaryInstructionProvenance{}
+	decodeOptionalField(fields["source"], &provenance.Source)
+	decodeOptionalField(fields["sha256"], &provenance.SHA256)
+	return provenance
 }
 
 func (e Compaction) EventType() string { return "compaction" }
@@ -207,6 +237,8 @@ func (e *Compaction) UnmarshalJSON(data []byte) error {
 			decodeOptionalField(raw, &e.EstimatedSummaryTokens)
 		case "summary_instruction_version":
 			decodeOptionalField(raw, &e.SummaryInstructionVersion)
+		case "summary_instruction_provenance":
+			e.SummaryInstructionProvenance = decodeSummaryInstructionProvenance(raw)
 		case "summary_time_ms":
 			decodeOptionalField(raw, &e.SummaryTimeMS)
 		case "summary_usage":
@@ -268,20 +300,21 @@ const (
 const maxCompactionReasonBytes = 1024
 
 type CompactionStart struct {
-	SessionID                 string
-	TaskID                    string
-	CheckpointID              string
-	Timestamp                 string
-	Trigger                   string
-	Cause                     string
-	Strategy                  string
-	StrategyFallback          bool
-	EstimatedBeforeTokens     int
-	EstimatedAfterTokens      int
-	EstimatedReductionTokens  int
-	ContextWindow             int
-	SummaryTargetTokens       int
-	SummaryInstructionVersion int
+	SessionID                    string
+	TaskID                       string
+	CheckpointID                 string
+	Timestamp                    string
+	Trigger                      string
+	Cause                        string
+	Strategy                     string
+	StrategyFallback             bool
+	EstimatedBeforeTokens        int
+	EstimatedAfterTokens         int
+	EstimatedReductionTokens     int
+	ContextWindow                int
+	SummaryTargetTokens          int
+	SummaryInstructionVersion    int
+	SummaryInstructionProvenance *SummaryInstructionProvenance
 }
 
 func (e CompactionStart) EventType() string { return "compaction_start" }
@@ -317,6 +350,8 @@ func (e *CompactionStart) UnmarshalJSON(data []byte) error {
 			decodeOptionalField(raw, &e.SummaryTargetTokens)
 		case "summary_instruction_version":
 			decodeOptionalField(raw, &e.SummaryInstructionVersion)
+		case "summary_instruction_provenance":
+			e.SummaryInstructionProvenance = decodeSummaryInstructionProvenance(raw)
 		}
 		return nil
 	})
@@ -441,15 +476,22 @@ func (e FunctionCallOutput) EventType() string { return "function_call_output" }
 
 type HookEvent struct {
 	Type             string `json:"type"`
+	Timestamp        string `json:"timestamp"`
+	TaskID           string `json:"task_id"`
 	Event            string `json:"event"`
+	Source           string `json:"source,omitempty"`
+	CallID           string `json:"call_id,omitempty"`
 	ToolName         string `json:"tool_name,omitempty"`
-	Command          string `json:"command,omitempty"`
-	Decision         string `json:"decision,omitempty"`
-	ResolvedDecision string `json:"resolved_decision,omitempty"`
+	ToolInputSummary string `json:"tool_input_summary,omitempty"`
+	SourceFile       string `json:"source_file"`
+	Command          string `json:"command"`
 	ExitCode         *int   `json:"exit_code,omitempty"`
-	DurationMS       int64  `json:"duration_ms,omitempty"`
-	Stderr           string `json:"stderr,omitempty"`
-	Timestamp        string `json:"timestamp,omitempty"`
+	DurationMS       int64  `json:"duration_ms"`
+	Decision         string `json:"decision"`
+	ResolvedDecision string `json:"resolved_decision,omitempty"`
+	FailClosed       bool   `json:"fail_closed"`
+	Stdout           string `json:"stdout"`
+	Stderr           string `json:"stderr"`
 }
 
 func (e HookEvent) EventType() string { return "hook_event" }

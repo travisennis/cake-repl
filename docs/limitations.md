@@ -34,9 +34,10 @@ The startup project-trust warning needs `trust --status --json`; with an older
 cake the preflight is silent and the first prompt still reports cake's exit-3
 trust error as a generic run failure.
 
-Native compaction lifecycle rendering needs Cake 0.2.0 or newer. The adaptive
-scheduler keys (`strategy`, `soft_tokens`, `mid_task_tokens`) require a Cake
-build that includes adaptive scheduling (after 0.2.0).
+Native compaction lifecycle rendering needs Cake 0.2.0 or newer. Cake 0.4.0
+includes the adaptive scheduler and enables it by default for supported
+persisted sessions; the adaptive keys (`strategy`, `soft_tokens`,
+`mid_task_tokens`) are not available in 0.2.0.
 
 A long-lived `cake serve --stdio` owner needs a Cake build with `serve`,
 protocol version 1, and the `prompt_cancelled` feature. `-no-session` stays

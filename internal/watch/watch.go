@@ -183,6 +183,14 @@ func expandEnv(value string) (string, bool) {
 	complete := true
 	expanded := os.Expand(value, func(key string) string {
 		replacement, ok := os.LookupEnv(key)
+		if key == "CAKE_DATA_DIR" && (!ok || replacement == "") {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				complete = false
+				return ""
+			}
+			return filepath.Join(home, ".local", "share", "cake")
+		}
 		if !ok {
 			complete = false
 			return ""

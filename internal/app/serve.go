@@ -139,40 +139,18 @@ func serveOptionsFrom(opts cake.Options) cake.ServeOptions {
 }
 
 func serveInputsCompatible(owner, want cake.ServeOptions) bool {
-	if owner.Bin != want.Bin || owner.Cwd != want.Cwd {
-		return false
-	}
-	if want.Model != "" && want.Model != owner.Model {
-		return false
-	}
-	if want.Profile != "" && want.Profile != owner.Profile {
-		return false
-	}
-	if want.Tools != "" && want.Tools != owner.Tools {
-		return false
-	}
-	if want.NoTools && !owner.NoTools {
-		return false
-	}
-	if want.Sandbox != "" && want.Sandbox != owner.Sandbox {
-		return false
-	}
-	if want.NoSkills && !owner.NoSkills {
-		return false
-	}
-	if want.Skills != "" && want.Skills != owner.Skills {
-		return false
-	}
-	if want.SystemPrompt != "" && want.SystemPrompt != owner.SystemPrompt {
-		return false
-	}
-	if len(want.AddDirs) > 0 && !slices.Equal(want.AddDirs, owner.AddDirs) {
-		return false
-	}
-	if len(want.ToolboxDirs) > 0 && !slices.Equal(want.ToolboxDirs, owner.ToolboxDirs) {
-		return false
-	}
-	return true
+	return owner.Bin == want.Bin &&
+		owner.Cwd == want.Cwd &&
+		owner.Model == want.Model &&
+		owner.Profile == want.Profile &&
+		owner.Tools == want.Tools &&
+		owner.NoTools == want.NoTools &&
+		owner.Sandbox == want.Sandbox &&
+		owner.NoSkills == want.NoSkills &&
+		owner.Skills == want.Skills &&
+		owner.SystemPrompt == want.SystemPrompt &&
+		slices.Equal(owner.AddDirs, want.AddDirs) &&
+		slices.Equal(owner.ToolboxDirs, want.ToolboxDirs)
 }
 
 func (m Model) serveMatches(serve *serveState, opts cake.Options) bool {

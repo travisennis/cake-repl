@@ -55,6 +55,8 @@ func decodeStreamEvent(data []byte, typ, malformed string) (Event, error) {
 		return decodeJSONEvent[PromptContext](data, typ, malformed, "event")
 	case "skill_activated":
 		return decodeJSONEvent[SkillActivated](data, typ, malformed, "event")
+	case "mcp_tools_activated":
+		return decodeJSONEvent[McpToolsActivated](data, typ, malformed, "event")
 	case "replay_error":
 		return decodeJSONEvent[ReplayError](data, typ, malformed, "event")
 	case "function_call":

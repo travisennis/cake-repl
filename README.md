@@ -40,8 +40,8 @@ cake-repl
 - [mise](https://mise.jdx.dev) for the pinned Go and lint/vuln/release toolchain
   used by `just ci`.
 - `cake` on `PATH`, or `-cake-bin <path>`. Native compaction lifecycle
-  rendering needs Cake 0.2.0 or newer; adaptive scheduling needs a Cake build
-  that includes it. A Cake build with `serve --stdio` keeps one session owner
+  rendering needs Cake 0.2.0 or newer; Cake 0.4.0 enables adaptive scheduling
+  by default. A Cake build with `serve --stdio` keeps one session owner
   per conversation; older builds and `-no-session` use one-shot runs, and an
   initial `-fork` uses one-shot for its first prompt. Replay, the picker, and
   the startup trust warning need
@@ -297,8 +297,8 @@ arguments with a usage error.
 - One prompt at a time. Detached runs make `/dev/tty` tools (`sudo`, SSH
   passphrases, `gh auth login`, terminal editors) fail; Windows has no isolation.
 - Context compaction runs inside Cake and is configured in Cake's settings.
-  Cake 0.2.0+ renders the native lifecycle; adaptive scheduling needs a newer
-  Cake build. Full list: [limitations](docs/limitations.md).
+  Cake 0.2.0+ renders the native lifecycle; Cake 0.4.0 enables adaptive
+  scheduling by default. Full list: [limitations](docs/limitations.md).
 
 ## Development
 

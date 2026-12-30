@@ -139,8 +139,9 @@ consumes cake events. This is the project's core external contract.
 - **stream-json schema.** The typed events in `events.go` (`task_start`,
   `session_meta`, `prompt_context`, `message`, `message_delta`, `message_aborted`,
   `reasoning`, `function_call`, `function_call_output`, `hook_event`,
-  `skill_activated`, `task_complete` + `usage`, `turn_usage` + `usage`,
-  `compaction`, `compaction_start`, `compaction_end`, and `replay_error`) mirror
+  `skill_activated`, `mcp_tools_activated`, `task_complete` + `usage`,
+  `turn_usage` + `usage`, `compaction`, `compaction_start`, `compaction_end`,
+  and `replay_error`) mirror
   cake's wire format. The vendored contract is
   `internal/cake/schema/stream-json-1.schema.json`, with provenance in
   `ORIGIN.json` (source, tag, commit, path, SHA-256). It is a development
@@ -158,6 +159,11 @@ consumes cake events. This is the project's core external contract.
   same optional model pair with cake#664, and `task_complete` decodes it ahead
   of any cake that reports it there. The status line uses the reported identity
   as soon as `task_start` arrives, including during a fresh turn.
+  `prompt_context` carries `role`, `content`, and `timestamp`;
+  `skill_activated` carries `session_id`, `task_id`, `timestamp`, `name`, and
+  `path`; `mcp_tools_activated` carries `tools`. `hook_event` decodes the full
+  schema field set, including `source_file`, `fail_closed`, `stdout`, `source`,
+  `call_id`, and `tool_input_summary`.
 - **Per-turn usage (`turn_usage`).** Live and replayed streams emit a
   `turn_usage` record for every main-agent provider attempt that reports usage;
   summary and compaction attempts are not streamed as context measurements. It
@@ -181,9 +187,9 @@ consumes cake events. This is the project's core external contract.
   marker and estimate read: the `retained` count and `estimated_input`, plus
   `cause`, `strategy`, `strategy_fallback`, `summary_target_tokens`,
   `estimated_summary_tokens`, `summary_usage`, and `summary_time_ms` for
-  diagnostics and elapsed. `trigger`, `summary_instruction_version`, a bounded
-  first line of `summary`, and `model` are decoded for the event contract and
-  are not rendered. The
+  diagnostics and elapsed. `trigger`, `summary_instruction_version`,
+  `summary_instruction_provenance`, a bounded first line of `summary`, and
+  `model` are decoded for the event contract and are not rendered. The
   retained tail's messages, reasoning, and tool payloads are never retained on
   the event or rendered as timeline items, and one record never expands into
   duplicate transcript entries. The record decodes field by field (its wire
@@ -204,7 +210,8 @@ consumes cake events. This is the project's core external contract.
   fields ignored, including `cause`, `strategy`, `strategy_fallback`,
   `estimated_before_tokens`, `estimated_after_tokens`,
   `estimated_reduction_tokens`, `summary_target_tokens`,
-  `estimated_summary_tokens`, `elapsed_ms`, `failure_class`, and `reason`. A
+  `estimated_summary_tokens`, `summary_instruction_provenance`, `elapsed_ms`,
+  `failure_class`, and `reason`. A
   live `compaction_start` adds one info row naming the trigger and estimated
   before size with the `~` prefix; a checkpoint under that start adds no second
   row; a `committed`, `no_op`, `no_fit`, or `failed` end resolves it into
@@ -228,10 +235,10 @@ consumes cake events. This is the project's core external contract.
   settings are ignored with a startup warning pointing to Cake's settings.
   Explicit Cake `[compaction] enabled = false` is honored (no new checkpoints,
   existing checkpoints restorable). The REPL renders native lifecycle records
-  on Cake 0.2.0 or newer; adaptive scheduling keys require a Cake build with
-  adaptive scheduling. Never enable an external compactor and native compaction
-  for one session. A relative `CAKE_DATA_DIR` is resolved against the startup
-  run directory before replay starts, so a later cwd restoration cannot make
+  on Cake 0.2.0 or newer; Cake 0.4.0 enables adaptive scheduling by default for
+  supported persisted sessions. Never enable an external compactor and native
+  compaction for one session. A relative `CAKE_DATA_DIR` is resolved against the
+  startup run directory before replay starts, so a later cwd restoration cannot make
   replay and the live turn read different stores.
 - **External suggester (`internal/suggest`).** The opt-in prompt suggester is
   invoked only as

@@ -1174,6 +1174,11 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 			m.logDebug("skill activated: " + e.Name)
 		}
 
+	case cake.McpToolsActivated:
+		if len(e.Tools) > 0 {
+			m.logDebug("MCP tools activated: " + strings.Join(e.Tools, ", "))
+		}
+
 	case cake.Message:
 		switch e.Role {
 		case "assistant":

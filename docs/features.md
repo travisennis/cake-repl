@@ -66,9 +66,9 @@ summary_tokens = 4096
 summary_timeout_secs = 180
 ```
 
-Cake currently ships `[compaction] enabled = false`, so native compaction is a
-development opt-in; the shipping default-on release enables adaptive
-compaction without a config change. Explicit `enabled = false` is always
+Cake 0.4.0 enables adaptive native compaction by default for supported
+persisted sessions, so compaction works without a config change; older builds
+may require `[compaction] enabled = true`. Explicit `enabled = false` is always
 honored: it prevents new checkpoints while existing checkpoints remain
 restorable. `strategy = "auto"` uses same-session continuation when compatible
 and falls back to a bounded transcript summary when a separate summarizer is
@@ -78,13 +78,13 @@ best-effort pre-request line, and Cake derives the safety line from the model's
 context window.
 
 Minimum Cake version: 0.2.0 provides the native compaction lifecycle records
-and checkpoint replay that cake-repl renders. The adaptive scheduler keys
-(`strategy`, `soft_tokens`, `mid_task_tokens`, `soft_percent`,
-`mid_task_percent`) require a Cake build that includes adaptive scheduling (the
-changes after 0.2.0); Cake 0.2.0 accepts its earlier `[compaction]` keys
+and checkpoint replay that cake-repl renders. Cake 0.4.0 includes adaptive
+scheduling and enables it by default; the adaptive scheduler keys (`strategy`,
+`soft_tokens`, `mid_task_tokens`, `soft_percent`, `mid_task_percent`) are not
+available in 0.2.0, which accepts its earlier `[compaction]` keys
 (`trigger_tokens`, `threshold_percent`, `keep_recent_tokens`, `summary_tokens`,
-`summary_timeout_secs`, `model`, `profile`, `reasoning_effort`). Adaptive Cake
-builds accept `trigger_tokens` and `threshold_percent` as soft aliases and
+`summary_timeout_secs`, `model`, `profile`, `reasoning_effort`). Cake 0.4.0
+accepts `trigger_tokens` and `threshold_percent` as soft aliases and
 `hard_tokens`, `hard_percent`, `hard_limit_tokens`, and `hard_limit_percent` as
 mid-task aliases; prefer the canonical `soft_*` and `mid_task_*` keys.
 
@@ -258,8 +258,10 @@ on them. If no reports are pending, finish without changing anything.
 
 Placeholders are `{session_id}`, `{cwd}`, `{source}`, `{path}`, `{count}`, and
 `{files}`. `$VAR` and `${VAR}` are expanded; a missing variable leaves that
-source inactive. A leading `~` or `~/` expands to the home directory. Relative
-paths resolve against the current `-cwd`.
+source inactive, except `CAKE_DATA_DIR`, which defaults to
+`~/.local/share/cake` like Cake does when unset or empty. A leading `~` or `~/`
+expands to the home directory. Relative paths resolve against the current
+`-cwd`.
 
 Environment expansion is applied to the configured template before placeholders
 are substituted, so a `$` in a `{cwd}` value stays literal. `{session_id}` is
