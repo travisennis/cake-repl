@@ -106,10 +106,17 @@ and `Done in` after a successful turn. Other activity labels include
 (`context compaction started`, `context compacted …`), not as a status label.
 
 A suggestion check needs an enabled `[suggestions]` table from an explicit
-`-config`, and `-no-session` disables suggestions. Pass a temp `-config` with
-`[suggestions] enabled = true` (instead of `-no-config`), omit `-no-session`,
-and set `CAKE_DATA_DIR=$run/data` in the tmux command so the real session store
-is untouched. A ready suggestion ghost shows `Ctrl+S insert suggestion · type
+`-config`, and `-no-session` disables suggestions. Create a temp `-config`
+with:
+
+```toml
+[suggestions]
+enabled = true
+```
+
+Pass that instead of `-no-config`, omit `-no-session`, and set
+`CAKE_DATA_DIR=$run/data` in the tmux command so the real session store is
+untouched. A ready suggestion ghost shows `Ctrl+S insert suggestion · type
 to hide` instead of `Ctrl+S send · Enter newline`.
 
 ### 4. Act
