@@ -15,96 +15,43 @@ and a bare `-fork` resolves this directory's newest session and forks that id.
 
 Compatibility surfaces — preserve unless the task explicitly changes them:
 
-- **cake contract**: run cake only as the long-lived
-  `cake <shared flags> serve --session new|<uuid> --stdio` owner or in
-  stream-json one-shot output mode with the documented live session, fork,
-  no-session, model, profile, tools, no-tools, add-dir, toolbox, sandbox,
-  no-skills, skills, and system-prompt flags, or the supported read-only
-  `replay <uuid>`, `sessions list --json [--session <UUID>]`, and
-  `trust --status --json` commands; never read cake session files, parse its
-  human text, or import its internals. The one human-text exception is the
-  exit-3 context-mismatch preflight marker that selects the one-shot `--fork`
-  retry. A validated session UUID and `sessions list --json --session <UUID>`
-  exiting 3 selects the full-listing title lookup once and remembers that
-  binary for the process; an invalid UUID never triggers the fallback.
-  Dispatch serve frames on `type` before validating: control frames (`ready`,
-  `prompt_accepted`, `queued`, `prompt_cancelled`, `serve_error`,
-  `mcp_server_status`, `mcp_reconnect_result`) are serve frames and never reach
-  the stream-json record decoder, while unknown types stay `Unknown` and
-  unknown fields are ignored. Require a `cake-serve` v1 `ready` with the
-  `prompt_cancelled` feature. Publish only safe MCP server status fields
-  (server, state, reason, optional hint), coalesce repeated failures, keep
-  healthy or deferred servers quiet, and clear notices on recovery or owner
-  retirement. Send `mcp_reconnect` only on explicit user action to the current
-  owner when it advertises `mcp_reconnect`, at most one request at a time;
-  never request automatically, run a hint, handle OAuth, open a browser, pause
-  a turn, or replay work. Without reconnect support, explain external repair
-  and restart. `-no-session` stays one-shot
-  and an initial `--fork` runs one-shot only for its first prompt; an older
-  cake without `serve` (owner exits before `ready` with no fatal `serve_error`)
-  or an unsupported `ready` disables serve and stays one-shot for the process.
-  A fatal startup `serve_error` before the prompt is sent waits for the owner
-  to exit and falls back for that prompt only, leaving serve available for the
-  exit-3 fork retry's next prompt. A canceled, discarded, or exiting turn never
-  falls back to one-shot; a canceled handshake that ends in an unsupported
-  `ready` or fatal startup error stops the owner and refuses the next prompt
-  until it exits. `Ctrl+C` sends `interrupt` without killing the
-  child; quit, `/new`, `Ctrl+N`, a different `/resume` target, and a
-  `/model`/`/profile` change retire the owner with `shutdown` and wait for it
-  to exit. Never auto-retry an unknown outcome; a mid-turn owner exit settles
-  as a failure and the next prompt starts a new owner on the pinned session.
-  The startup trust probe is advisory: it decodes only cake's versioned
-  diagnostic document, never writes a trust record, and is silent on any
-  failure.
-- **compaction contract**: context compaction is Cake's in-run responsibility.
-  The REPL never discovers, configures, or runs `cake-compact` and has no
-  `[compaction]` config keys; old `[compaction]` settings in XDG, explicit, or
-  project-local cake-repl config are ignored with a warning pointing to Cake's
-  settings. Decode `compaction`, `compaction_start`, and `compaction_end`
-  forward-compatibly and render the native lifecycle without reading session
-  files; task progress, input gating, and cancellation stay tied to the task
-  through `task_complete`. Under a live serve owner the same records arrive
-  between `task_start` and `task_complete`; render the reported elapsed time on
-  the result row and keep trigger, cause, strategy, fallback, summary usage,
-  elapsed, and failure-class diagnostics in the debug log, never rendered
-  summary text. Explicit Cake `[compaction] enabled = false` is
-  honored because the REPL never initiates compaction.
-- **suggestion contract**: the opt-in after-turn suggester is run only through
-  `internal/suggest` as
-  `cake-suggest suggest -json [-cake-bin …] [-model …] [-profile …]
-  [-reasoning-effort …] -- <session-id>`, and only its one JSON document is
-  decoded. It is read-only, never gates input, and its result may populate the
-  composer only while the request and session identities still match and the
-  composer is empty. The resolved `[suggestions] model` / `profile` values are
-  passed through, falling back independently to the turn selection;
-  `reasoning-effort` is passed only when set. The request starts after a
-  completed turn, after native compaction has finished before `task_complete`.
-  While the request is in flight, the footer shows `suggesting <n>s` on the
-  existing spinner tick. The composer stays available. `Ctrl+S` inserts the
-  ghost into the composer and never submits it; a second `Ctrl+S` submits the
-  filled text, which bypasses slash-command parsing only while the text remains
-  in the composer unedited. Typing and history recall hide the ghost and
-  clearing the composer restores it; completion, prompt submission, retarget,
-  and quit discard it, while slash commands other than `/new`, `/resume`,
-  `/sessions`, and `/exit` preserve it. A clean startup `-resume <uuid>`
-  hydration ending at a completed turn starts one suggestion unless an initial
-  `-prompt` is pending. Only
-  trusted config may enable it, select the executable, or tune its model or
-  effort; the automatic project-local layer may only disable it.
-- **stream-json schema** (`internal/cake/events.go`, `internal/cake/schema/stream-json-1.schema.json`): decode forward-compatibly; the vendored schema is a development oracle, not a runtime gate.
-- **CLI flags, the `init` command, and config shape**, mirrored in `README.md`,
-  `docs/config.md`, and the guardrails.
-- **Slash commands and key bindings**, mirrored in `README.md` and `HelpText`.
-  `/model` and `/profile` are idle-only, apply to the next prompt, and use
-  `default` to clear. `/mcp reconnect <server>` is the explicit MCP reconnect
-  action; it requires a live owner that advertises `mcp_reconnect` and never
-  starts or resumes a task.
-- **Session run-mode behavior**, mirrored in `docs/sessions.md` and the session
-  guardrail, which prevents session hijack.
-- **Secrets**: raw stream content goes only to the debug log, written
-  owner-only at creation (an existing file's permissions are not narrowed).
-- **The Go MSRV and the pinned lint, vulnerability, and release tools**;
-  `go.mod` and `.mise.toml`/`mise.lock` are the authority for the versions.
+- **cake contract** — the live `serve --session new|<uuid> --stdio` owner,
+  one-shot stream-json runs, and the read-only `replay`, `sessions list`, and
+  `trust --status` commands; never read cake session files, parse its human
+  text, or import its internals. See the
+  [cake integration and stream-json](docs/guardrails/cake-integration-and-stream-json.md)
+  guardrail for the invocation, serve frames, replay, and trust preflight, and
+  the [sessions and security](docs/guardrails/session-and-security.md) guardrail
+  for run modes, owner lifecycle, and MCP reconnect.
+- **compaction contract** — Cake-owned in-run native compaction; see the
+  [cake integration and stream-json](docs/guardrails/cake-integration-and-stream-json.md)
+  guardrail for the decoded records and native lifecycle, and
+  [features](docs/features.md) for the user-facing behavior.
+- **suggestion contract** — the opt-in external `cake-suggest` integration;
+  see the
+  [cake integration and stream-json](docs/guardrails/cake-integration-and-stream-json.md)
+  guardrail for the request, result, and composer rules.
+- **stream-json schema** (`internal/cake/events.go`,
+  `internal/cake/schema/stream-json-1.schema.json`) — decode
+  forward-compatibly; the vendored schema is a development oracle, not a
+  runtime gate.
+- **CLI flags, the `init` command, and config shape** — mirrored in
+  [`README.md`](README.md), [`docs/config.md`](docs/config.md), and the
+  [CLI guardrail](docs/guardrails/cli-and-user-output.md).
+- **Slash commands and key bindings** — mirrored in [`README.md`](README.md)
+  and `HelpText`; the
+  [CLI guardrail](docs/guardrails/cli-and-user-output.md) owns their behavior.
+- **Session run-mode behavior** — mirrored in
+  [`docs/sessions.md`](docs/sessions.md) and the
+  [session guardrail](docs/guardrails/session-and-security.md), which prevents
+  session hijack.
+- **Secrets** — raw stream content goes only to the debug log; the
+  [session guardrail](docs/guardrails/session-and-security.md) owns the file
+  mode and redaction rules.
+- **The Go MSRV and pinned lint, vulnerability, and release tools** —
+  `go.mod` and `.mise.toml`/`mise.lock` are the authority for the versions; the
+  [dependencies guardrail](docs/guardrails/dependencies-build-ci-release.md)
+  owns the policy.
 
 ## Operating Loop
 
@@ -119,7 +66,6 @@ Compatibility surfaces — preserve unless the task explicitly changes them:
    commits to `master`.)
 4. Preserve compatibility unless explicitly changed; edit surgically, then
    build, format, and lint according to risk.
-5. There is no test suite. Do not add one.
 
 Specialized workflow docs override this file when they conflict.
 
@@ -133,15 +79,9 @@ files, test fixtures, testdata, benchmarks, or test-only helpers. Do not run
 `go test`, coverage, or any test harness. If you encounter a test while working
 in a file, delete it rather than updating it.
 
-Verify a change with:
-
-- `mise exec -- just fmt-check`
-- `mise exec -- just vet`
-- `mise exec -- just lint`
-- `mise exec -- just deadcode`
-- `mise exec -- just build`
-
-Report the exact commands you ran and anything you could not run, and why.
+Use the canonical commands and verification expectations in
+[`CONTRIBUTING.md`](CONTRIBUTING.md#verification-expectations), and report the
+exact commands you ran and anything you could not run, and why.
 
 ## Workflow Routing
 
@@ -260,8 +200,8 @@ Consult:
 - Do not revert, overwrite, or clean files you did not intentionally change.
 - Inspect `git status --short` before broad edits.
 - Report relevant remaining changes before handoff.
-- Future work and unresolved questions belong in the response or the issue
-  tracker, not in new durable records.
+- Future work and unresolved questions belong in the response, not in new
+  durable records.
 
 ## Handoff
 

@@ -1,14 +1,15 @@
 ---
 name: drive-tui
-description: Drive cake-repl in a headless tmux session against a real cake binary to observe and capture what it actually puts on the screen. Use when verifying a rendering or interaction change — timeline items, the composer, the status line, key bindings, resize, color, or a new stream event's rendering — because the build and lint gates never drive the program or a terminal. Never use it for behavior a `go vet` or `go build` change would catch.
+description: Drive cake-repl in headless tmux against a real cake binary to observe and capture what it renders. Use when verifying a rendering or interaction change — timeline items, the composer, the status line, key bindings, resize, color, or a new stream event — because build and lint gates never drive the terminal. Never for behavior `go vet` or `go build` catches.
 ---
 
 # Driving the REPL in a terminal
 
-`cli-and-user-output.md` requires a terminal capture for a UI/output change. A
-successful build shows only that the item kinds format; it does not show that
-the program renders correctly in a terminal. This skill drives the real binary
-in a tmux pane and produces that capture.
+The [CLI and output guardrail](../../../docs/guardrails/cli-and-user-output.md)
+requires a terminal capture for a UI/output change. A successful build shows
+only that the item kinds format; it does not show that the program renders
+correctly in a terminal. This skill drives the real binary in a tmux pane and
+produces that capture.
 
 It follows an **observe → act → observe** loop: wait for a predicate you can see,
 act, then snapshot the result. Never `sleep` and assume the screen is ready;
@@ -19,9 +20,9 @@ never act twice on one screen you have not read.
 - `tmux` 3.x (`tmux -V`). It is a host tool for this skill only, not a project
   or CI dependency.
 - A real `cake` binary on `PATH`, or `-cake-bin <absolute path>`.
-- A built REPL: `just build` (run `bin/cake-repl` directly, not `just run`;
-  `go run` adds a second process per restart and its stderr noise lands in the
-  pane).
+- A built REPL: `mise exec -- just build` (run `bin/cake-repl` directly, not
+  `just run`; `go run` adds a second process per restart and its stderr noise
+  lands in the pane).
 - `perl` for the color pass's SGR normalization. Like tmux, it is a host tool
   for this skill only.
 
@@ -46,12 +47,12 @@ with all of these:
 
 ### 1. Freeze the screen
 
-`just build` writes only the gitignored `bin/cake-repl`; nothing else in the
-repository changes.
+`mise exec -- just build` writes only the gitignored `bin/cake-repl`; nothing
+else in the repository changes.
 
 ```bash
 root=$(git rev-parse --show-toplevel)
-just build
+mise exec -- just build
 run=$(mktemp -d "${TMPDIR:-/tmp}/cake-repl-drive.XXXXXX")
 mkdir -p "$run/project" "$run/captures"
 ```
@@ -100,9 +101,23 @@ wait_for "$session" 'Ctrl+S send'          # launched and idle
 
 Watch for `Ctrl+S send` when ready, `Working` or `Thinking` during a task,
 and `Done in` after a successful turn. Other activity labels include
-`compacting`, `loading history`, and `stopping task`. The suggestion indicator requires an enabled `[suggestions]` table from
-an explicit `-config`: the standard `-no-session` isolation flag disables the
-feature, so a suggestion check also needs a temp `CAKE_DATA_DIR`.
+`loading history`, `stopping history`, `stopping task`, `stopping session`,
+`browsing sessions`, and `exiting`; native compaction renders as timeline rows
+(`context compaction started`, `context compacted …`), not as a status label.
+
+A suggestion check needs an enabled `[suggestions]` table from an explicit
+`-config`, and `-no-session` disables suggestions. Create a temp `-config`
+with:
+
+```toml
+[suggestions]
+enabled = true
+```
+
+Pass that instead of `-no-config`, omit `-no-session`, and set
+`CAKE_DATA_DIR=$run/data` in the tmux command so the real session store is
+untouched. A ready suggestion ghost shows `Ctrl+S insert suggestion · type
+to hide` instead of `Ctrl+S send · Enter newline`.
 
 ### 4. Act
 
