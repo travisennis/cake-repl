@@ -177,7 +177,7 @@ func (m Model) finishSuggestion(msg suggestionDoneMsg) Model {
 		m.logDebug("suggestion: no-op")
 		return m
 	}
-	if doc.SessionID != msg.key.sessionID {
+	if !strings.EqualFold(doc.SessionID, msg.key.sessionID) {
 		m.logDebug("suggestion: session mismatch")
 		return m
 	}
@@ -188,7 +188,7 @@ func (m Model) finishSuggestion(msg suggestionDoneMsg) Model {
 	if !m.canSuggest() {
 		return m
 	}
-	if _, pinned := m.session.RunOptions(); pinned != msg.key.sessionID {
+	if _, pinned := m.session.RunOptions(); !strings.EqualFold(pinned, msg.key.sessionID) {
 		m.logDebug("suggestion: session pin changed")
 		return m
 	}
@@ -279,7 +279,7 @@ func normalizeSuggestion(s string) (string, bool) {
 		return "", false
 	}
 	if len(s) > maxSuggestionBytes {
-		cut := maxSuggestionBytes
+		cut := maxSuggestionBytes - len("…")
 		for cut > 0 && !utf8.RuneStart(s[cut]) {
 			cut--
 		}

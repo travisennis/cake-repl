@@ -276,7 +276,11 @@ func (m Model) resumePendingSessionWork() (Model, tea.Cmd) {
 	m, promptCmd := m.maybeStartInitialPrompt()
 	m, suggestionCmd := m.maybeStartSuggestion()
 	m, watchCmd := m.maybeStartWatchTurn()
-	return m, tea.Batch(promptCmd, suggestionCmd, watchCmd)
+	cmds := []tea.Cmd{promptCmd, suggestionCmd, watchCmd}
+	if suggestionCmd != nil {
+		cmds = append(cmds, m.spin.Tick)
+	}
+	return m, tea.Batch(cmds...)
 }
 
 func (m *Model) cancelGitCheck() {
@@ -401,9 +405,9 @@ func gitCommand(ctx context.Context, cwd string, args ...string) (childproc.Exec
 		StderrLimit:        gitCommandStderrLimit,
 	})
 	switch {
-	case res.TimedOut || errors.Is(ctx.Err(), context.DeadlineExceeded):
+	case res.TimedOut:
 		return res, errors.New("git command timed out")
-	case res.Canceled || errors.Is(ctx.Err(), context.Canceled):
+	case res.Canceled:
 		return res, errors.New("git command canceled")
 	case res.Err != nil:
 		return res, res.Err

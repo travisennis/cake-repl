@@ -133,7 +133,7 @@ func (m Model) maybeStartWatchTurn() (Model, tea.Cmd) {
 	next.watch.queue = next.watch.queue[1:]
 	if !next.runBusy() {
 		next.syncViewport()
-		return next, nil
+		return next, cmd
 	}
 	next.appendItem(ui.Item{Kind: ui.KindWatch, Text: watchNotice(event)})
 	next.syncViewport()

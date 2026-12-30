@@ -796,7 +796,7 @@ func (m *Model) layout() {
 	m.viewport.SetHeight(vpHeight)
 	if m.viewport.Width() != frameWidth {
 		m.viewport.SetWidth(frameWidth)
-		m.timelineFollowBottom = m.timelineOffset >= max(0, oldLines-vpHeight)
+		m.timelineFollowBottom = m.timelineOffset >= max(0, oldLines-oldHeight)
 		m.timeline.resize(frameWidth, m.renderTimelineItem)
 		m.syncTimelineWindow()
 		return

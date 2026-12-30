@@ -138,7 +138,7 @@ func validURL(url string) bool {
 		return false
 	}
 	for i := 0; i < len(url); i++ {
-		if url[i] < 0x20 || url[i] == 0x7f {
+		if url[i] < 0x20 || url[i] >= 0x7f {
 			return false
 		}
 	}

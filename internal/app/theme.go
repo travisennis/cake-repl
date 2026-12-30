@@ -287,10 +287,20 @@ func (m Model) finishThemeQueryTimeout(msg themeQueryTimeoutMsg) (Model, tea.Cmd
 		if resolver := m.cfg.ResolveAppearance; resolver != nil {
 			appearance, _ = resolver(ThemeAuto)
 		}
+		m.themePendingNotify = notify
 		return m.finishThemeResolved(themeResolvedMsg{
 			seq:        m.themeSeq,
 			mode:       ThemeAuto,
 			appearance: appearance,
+		})
+	}
+	if notify && m.themeMode == ThemeAuto && !m.exiting() {
+		m.themePendingNotify = true
+		return m.finishThemeResolved(themeResolvedMsg{
+			seq:        m.themeSeq,
+			mode:       ThemeAuto,
+			appearance: m.theme.Appearance,
+			background: m.themeBackground,
 		})
 	}
 	return m, nil

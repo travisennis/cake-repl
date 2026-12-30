@@ -532,7 +532,7 @@ best-effort stdout emitter. Keep it that way.
   The read-only listing and project-trust probe are not tracked. Nothing else
   in the model changes, so the conversation survives, and the engine is paused
   rather than killed. Inline mode parks the suspension on the alternate screen.
-  and [`docs/guardrails/session-and-security.md`](docs/guardrails/session-and-security.md).
+  See [`docs/guardrails/session-and-security.md`](docs/guardrails/session-and-security.md).
 
 ## Related docs
 

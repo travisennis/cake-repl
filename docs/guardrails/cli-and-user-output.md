@@ -265,7 +265,8 @@ renders it in plain text like every other surface.
   prompts do not depend on the project's persistent trust record. The probe
   never writes the trust
   record or runs `cake trust`. See
-  [cake-integration-and-stream-json.md](cake-integration-and-stream-json.md) and.
+  [cake-integration-and-stream-json.md](cake-integration-and-stream-json.md) and
+  [session-and-security.md](session-and-security.md).
 - **Output rendering.** Timeline item kinds, status line, tool-block format, and
   markdown rendering for assistant messages. User items render as a full-width
   `You` block with an amber `▌` gutter on every row; prompt text stays sanitized
@@ -580,16 +581,15 @@ renders it in plain text like every other surface.
   stopping drains, the browser, suggestions, and exiting — and turn-less exits
   emit no spurious outcome. The terminal title and `main`'s exit title reset
   stay separate and never emit a status report.
-- **Live-region repaint.** A change to the live region's visible content — a
-  timeline push, or a key that can reshape the composer — arms a whole-frame
-  repaint, scheduled at most once per 300 ms, so a screen the terminal scrolled
-  under the renderer cannot keep showing a previous frame's composer or status
-  rows. Nothing is written while the app is idle. The terminal's own width
-  measure is not knowable from the app, so a row a terminal measures wider than
+- **Live-region width margin.** The live region — viewport, composer, session
+  browser, confirmation line, and status line — renders into a frame width two
+  columns narrower than the terminal (`frameSafetyColumns` in
+  `internal/app/model.go`) so a glyph the terminal measures wider than
   `charmbracelet/x/ansi` (a text-default emoji such as U+261D is one cell to
-  x/ansi and two cells to utf8proc-based terminals) can still wrap a frame taller
-  than the screen for up to one sweep; the next repaint rewrites every row in
-  order, which is also the repair a resize performs.
+  x/ansi and two cells to utf8proc-based terminals) cannot wrap a row and leave
+  stale output behind. Nothing is written while the app is idle; there is no
+  periodic whole-frame repaint, and resize or layout changes rebuild the frame
+  from the current model through the timeline invalidation path.
 - **Inline rendering.** `-inline`  omits the alternate screen and
   renders the live region below the terminal height, so recent terminal
   history stays visible above the REPL. The timeline viewport is capped

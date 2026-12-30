@@ -77,14 +77,7 @@ func ReadTrustStatus(ctx context.Context, opts TrustOptions) (TrustStatus, error
 		DebugLog:           opts.DebugLog,
 	})
 	if res.Err != nil || res.ExitCode != 0 {
-		cause := res.Err
-		switch {
-		case res.Canceled:
-			cause = errors.New("canceled")
-		case cause == nil:
-			cause = fmt.Errorf("exit status %d", res.ExitCode)
-		}
-		msg := fmt.Sprintf("running %s trust --status: %v", opts.Bin, cause)
+		msg := fmt.Sprintf("running %s trust --status: %v", opts.Bin, outcomeCause(res.Outcome))
 		if res.Stderr != "" {
 			msg += ": " + res.Stderr
 		}

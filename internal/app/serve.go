@@ -223,6 +223,7 @@ func (m Model) startServeTurn(prompt string, opts cake.Options, record bool) (Mo
 		client, err := cake.StartServe(serveOpts)
 		if err != nil {
 			m.appendItem(ui.Item{Kind: ui.KindError, Text: err.Error()})
+			m.syncViewport()
 			return m, m.reportProgramStatus(programstatus.Error, err.Error())
 		}
 		m.serveSeq++

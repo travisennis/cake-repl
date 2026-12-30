@@ -61,14 +61,7 @@ func ListSessions(ctx context.Context, opts SessionsOptions) ([]SessionSummary, 
 		DebugLog:           opts.DebugLog,
 	})
 	if res.Err != nil || res.ExitCode != 0 {
-		cause := res.Err
-		switch {
-		case res.Canceled:
-			cause = errors.New("canceled")
-		case cause == nil:
-			cause = fmt.Errorf("exit status %d", res.ExitCode)
-		}
-		return nil, sessionsCommandError(opts.Bin, cause, res.Stderr)
+		return nil, sessionsCommandError(opts.Bin, outcomeCause(res.Outcome), res.Stderr)
 	}
 	if res.Overflowed {
 		return nil, fmt.Errorf("%s sessions list output exceeded %d bytes", opts.Bin, sessionsOutputLimit)
@@ -81,7 +74,7 @@ func ListSessions(ctx context.Context, opts SessionsOptions) ([]SessionSummary, 
 
 func LookupSession(ctx context.Context, opts SessionsOptions, sessionID string) (SessionSummary, bool, error) {
 	if ctx.Err() != nil {
-		return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), "")
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, contextCause(ctx), "")
 	}
 	if !targetedLookupDisabled(opts.Bin) {
 		summary, found, err := lookupSessionTargeted(ctx, opts, sessionID)
@@ -116,18 +109,14 @@ func lookupSessionTargeted(ctx context.Context, opts SessionsOptions, sessionID 
 		OutputLimit:        sessionsOutputLimit,
 		DebugLog:           opts.DebugLog,
 	})
-	if res.Canceled {
-		return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), res.Stderr)
+	if res.TimedOut || res.Canceled {
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, outcomeCause(res.Outcome), res.Stderr)
 	}
 	if res.Err != nil || res.ExitCode != 0 {
 		if res.Err == nil && res.ExitCode == 3 && validSessionUUID(sessionID) {
 			return SessionSummary{}, false, errTargetedLookupUnsupported
 		}
-		cause := res.Err
-		if cause == nil {
-			cause = fmt.Errorf("exit status %d", res.ExitCode)
-		}
-		return SessionSummary{}, false, sessionsCommandError(opts.Bin, cause, res.Stderr)
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, outcomeCause(res.Outcome), res.Stderr)
 	}
 	if res.Overflowed {
 		return SessionSummary{}, false, fmt.Errorf("%s sessions list output exceeded %d bytes", opts.Bin, sessionsOutputLimit)
@@ -159,7 +148,7 @@ func validSessionUUID(id string) bool {
 
 func lookupSessionLegacy(ctx context.Context, opts SessionsOptions, sessionID string) (SessionSummary, bool, error) {
 	if ctx.Err() != nil {
-		return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), "")
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, contextCause(ctx), "")
 	}
 	lookupCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -191,7 +180,7 @@ func lookupSessionLegacy(ctx context.Context, opts SessionsOptions, sessionID st
 		cmd.Reaped()
 		switch {
 		case ctx.Err() != nil:
-			return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), stderr.String())
+			return SessionSummary{}, false, sessionsCommandError(opts.Bin, contextCause(ctx), stderr.String())
 		case limited.N == 0:
 			return SessionSummary{}, false, fmt.Errorf("%s sessions list output exceeded %d bytes", opts.Bin, sessionsOutputLimit)
 		default:
@@ -200,19 +189,9 @@ func lookupSessionLegacy(ctx context.Context, opts SessionsOptions, sessionID st
 	}
 	waitErr := cmd.Wait()
 	cmd.Reaped()
-	if ctx.Err() != nil {
-		return SessionSummary{}, false, sessionsCommandError(opts.Bin, errors.New("canceled"), stderr.String())
-	}
-	outcome := childproc.Classify(cmd.Cmd, waitErr, lookupCtx.Err(), false, stderr)
+	outcome := childproc.Classify(cmd.Cmd, waitErr, ctx.Err(), ctx.Err() != nil, stderr)
 	if outcome.Err != nil || outcome.ExitCode != 0 {
-		cause := outcome.Err
-		switch {
-		case outcome.Canceled:
-			cause = errors.New("canceled")
-		case cause == nil:
-			cause = fmt.Errorf("exit status %d", outcome.ExitCode)
-		}
-		return SessionSummary{}, false, sessionsCommandError(opts.Bin, cause, stderr.String())
+		return SessionSummary{}, false, sessionsCommandError(opts.Bin, outcomeCause(outcome), stderr.String())
 	}
 	return SessionSummary{}, false, nil
 }
@@ -223,6 +202,26 @@ func sessionsCommandError(bin string, cause error, stderr string) error {
 		msg += ": " + stderr
 	}
 	return errors.New(msg)
+}
+
+func outcomeCause(outcome childproc.Outcome) error {
+	switch {
+	case outcome.TimedOut:
+		return errors.New("timed out")
+	case outcome.Canceled:
+		return errors.New("canceled")
+	case outcome.Err != nil:
+		return outcome.Err
+	default:
+		return fmt.Errorf("exit status %d", outcome.ExitCode)
+	}
+}
+
+func contextCause(ctx context.Context) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return errors.New("timed out")
+	}
+	return errors.New("canceled")
 }
 
 func decodeSessions(raw []byte) ([]SessionSummary, error) {

@@ -81,7 +81,7 @@ func ParseCommand(input string) (cmd Command, ok bool, err error) {
 				}
 				return Command{}, true, fmt.Errorf("usage: /session [copy]")
 			case CmdModel, CmdProfile:
-				arg, valid := parseTurnSelectionArg(strings.TrimSpace(trimmed[len(name):]))
+				arg, valid := parseTurnSelectionArg(strings.TrimSpace(trimmed[len(fields[0]):]))
 				if !valid {
 					return Command{}, true, fmt.Errorf("usage: %s [<name>|default]", name)
 				}

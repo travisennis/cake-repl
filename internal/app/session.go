@@ -1,6 +1,10 @@
 package app
 
-import "github.com/travisennis/cake-repl/internal/cake"
+import (
+	"strings"
+
+	"github.com/travisennis/cake-repl/internal/cake"
+)
 
 type sessionState struct {
 	generation   sessionGeneration
@@ -114,8 +118,12 @@ func (s *sessionState) OnServeReady(id string) {
 }
 
 func (s *sessionState) OnTaskStart(e cake.TaskStart) {
-	s.announce(e.SessionID)
-	s.TaskID = e.TaskID
+	if e.SessionID != "" {
+		s.announce(e.SessionID)
+	}
+	if e.TaskID != "" {
+		s.TaskID = e.TaskID
+	}
 }
 
 func (s *sessionState) announce(id string) {
@@ -180,18 +188,19 @@ func (s *sessionState) UseResume(id string) {
 	if id == "" {
 		return
 	}
-	if s.NextMode != cake.RunResume || s.ResumeID != id {
-		s.generation++
-		s.SessionID = ""
-		s.TaskID = ""
-		s.AnnouncedID = ""
-		s.Model = ""
-		s.Profile = ""
-		s.ProfileKnown = false
-		s.RestoreKnown = false
-		s.Creation = nil
-		s.Context = nil
+	if s.NextMode == cake.RunResume && strings.EqualFold(s.ResumeID, id) {
+		return
 	}
+	s.generation++
+	s.SessionID = ""
+	s.TaskID = ""
+	s.AnnouncedID = ""
+	s.Model = ""
+	s.Profile = ""
+	s.ProfileKnown = false
+	s.RestoreKnown = false
+	s.Creation = nil
+	s.Context = nil
 	s.NextMode = cake.RunResume
 	s.ResumeID = id
 }

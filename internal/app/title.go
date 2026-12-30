@@ -98,6 +98,9 @@ func (m *Model) seedSessionTitle(id, title, source string) {
 }
 
 func (m *Model) startSessionTitleLookup() tea.Cmd {
+	if m.exiting() {
+		return nil
+	}
 	if m.title.done != nil {
 		m.cancelSessionTitle()
 	}
@@ -129,6 +132,9 @@ func (m *Model) startSessionTitleLookup() tea.Cmd {
 }
 
 func (m *Model) syncSessionTitle(force bool) tea.Cmd {
+	if m.exiting() {
+		return nil
+	}
 	id := m.titleSessionID()
 	if id == "" {
 		if m.title.sessionID != "" || m.title.value != "" || m.title.done != nil || m.title.polling {
@@ -147,6 +153,9 @@ func (m *Model) syncSessionTitle(force bool) tea.Cmd {
 }
 
 func (m *Model) startFreshSessionTitlePolling() tea.Cmd {
+	if m.exiting() {
+		return nil
+	}
 	if m.session.Creation == nil || m.cfg.NoSession {
 		return nil
 	}
@@ -168,6 +177,9 @@ func (m *Model) startFreshSessionTitlePolling() tea.Cmd {
 }
 
 func (m *Model) syncSessionTitleAfterTurn() tea.Cmd {
+	if m.exiting() {
+		return nil
+	}
 	if m.title.polling && sessionTitleGenerating(m.title.state) {
 		return nil
 	}
@@ -240,29 +252,29 @@ func (m *Model) applySessionTitle(msg sessionTitleMsg) tea.Cmd {
 		return nil
 	}
 	if msg.found && state != "" {
-		if !sessionTitleGenerating(state) && usable {
-			m.title.postTurn = true
+		if !sessionTitleGenerating(state) {
+			if usable {
+				m.title.postTurn = true
+			}
 			m.stopSessionTitlePolling()
 			return nil
 		}
-		if sessionTitleGenerating(state) {
-			m.title.polling = true
-			m.title.pollUntil = time.Time{}
-		}
+		m.title.polling = true
+		m.title.pollUntil = time.Time{}
 	}
 	if state == "" && !m.title.pollUntil.IsZero() && time.Now().After(m.title.pollUntil) {
 		m.stopSessionTitlePolling()
 		return nil
 	}
 	if !usable {
-		return m.scheduleSessionTitleRetry()
+		return m.scheduleSessionTitleRetry(sessionTitleGenerating(state))
 	}
 	m.title.unready = 0
 	return m.scheduleSessionTitlePoll(sessionTitlePollInterval)
 }
 
-func (m *Model) scheduleSessionTitleRetry() tea.Cmd {
-	if m.title.unready >= sessionTitleRetryLimit {
+func (m *Model) scheduleSessionTitleRetry(generating bool) tea.Cmd {
+	if !generating && m.title.pollUntil.IsZero() && m.title.unready >= sessionTitleRetryLimit {
 		m.stopSessionTitlePolling()
 		return nil
 	}

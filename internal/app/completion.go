@@ -6,11 +6,12 @@ func completeSlash(input string, knownSessions []string) (matches []string, ok b
 	if !strings.HasPrefix(input, "/") {
 		return nil, false
 	}
+	lower := strings.ToLower(input)
 
-	if strings.HasPrefix(input, "/resume ") {
-		partial := strings.TrimPrefix(input, "/resume ")
+	if strings.HasPrefix(lower, "/resume ") {
+		partial := strings.TrimPrefix(lower, "/resume ")
 		for _, s := range knownSessions {
-			if partial != "" && !strings.HasPrefix(s, partial) {
+			if partial != "" && !strings.HasPrefix(strings.ToLower(s), partial) {
 				continue
 			}
 			matches = appendUnique(matches, "/resume "+s)
@@ -22,7 +23,7 @@ func completeSlash(input string, knownSessions []string) (matches []string, ok b
 	}
 
 	for _, entry := range commandTable {
-		if strings.HasPrefix(entry.name, input) {
+		if strings.HasPrefix(entry.name, lower) {
 			matches = append(matches, entry.name)
 		}
 	}

@@ -1018,6 +1018,7 @@ func (m Model) startRunCmd(prompt string, opts cake.Options, record bool) (Model
 	run, err := cake.Start(opts)
 	if err != nil {
 		m.appendItem(ui.Item{Kind: ui.KindError, Text: err.Error()})
+		m.syncViewport()
 		return m, m.reportProgramStatus(programstatus.Error, err.Error())
 	}
 	if opts.Mode == cake.RunFresh {
@@ -1283,10 +1284,9 @@ func (m *Model) applyRestoredProjectHelpers(cwd string) {
 		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "project config: " + err.Error()})
 		return
 	}
-	if m.cfg.NoSession {
-		return
+	if !m.cfg.NoSession {
+		m.cfg.Suggestions.Enabled = helpers.SuggestionsEnabled
 	}
-	m.cfg.Suggestions.Enabled = helpers.SuggestionsEnabled
 	m.cfg.Watch.Enabled = helpers.WatchEnabled
 	if !m.cfg.Watch.Enabled {
 		m.watch.queue = nil
@@ -1450,8 +1450,8 @@ func (m Model) sessionInfo() string {
 	if model := m.displayModel(); model != "" {
 		lines = append(lines, "model:    "+model)
 	}
-	if m.turn.Profile != "" {
-		lines = append(lines, "profile:  "+m.turn.Profile)
+	if profile := m.effectiveProfile(); profile != "" {
+		lines = append(lines, "profile:  "+profile)
 	}
 	if m.cfg.Tools != "" {
 		lines = append(lines, "tools:    "+m.cfg.Tools)
