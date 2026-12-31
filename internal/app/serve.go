@@ -138,10 +138,14 @@ func serveOptionsFrom(opts cake.Options) cake.ServeOptions {
 	}
 }
 
+func serveModelCompatible(owner cake.ServeOptions, want string) bool {
+	return owner.Model == want || (owner.Mode == cake.RunFresh && want == "")
+}
+
 func serveInputsCompatible(owner, want cake.ServeOptions) bool {
 	return owner.Bin == want.Bin &&
 		owner.Cwd == want.Cwd &&
-		owner.Model == want.Model &&
+		serveModelCompatible(owner, want.Model) &&
 		owner.Profile == want.Profile &&
 		owner.Tools == want.Tools &&
 		owner.NoTools == want.NoTools &&
@@ -465,14 +469,26 @@ func (m *Model) handleServeReady(serve *serveState, e cake.ServeReady) tea.Cmd {
 		cwdRestored = true
 	}
 	trustCmd := m.startDeferredTrustProbe()
+	watchCmd := m.ensureWatchTick()
 	withTrust := func(cmd tea.Cmd) tea.Cmd {
-		if trustCmd == nil {
-			return cmd
+		cmds := make([]tea.Cmd, 0, 3)
+		if trustCmd != nil {
+			cmds = append(cmds, trustCmd)
 		}
-		if cmd == nil {
-			return trustCmd
+		if watchCmd != nil {
+			cmds = append(cmds, watchCmd)
 		}
-		return tea.Batch(trustCmd, cmd)
+		if cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		switch len(cmds) {
+		case 0:
+			return nil
+		case 1:
+			return cmds[0]
+		default:
+			return tea.Batch(cmds...)
+		}
 	}
 
 	serve.ready = true
@@ -613,20 +629,22 @@ func (m *Model) handleServeError(serve *serveState, e cake.ServeError) tea.Cmd {
 			*m = next
 			return cmd
 		}
+		if !e.Fatal {
+			turn.errorText = text
+			m.logDebug("serve nonfatal error: " + text)
+			return nil
+		}
 		if !turn.taskStarted {
 			turn.errorText = text
-			if e.Fatal {
-				m.retireServe()
-				next, cmd := m.settleServeTurn(turn, serveTurnResult{
-					outcome:       outcomeFailure,
-					failureText:   text,
-					statusState:   programstatus.Error,
-					statusMessage: "cake serve failed",
-				})
-				*m = next
-				return cmd
-			}
-			return nil
+			m.retireServe()
+			next, cmd := m.settleServeTurn(turn, serveTurnResult{
+				outcome:       outcomeFailure,
+				failureText:   text,
+				statusState:   programstatus.Error,
+				statusMessage: "cake serve failed",
+			})
+			*m = next
+			return cmd
 		}
 	}
 	if e.Fatal {
@@ -647,6 +665,13 @@ func (m *Model) handleServeError(serve *serveState, e cake.ServeError) tea.Cmd {
 		m.appendItem(ui.Item{Kind: ui.KindError, Text: text})
 		m.retireServe()
 		return nil
+	}
+	if turn != nil && !turn.settled && (turn.accepted || turn.taskStarted) {
+		if e.PromptID == "" || e.PromptID == turn.promptID {
+			turn.errorText = text
+			m.logDebug("serve nonfatal error: " + text)
+			return nil
+		}
 	}
 	if turn != nil && !turn.settled && e.PromptID == "" {
 		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: text})

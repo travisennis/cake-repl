@@ -56,9 +56,6 @@ func Execute(opts ExecuteOptions) Execution {
 
 	err := cmd.Run()
 	cmd.Reaped()
-	if ctx.Err() != nil {
-		canceled.Store(true)
-	}
 	outcome := Classify(cmd.Cmd, err, ctx.Err(), canceled.Load(), stderr)
 	return Execution{
 		Stdout:     stdout.Bytes(),

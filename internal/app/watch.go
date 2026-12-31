@@ -20,8 +20,9 @@ const (
 type watchTickMsg struct{}
 
 type watchState struct {
-	tracker *pathwatch.Tracker
-	queue   []pathwatch.Event
+	tracker   *pathwatch.Tracker
+	queue     []pathwatch.Event
+	tickArmed bool
 }
 
 func newWatchState(cfg WatchConfig) watchState {
@@ -76,15 +77,25 @@ func (m Model) watchSessionID() string {
 }
 
 func (m Model) handleWatchTick() (Model, tea.Cmd) {
+	m.watch.tickArmed = false
 	next, cmd := m.scanWatches()
 	if !next.watchEnabled() || next.exiting() {
 		return next, cmd
 	}
+	next.watch.tickArmed = true
 	cmds := []tea.Cmd{watchTickCmd(next.cfg.Watch.Interval)}
 	if cmd != nil {
 		cmds = append(cmds, cmd)
 	}
 	return next, tea.Batch(cmds...)
+}
+
+func (m *Model) ensureWatchTick() tea.Cmd {
+	if !m.watchEnabled() || m.exiting() || m.watch.tickArmed {
+		return nil
+	}
+	m.watch.tickArmed = true
+	return watchTickCmd(m.cfg.Watch.Interval)
 }
 
 func (m Model) scanWatches() (Model, tea.Cmd) {

@@ -275,6 +275,9 @@ func New(cfg Config) Model {
 		pendingPrompt: cfg.InitialPrompt,
 	}
 	m.watch.prime(m.watchSessionID(), m.cfg.Cwd)
+	if m.watchEnabled() {
+		m.watch.tickArmed = true
+	}
 	if cfg.HydrateID != "" {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})

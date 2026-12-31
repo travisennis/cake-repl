@@ -1130,7 +1130,11 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 	case cake.TaskStart:
 		m.endAssistantStream()
 		if !displayOnly {
-			m.session.OnTaskStart(e)
+			if replay {
+				m.session.HydrateTaskStart(e)
+			} else {
+				m.session.OnTaskStart(e)
+			}
 			m.session.OnModel(e.ModelConfig, e.Model)
 		}
 		if replay {
@@ -1278,17 +1282,24 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 	case cake.TaskComplete:
 		m.endAssistantStream()
 		if !displayOnly {
-			m.session.OnTaskComplete(e)
+			if replay {
+				m.session.HydrateTaskComplete(e)
+			} else {
+				m.session.OnTaskComplete(e)
+			}
 			m.session.OnModel(e.ModelConfig, e.Model)
 		}
 		m.sawComplete = true
-		if e.IsError {
+		switch {
+		case e.Subtype == "interrupted":
+			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "canceled"})
+		case e.IsError:
 			text := "task failed"
 			if e.Error != "" {
 				text += ": " + e.Error
 			}
 			m.appendItem(ui.Item{Kind: ui.KindError, Text: text})
-		} else {
+		default:
 			m.appendItem(ui.Item{Kind: ui.KindComplete, Text: "Done in " + humanDuration(e.DurationMS)})
 		}
 
@@ -1309,7 +1320,12 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 		if replay {
 			m.replay.warned = true
 		}
-		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "malformed stream line: " + e.Line})
+		if e.Err != nil {
+			m.logDebug("malformed stream line: " + e.Err.Error())
+		} else {
+			m.logDebug("malformed stream line")
+		}
+		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "malformed stream line"})
 
 	case cake.Unknown:
 		m.logDebug("unknown event type: " + e.Type)
@@ -1325,16 +1341,25 @@ func (m *Model) applyRestoredProjectHelpers(cwd string) {
 	if err != nil {
 		m.cfg.Suggestions.Enabled = false
 		m.cfg.Watch.Enabled = false
+		m.clearSuggestion()
 		m.watch.queue = nil
+		m.watch.tracker = nil
 		m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "project config: " + err.Error()})
 		return
 	}
 	if !m.cfg.NoSession {
 		m.cfg.Suggestions.Enabled = helpers.SuggestionsEnabled
 	}
+	if !m.cfg.Suggestions.Enabled {
+		m.clearSuggestion()
+	}
 	m.cfg.Watch.Enabled = helpers.WatchEnabled
 	if !m.cfg.Watch.Enabled {
 		m.watch.queue = nil
+		m.watch.tracker = nil
+	} else if m.watch.tracker == nil {
+		m.watch = newWatchState(m.cfg.Watch)
+		m.watch.prime(m.watchSessionID(), cwd)
 	}
 }
 
@@ -1377,9 +1402,11 @@ func (m Model) finishRunKey(key operationKey, res cake.Result) (tea.Model, tea.C
 	}
 
 	m.finishPendingTools()
+	interrupted := m.sawComplete && m.session.LastComplete != nil &&
+		m.session.LastComplete.Subtype == "interrupted"
 	if m.native.pending {
 		text := "context compaction incomplete"
-		if res.Canceled {
+		if interrupted || res.Canceled {
 			text = "context compaction canceled"
 		}
 		m.settleNativeCompaction(text)
@@ -1389,6 +1416,9 @@ func (m Model) finishRunKey(key operationKey, res cake.Result) (tea.Model, tea.C
 	statusState := programstatus.Done
 	statusMessage := ""
 	switch {
+	case interrupted:
+		result = outcomeCanceled
+		statusState = programstatus.Idle
 	case res.Canceled:
 		result = outcomeCanceled
 		statusState = programstatus.Idle
@@ -1503,7 +1533,10 @@ func (m Model) sessionInfo() string {
 	}
 	if c := m.session.LastComplete; c != nil {
 		outcome := "success"
-		if c.IsError {
+		switch {
+		case c.Subtype == "interrupted":
+			outcome = "canceled"
+		case c.IsError:
 			outcome = "error"
 		}
 		lines = append(lines, "last:     "+outcome+" · "+completionSummary(*c))

@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/travisennis/cake-repl/internal/childproc"
@@ -152,9 +153,14 @@ func lookupSessionLegacy(ctx context.Context, opts SessionsOptions, sessionID st
 	}
 	lookupCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var canceled atomic.Bool
 	cmd := childproc.NewCommand(lookupCtx, opts.Bin, []string{"sessions", "list", "--json"}, opts.Cwd, childproc.CommandOptions{
 		ImmediateGroupKill: true,
-		DebugLog:           opts.DebugLog,
+		OnCancel: func() bool {
+			canceled.Store(true)
+			return true
+		},
+		DebugLog: opts.DebugLog,
 	})
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -189,7 +195,7 @@ func lookupSessionLegacy(ctx context.Context, opts SessionsOptions, sessionID st
 	}
 	waitErr := cmd.Wait()
 	cmd.Reaped()
-	outcome := childproc.Classify(cmd.Cmd, waitErr, ctx.Err(), ctx.Err() != nil, stderr)
+	outcome := childproc.Classify(cmd.Cmd, waitErr, ctx.Err(), canceled.Load(), stderr)
 	if outcome.Err != nil || outcome.ExitCode != 0 {
 		return SessionSummary{}, false, sessionsCommandError(opts.Bin, outcomeCause(outcome), stderr.String())
 	}

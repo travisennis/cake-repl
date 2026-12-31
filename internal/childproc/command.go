@@ -54,7 +54,16 @@ func NewCommand(ctx context.Context, bin string, args []string, cwd string, opts
 			return errors.New("process has not started")
 		}
 		if opts.ImmediateGroupKill {
-			return ignoreGone(killGroup(cmd.Process.Pid))
+			if err := killGroup(cmd.Process.Pid); err != nil {
+				if ProcessGone(err) {
+					return nil
+				}
+				return err
+			}
+			if opts.OnCancel != nil {
+				opts.OnCancel()
+			}
+			return nil
 		}
 		if err := signalTerm(cmd.Process); err != nil {
 			return err
@@ -92,11 +101,4 @@ func (c *Command) Reaped() {
 
 func ProcessGone(err error) bool {
 	return processGone(err)
-}
-
-func ignoreGone(err error) error {
-	if ProcessGone(err) {
-		return nil
-	}
-	return err
 }

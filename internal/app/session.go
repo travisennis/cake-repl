@@ -126,6 +126,20 @@ func (s *sessionState) OnTaskStart(e cake.TaskStart) {
 	}
 }
 
+func (s *sessionState) HydrateTaskStart(e cake.TaskStart) {
+	if e.SessionID != "" {
+		s.SessionID = e.SessionID
+	}
+	if e.TaskID != "" {
+		s.TaskID = e.TaskID
+	}
+}
+
+func (s *sessionState) HydrateTaskComplete(e cake.TaskComplete) {
+	s.HydrateTaskStart(cake.TaskStart{SessionID: e.SessionID, TaskID: e.TaskID})
+	s.LastComplete = &e
+}
+
 func (s *sessionState) announce(id string) {
 	s.SessionID = id
 	s.AnnouncedID = id

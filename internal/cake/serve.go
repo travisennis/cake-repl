@@ -100,6 +100,9 @@ func ParseServeLine(line []byte) (Event, error) {
 	if err != nil {
 		return nil, fmt.Errorf("malformed serve line: %w", err)
 	}
+	if typ == "" {
+		return nil, fmt.Errorf("malformed serve line: missing type")
+	}
 	switch typ {
 	case "ready":
 		return decodeJSONEvent[ServeReady](trimmed, typ, "malformed serve line", "frame")
@@ -385,7 +388,7 @@ func StartServe(opts ServeOptions) (*Serve, error) {
 				writeDebugStreamLine(opts.DebugLog, "serve stdout", line)
 				ev, parseErr := ParseServeLine(line)
 				if parseErr != nil {
-					sendEvent(ParseError{Line: snippet(string(line), 200), Err: parseErr})
+					sendEvent(ParseError{Err: parseErr})
 				} else if ev != nil {
 					sendEvent(ev)
 				}

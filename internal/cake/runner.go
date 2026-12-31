@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"github.com/travisennis/cake-repl/internal/childproc"
 )
@@ -153,8 +152,7 @@ func (r Result) ContextMismatch() bool {
 }
 
 type ParseError struct {
-	Line string
-	Err  error
+	Err error
 }
 
 func (e ParseError) EventType() string { return "parse_error" }
@@ -297,7 +295,7 @@ func start(parent context.Context, opts Options) (*Run, error) {
 				writeDebugStreamLine(opts.DebugLog, "stdout", line)
 				ev, parseErr := ParseLine(line)
 				if parseErr != nil {
-					sendEvent(ParseError{Line: snippet(string(line), 200), Err: parseErr})
+					sendEvent(ParseError{Err: parseErr})
 				} else if ev != nil {
 					sendEvent(ev)
 				}
@@ -341,15 +339,4 @@ func writeDebugStreamLine(w io.Writer, label string, line []byte) {
 	if line[len(line)-1] != '\n' {
 		fmt.Fprintln(w)
 	}
-}
-
-func snippet(s string, n int) string {
-	s = strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
-	if len(s) <= n {
-		return s
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n] + "…"
 }

@@ -27,6 +27,9 @@ func ParseLine(line []byte) (Event, error) {
 	if err != nil {
 		return nil, fmt.Errorf("malformed stream line: %w", err)
 	}
+	if typ == "" {
+		return nil, fmt.Errorf("malformed stream line: missing type")
+	}
 	ev, err := decodeStreamEvent(trimmed, typ, "malformed stream line")
 	if err != nil || ev != nil {
 		return ev, err

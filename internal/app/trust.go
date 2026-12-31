@@ -155,10 +155,7 @@ func trustChangeSummary(status cake.TrustStatus) string {
 			index[change.Path] = idx
 			groups = append(groups, trustChangeGroup{path: change.Path, seen: map[string]bool{}})
 		}
-		detail := change.Change
-		if strings.TrimSpace(detail) == "" {
-			detail = ""
-		}
+		detail := strings.TrimSpace(change.Change)
 		if detail == "" || groups[idx].seen[detail] {
 			continue
 		}

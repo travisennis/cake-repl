@@ -338,12 +338,10 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, profile colorpro
 		return app.Config{}, validateErr
 	}
 	interval := time.Second
-	if watchCfg.Enabled {
-		var err error
-		interval, err = watchCfg.IntervalDuration()
-		if err != nil {
-			return app.Config{}, err
-		}
+	if d, err := watchCfg.IntervalDuration(); err == nil {
+		interval = d
+	} else if watchCfg.Enabled {
+		return app.Config{}, err
 	}
 	sources := make([]app.WatchSource, 0, len(watchCfg.Sources))
 	for _, source := range watchCfg.Sources {

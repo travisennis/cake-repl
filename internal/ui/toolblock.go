@@ -276,26 +276,60 @@ func wrapToolArgs(s string, contentWidth, indent int) string {
 }
 
 func renderToolHeader(th Theme, name, summary string, width int) string {
-	prefix := th.ToolHeader.Render("  "+name) + "  "
-	prefixWidth := lipgloss.Width(prefix)
-	contIndent := prefixWidth
-	if contIndent > width-1 {
-		contIndent = width - 1
-		if contIndent < 0 {
-			contIndent = 0
+	if width < 1 {
+		width = 1
+	}
+	indent := "  "
+	if width <= lipgloss.Width(indent) {
+		indent = ""
+	}
+	bodyWidth := width - lipgloss.Width(indent)
+	if bodyWidth < 1 {
+		bodyWidth = 1
+	}
+	firstLine := strings.TrimSpace(firstLineOnly(summary))
+	header := indent + name
+	headerWidth := lipgloss.Width(header)
+	if !strings.Contains(name, "\n") && headerWidth <= width {
+		if firstLine == "" {
+			if strings.TrimSpace(name) == "" {
+				return ""
+			}
+			return th.ToolHeader.Render(header)
+		}
+		if argColumn := headerWidth + 2; argColumn < width {
+			if wrapped := wrapToolArgs(firstLine, width-argColumn, argColumn); wrapped != "" {
+				lines := strings.Split(wrapped, "\n")
+				lines[0] = th.ToolHeader.Render(header) + "  " + th.ToolArgs.Render(lines[0])
+				for i := 1; i < len(lines); i++ {
+					lines[i] = th.ToolArgs.Render(lines[i])
+				}
+				return strings.Join(lines, "\n")
+			}
+		}
+		lines := []string{th.ToolHeader.Render(header)}
+		for _, line := range strings.Split(wrapToolArgs(firstLine, bodyWidth, 0), "\n") {
+			if line != "" {
+				lines = append(lines, indent+th.ToolArgs.Render(line))
+			}
+		}
+		return strings.Join(lines, "\n")
+	}
+	var lines []string
+	for _, part := range strings.Split(name, "\n") {
+		for _, segment := range strings.Split(ansi.Hardwrap(part, bodyWidth, false), "\n") {
+			if segment = strings.TrimRight(segment, " "); segment != "" {
+				lines = append(lines, th.ToolHeader.Render(indent+segment))
+			}
 		}
 	}
-	avail := width - contIndent
-	if avail < 1 {
-		avail = 1
+	if firstLine != "" {
+		for _, line := range strings.Split(wrapToolArgs(firstLine, bodyWidth, 0), "\n") {
+			if line != "" {
+				lines = append(lines, indent+th.ToolArgs.Render(line))
+			}
+		}
 	}
-	firstLine := firstLineOnly(summary)
-	wrapped := wrapToolArgs(firstLine, avail, contIndent)
-	lines := strings.Split(wrapped, "\n")
-	for i := range lines {
-		lines[i] = th.ToolArgs.Render(lines[i])
-	}
-	lines[0] = prefix + lines[0]
 	return strings.Join(lines, "\n")
 }
 

@@ -198,6 +198,9 @@ func (m Model) handleReplayEvents(msg replayEventsMsg) (tea.Model, tea.Cmd) {
 		m.syncViewport()
 	}
 	cmd := waitForReplay(m.replay.run, msg.key)
+	if watchCmd := m.ensureWatchTick(); watchCmd != nil {
+		cmd = tea.Batch(cmd, watchCmd)
+	}
 	if cwdRestored {
 		if trustCmd := m.startDeferredTrustProbe(); trustCmd != nil {
 			cmd = tea.Batch(cmd, trustCmd)
@@ -236,7 +239,7 @@ func (m Model) finishReplay(msg replayDoneMsg) (tea.Model, tea.Cmd) {
 	}
 	hydratedCompletion := !msg.res.Canceled && msg.res.Err == nil && msg.res.ExitCode == 0 &&
 		!m.replay.warned && m.sawComplete && m.session.LastComplete != nil &&
-		!m.session.LastComplete.IsError
+		!m.session.LastComplete.IsError && m.session.LastComplete.Subtype != "interrupted"
 	if hydratedCompletion {
 		m.suggestion.hydrated = true
 	}
