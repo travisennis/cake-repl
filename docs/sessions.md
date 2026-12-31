@@ -510,7 +510,7 @@ with `[sessions] generate_titles = true`. The footer's leftmost field shows
 
 ### Program status
 
-On a terminal, cake-repl reports its turn state with the [Program Status
+On a terminal, cake-repl reports its state with the [Program Status
 Protocol](https://www.superlogical.com/rex/docs/build/program-status) (OSC 7501,
 revision 0.4), as a root record with `app=cake-repl` on every report and no
 `id`, `title`, or `progress`:
@@ -523,16 +523,21 @@ revision 0.4), as a root record with `app=cake-repl` on every report and no
 - `error` when the turn settles as a failure. Its `msg` is the short generated
   reason the REPL shows (for example `cake exited with code 2`), never stream,
   prompt, tool, or captured stderr content.
+- `blocked` with `kind=question` while the branch-switch confirmation is open,
+  with the generated question as `msg`. Answering it reports `idle`, or
+  `working` if a turn is still active; a following turn replaces that with its
+  own state.
 
 History hydration, stopping drains, the session browser, suggestions, and exit
 are not turn outcomes and emit no `done` or `error`; a turn-less exit emits no
-extra report. cake-repl sends no `blocked`, `clear`, or `progress` report and
-does no feature-detection query. Reports are best-effort, need no setting, and
-are written only to stdout when stdout is a terminal: redirected output,
-session records, stream-json events, and rendered timeline or status UI never
-carry them. `msg` values are collapsed to single spaces, trimmed, shortened on
-a UTF-8 boundary to the protocol's 2048-byte decoded limit, and base64-encoded;
-empty messages are omitted. The terminal title is independent and unchanged.
+extra report. cake-repl sends no `clear` or `progress` report, no `permission`
+or `auth` kind, and no feature-detection query. Reports are best-effort, need
+no setting, and are written only to stdout when stdout is a terminal:
+redirected output, session records, stream-json events, and rendered timeline
+or status UI never carry them. `msg` values are generated text only, collapsed to single spaces,
+trimmed, shortened on a UTF-8 boundary to the protocol's 2048-byte decoded
+limit, and base64-encoded; empty messages are omitted. The terminal title is
+independent and unchanged.
 
 Rex 1.0.1 and the Herdr app (Herdr.app using herdr-core) consume these records
 natively and expose the root `app=cake-repl` status. The standalone `herdr` TUI

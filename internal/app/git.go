@@ -133,7 +133,7 @@ func (m Model) handleGitChecked(msg gitCheckedMsg) (tea.Model, tea.Cmd) {
 		branch:   msg.check.Branch,
 		detached: msg.check.Detached,
 	}
-	return m, nil
+	return m, m.reportBlockedQuestion(m.gitConfirm.question())
 }
 
 func (m Model) handleGitConfirmKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -141,16 +141,23 @@ func (m Model) handleGitConfirmKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "y":
 		confirm := m.gitConfirm
 		m.gitConfirm = gitConfirmState{}
+		statusCmd := m.reportQuestionAnswered()
 		if !sameDirectory(confirm.cwd, m.cfg.Cwd) {
-			return m.requestNewSession()
+			next, cmd := m.requestNewSession()
+			return next, batchWithStatus(statusCmd, cmd)
 		}
-		return m.startMasterSwitch()
+		next, cmd := m.startMasterSwitch()
+		return next, batchWithStatus(statusCmd, cmd)
 	case "n":
 		m.gitConfirm = gitConfirmState{}
-		return m.finishNewSession("")
+		statusCmd := m.reportQuestionAnswered()
+		next, cmd := m.finishNewSession("")
+		return next, batchWithStatus(statusCmd, cmd)
 	case "esc":
 		m.gitConfirm = gitConfirmState{}
-		return m.resumePendingSessionWork()
+		statusCmd := m.reportQuestionAnswered()
+		next, cmd := m.resumePendingSessionWork()
+		return next, batchWithStatus(statusCmd, cmd)
 	}
 	return m, nil
 }

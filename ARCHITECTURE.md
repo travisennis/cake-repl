@@ -414,9 +414,10 @@ best-effort stdout emitter. Keep it that way.
   timeline row through the timeline invalidation path, preserving the composer
   and viewport. `-no-color` remains neutral and styling-free.
 - **Program status is model-owned and out-of-band.** The model owns the current
-  OSC 7501 state and a monotonic sequence; `internal/programstatus` owns record
-  syntax, `msg` normalization, base64 encoding, the stdout TTY gate, and
-  best-effort ordered writes. Reports are cursor-neutral, never enter the
+  OSC 7501 state and a monotonic sequence, including the `blocked:kind=question`
+  record while the branch-switch confirmation is open; `internal/programstatus`
+  owns record syntax, `msg` normalization, base64 encoding, the stdout TTY gate,
+  and best-effort ordered writes. Reports are cursor-neutral, never enter the
   timeline, status line, session records, stream-json, or redirected output,
   and the emitter's sequence check drops a stale transition so an older write
   cannot replace a newer state. The terminal title remains a separate surface.

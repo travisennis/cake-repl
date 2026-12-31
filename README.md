@@ -102,8 +102,10 @@ terminal colors when selected and re-detects on resume).
 read-only session listing; older builds warn and stay usable. `/sessions`
 browses this directory's sessions. On a terminal, cake-repl emits OSC 7501
 Program Status Protocol (revision 0.4) root records (`app=cake-repl`) for
-`idle` (startup and user cancel), `working`, `done`, and `error` (generated
-sink-safe messages only), best-effort and only when stdout is a terminal;
+`idle` (startup and user cancel), `working`, `done`, `error` (generated
+sink-safe messages only), and `blocked` with `kind=question` while the
+branch-switch confirmation waits (generated question text), best-effort and
+only when stdout is a terminal;
 redirected output and rendered UI never carry the sequence. Terminals that
 ignore it discard it. Terminal markers, program status, and suspend recovery:
 [sessions](docs/sessions.md#terminal-and-lifecycle).

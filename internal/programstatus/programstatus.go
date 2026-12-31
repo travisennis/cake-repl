@@ -16,7 +16,12 @@ const (
 	Working State = "working"
 	Done    State = "done"
 	Error   State = "error"
+	Blocked State = "blocked"
 )
+
+type Kind string
+
+const Question Kind = "question"
 
 const (
 	appName         = "cake-repl"
@@ -35,7 +40,7 @@ func NewEmitter(out io.Writer, isTerminal func() bool) *Emitter {
 	return &Emitter{out: out, isTerminal: isTerminal}
 }
 
-func (e *Emitter) Emit(seq uint64, state State, message string) {
+func (e *Emitter) Emit(seq uint64, state State, kind Kind, message string) {
 	if e == nil || e.out == nil {
 		return
 	}
@@ -48,13 +53,17 @@ func (e *Emitter) Emit(seq uint64, state State, message string) {
 	if e.isTerminal == nil || !e.isTerminal() {
 		return
 	}
-	_, _ = io.WriteString(e.out, formatRecord(state, message))
+	_, _ = io.WriteString(e.out, formatRecord(state, kind, message))
 }
 
-func formatRecord(state State, message string) string {
+func formatRecord(state State, kind Kind, message string) string {
 	var record strings.Builder
 	record.WriteString("\x1b]7501;state=")
 	record.WriteString(string(state))
+	if state == Blocked && kind != "" {
+		record.WriteString(":kind=")
+		record.WriteString(string(kind))
+	}
 	record.WriteString(":app=")
 	record.WriteString(appName)
 	if normalized := normalizeMessage(message); normalized != "" {

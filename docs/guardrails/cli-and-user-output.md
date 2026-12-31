@@ -602,24 +602,29 @@ renders it in plain text like every other surface.
   normally. `-no-color` keeps all of these readable.
 - **Terminal status reports.** On a terminal, cake-repl emits OSC 7501
   Program Status Protocol revision 0.4 root records with `app=cake-repl` on
-  every report, no `id`, `state` first, and `ESC \` termination: `idle` once at
-  startup and immediately on user cancel (draining stays `idle`), `working`
-  when a live turn starts and throughout internal retries, `done` after a
-  settled successful turn, and `error` after a settled failure with a generated
-  `msg`. There is no `blocked`, `clear`, `progress`, `title`, or feature
-  detection query. `msg` is generated text only, never raw prompt, assistant,
-  tool, stream, or captured stderr content; control characters and whitespace
-  runs collapse to one space, the ends are trimmed, text is shortened on a
-  UTF-8 boundary to 2048 decoded bytes, standard-base64 encoded as one line,
-  and omitted when empty. Reports need no flag or config, are best-effort, and
+  every report, no `id`, `state` first, `kind=question` paired with `blocked`,
+  and `ESC \` termination: `idle` once at startup and immediately on user
+  cancel or when a branch-switch confirmation is answered with no turn active
+  (draining stays `idle`), `working` when a live turn starts and throughout
+  internal retries or when a branch-switch confirmation is answered during an
+  active turn, `done` after a settled successful turn, `error` after a settled
+  failure with a generated `msg`, and `blocked` with `kind=question` while the
+  branch-switch confirmation is open, carrying the generated question as
+  `msg`. There is no `permission` or `auth` kind, `clear`, `progress`, `title`,
+  or feature detection query. `msg` is generated text only, never raw prompt,
+  assistant, tool, stream, or captured stderr content; control characters and
+  whitespace runs collapse to one space, the ends are trimmed, text is
+  shortened on a UTF-8 boundary to 2048 decoded bytes, standard-base64 encoded
+  as one line, and omitted when empty. Reports need no flag or config, are best-effort, and
   never enter session records, stream-json, redirected output, or rendered UI.
   The existing `stdoutIsTerminal` gate in `main` is the only enablement; writes
   go to stdout through a `tea.Cmd` emitter, are cursor-neutral so alt-screen and
   `-inline` frames stay intact, and carry a model-owned sequence so a stale
-  state cannot overwrite a newer one. Non-turn states — history hydration,
-  stopping drains, the browser, suggestions, and exiting — and turn-less exits
-  emit no spurious outcome. The terminal title and `main`'s exit title reset
-  stay separate and never emit a status report.
+  state cannot overwrite a newer one. The branch-switch confirmation is the
+  only non-turn state that reports (`blocked` with `kind=question`); history
+  hydration, stopping drains, the browser, suggestions, exiting, and turn-less
+  exits emit no spurious outcome. The terminal title and `main`'s exit title
+  reset stay separate and never emit a status report.
 - **Live-region width margin.** The live region — viewport, composer, session
   browser, confirmation line, and status line — renders into a frame width two
   columns narrower than the terminal (`frameSafetyColumns` in
