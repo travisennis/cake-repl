@@ -1,9 +1,10 @@
 # Features
 
 Cake manages context compaction inside each run. Prompt suggestions and path
-watches are experimental and off by default. The project-local
-`.cake-repl.toml` layer may only disable suggestions and watches; compaction is
-configured in Cake's own settings.
+watches are experimental and off by default. `/goal` is an explicit, bounded
+continuation loop that uses the same external `cake-suggest` helper. The
+project-local `.cake-repl.toml` layer may only disable suggestions and watches;
+compaction is configured in Cake's own settings.
 
 ## Native compaction
 
@@ -143,7 +144,9 @@ quit discard it. Slash commands other than `/new`, `/resume`, `/sessions`, and
 command is submitted.
 
 The feature is opt-in, off by default, and experimental: suggestion quality has
-not been qualified.
+not been qualified. While a `/goal` is active, normal ghost suggestions are
+suspended; a goal uses the same `[suggestions]` helper settings without
+requiring automatic suggestions to be enabled.
 
 ```toml
 [suggestions]
@@ -229,6 +232,65 @@ queued watch events, and shows one warning.
   `CAKE_DATA_DIR` selects the same root and a relative `-cake-bin` resolves in
   that directory. There is no fallback to reading session files.
 
+## Goals
+
+`/goal <prompt>` starts an explicit goal loop for the current REPL process. It
+has no config section and no named goal library. The prompt is trimmed, limited
+to 4 KiB, and submitted once as the first Cake turn; it is not re-parsed as a
+slash command. The same prompt is then reused as the completion condition. One
+goal may be active at a time, and a goal requires a persisted session (`-no-session`
+refuses it).
+
+After every successful goal turn, cake-repl calls the configured
+`cake-suggest` helper with the goal prompt:
+
+```text
+cake-suggest suggest -json [-cake-bin <path>] [-model <name>]
+  [-profile <name>] [-reasoning-effort <effort>] -goal <goal> -- <session-id>
+```
+
+The helper performs one read-only model call and returns the normal document
+plus `goal_met` and `goal_reason`. Completion is a model judgment based on
+concrete session transcript and tool-result evidence; there is no deterministic
+verifier. The helper binary, model, profile, and reasoning effort come from the
+`[suggestions]` settings; `suggestions.enabled` controls only automatic ghost
+suggestions, not `/goal`. The helper must support goal mode and its single
+stale-capture recovery.
+
+The loop stops when any of these happens:
+
+- `goal_met` is true, with `goal met: <goal_reason>`.
+- `goal_met` is false and no next suggestion is proposed.
+- The helper fails, times out, or returns malformed/conflicting goal fields.
+- The proposed suggestion repeats one already used by the goal.
+- A goal turn fails or is canceled.
+- The goal reaches 10 turns, including the first prompt.
+- The goal is canceled by `/goal stop`, `Ctrl+C`, a manual prompt, `/new`, a
+  `Ctrl+N` reset, a changed `/resume` or picker target, a changed `/model` or
+  `/profile`, a restored helper-config change, or quitting.
+
+There is no extra goal retry beyond `cake-suggest`'s own single stale-capture
+recovery. A local no-op or `suggested:false` is not retried.
+
+A proposed next prompt is submitted as an automatic turn with the reserved
+`[cake-repl-goal]` marker. It bypasses slash-command parsing and prompt history,
+and carries the goal prompt, the latest model-generated `goal_reason`, and the
+suggested prompt. The reason and suggestion are labelled untrusted data in that
+turn. Live, the timeline shows one `↻ goal · turn N/10 · automatic turn` row
+and no user row; a replayed prompt with the marker renders `↻ goal · automatic
+turn from session history`.
+
+A non-empty composer holds automatic submission until the draft is empty;
+submitting a manual prompt cancels the goal. While a goal is active, the footer
+shows `goal N/10`, and an in-flight evaluation shows `goal checking Ns`. `/goal`
+without an argument shows the active prompt, turn count, state, and latest
+reason; `/goal stop` cancels it and any running goal turn. `/goal <prompt>` is
+refused while another goal is active or the prompt gate is closed. Re-selecting
+the current `/resume` target or opening and closing `/sessions` leaves the goal
+intact. Goals are in-memory only: there is no persistence across process
+restart and no automatic resume. Queued path-watch automatic turns wait while a
+goal is active.
+
 ## Path watches
 
 cake-repl can start a turn when files appear in a watched directory. This is a
@@ -284,7 +346,8 @@ recorded does not trigger again.
 When the REPL is idle and the composer is empty, the event starts one automatic
 turn with the expanded prompt. A running turn is never interrupted; events are
 queued. A non-empty composer holds the automatic turn until the draft is
-submitted or cleared, so user input wins. At most 32 source events are queued.
+submitted or cleared, so user input wins. An active `/goal` holds queued watch
+turns until the goal ends. At most 32 source events are queued.
 
 The automatic prompt begins with the reserved `[cake-repl-watch]` marker and a
 fixed suffix saying the turn was automatic and every report, file, or tool

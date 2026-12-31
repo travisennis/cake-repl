@@ -145,7 +145,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleWatchTick()
 
 	case spinner.TickMsg:
-		if !m.runBusy() && !m.suggestionInFlight() {
+		if !m.runBusy() && !m.suggestionInFlight() && !m.goalRequestInFlight() {
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -157,6 +157,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.suggestionInFlight() {
 			m.refreshSuggestionElapsed(now)
 		}
+		if m.goalRequestInFlight() {
+			m.refreshGoalElapsed(now)
+		}
 		return m, cmd
 
 	case suggestionDoneMsg:
@@ -165,6 +168,29 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return next.maybeQuit()
 		}
 		return next, nil
+
+	case goalDoneMsg:
+		next, cmd := m.finishGoalSuggestion(msg)
+		if next.goal.active {
+			var goalCmd tea.Cmd
+			next, goalCmd = next.advanceGoal()
+			if goalCmd != nil {
+				if cmd == nil {
+					cmd = goalCmd
+				} else {
+					cmd = tea.Batch(cmd, goalCmd)
+				}
+				if next.goalRequestInFlight() {
+					cmd = tea.Batch(cmd, next.spin.Tick)
+				}
+			}
+		}
+		if next.exiting() {
+			q, qcmd := next.maybeQuit()
+			return q, tea.Batch(cmd, qcmd)
+		}
+		next.syncViewport()
+		return next, cmd
 
 	case replayStartedMsg:
 		return m.finishReplayStart(msg)
@@ -282,12 +308,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		model := m.handlePaste(msg.Content)
 		model.syncViewport()
-		return model, nil
+		next, cmd := model.advanceGoal()
+		return next, cmd
 
 	case tea.KeyPressMsg:
 		mm, cmd := m.handleKey(msg)
 		m = mm.(Model)
 		m.syncViewport()
+		next, goalCmd := m.advanceGoal()
+		m = next
+		if goalCmd != nil {
+			if cmd == nil {
+				cmd = goalCmd
+			} else {
+				cmd = tea.Batch(cmd, goalCmd)
+			}
+			if m.goalRequestInFlight() {
+				cmd = tea.Batch(cmd, m.spin.Tick)
+			}
+		}
 		return m, cmd
 
 	case tea.KeyReleaseMsg, tea.KeyboardEnhancementsMsg:
@@ -309,6 +348,9 @@ func (m Model) quit() (Model, tea.Cmd) {
 		m.exitPhase = phaseDraining
 		if m.suggestion.doneChannel() != nil {
 			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "canceling prompt suggestion, then exiting…"})
+		}
+		if m.goalRequestBusy() {
+			m.appendItem(ui.Item{Kind: ui.KindWarning, Text: "canceling goal evaluation, then exiting…"})
 		}
 	}
 	var statusCmd tea.Cmd
@@ -335,6 +377,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 	m.gitConfirm = gitConfirmState{}
 	m.cancelReplay()
 	m.clearSuggestion()
+	m.cancelGoal("")
 	m.cancelSessionList()
 	m.stopSessionTitlePolling()
 	m.cancelSessionTitle()
@@ -357,7 +400,7 @@ func (m Model) maybeQuit() (Model, tea.Cmd) {
 	if !m.exiting() {
 		return m, nil
 	}
-	if m.runBusy() || m.replayBusy() || m.suggestionBusy() ||
+	if m.runBusy() || m.replayBusy() || m.suggestionBusy() || m.goalRequestBusy() ||
 		len(m.sessionListDone) > 0 || m.title.done != nil || m.serve != nil ||
 		m.gitCheck.active() || m.gitSwitch.active() {
 		return m, nil
@@ -391,6 +434,14 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case key.Matches(msg, m.keys.CancelQuit):
+		if m.goalActive() {
+			var statusCmd tea.Cmd
+			if m.runBusy() {
+				statusCmd = m.cancelRun()
+			}
+			m.cancelGoal("goal canceled")
+			return m, statusCmd
+		}
 		if m.runBusy() {
 			statusCmd := m.cancelRun()
 			return m, statusCmd
@@ -563,6 +614,7 @@ func (m Model) handleBrowserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) startNewSessionWithNotice(notice string) (tea.Model, tea.Cmd) {
 	m.clearSuggestion()
+	m.cancelGoal("")
 	m.session.Reset()
 	m.resetSessionTitle()
 	m.resetCompletion()
@@ -752,6 +804,9 @@ func (m Model) submitPrompt(text string) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.goalActive() {
+		m.cancelGoal("goal canceled: manual prompt submitted")
+	}
 	return m.startTurn(text, m.runOptions(text), true)
 }
 
@@ -817,6 +872,7 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 
 	case CmdNew:
 		m.clearSuggestion()
+		m.cancelGoal("goal canceled: new session")
 		if m.serve != nil {
 			if turn := m.serve.turn; turn != nil && !turn.settled {
 				turn.silent = true
@@ -843,6 +899,9 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 	case CmdMCP:
 		return m.reconnectMCP(cmd.Arg)
 
+	case CmdGoal:
+		return m.execGoal(cmd.Arg)
+
 	case CmdSession:
 		if cmd.Arg == "copy" {
 			return m.copySessionID()
@@ -850,6 +909,7 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 		m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.sessionInfo()})
 
 	case CmdModel:
+		before := m.runOptions("").Model
 		switch cmd.Arg {
 		case "":
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.modelSelectionStatus()})
@@ -862,8 +922,12 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 			m.retireServeIfModelChanged()
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt model: " + cmd.Arg})
 		}
+		if m.runOptions("").Model != before {
+			m.cancelGoal("goal canceled: model changed")
+		}
 
 	case CmdProfile:
+		before := m.runOptions("").Profile
 		switch cmd.Arg {
 		case "":
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.profileSelectionStatus()})
@@ -875,6 +939,9 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 			m.selectProfile(cmd.Arg)
 			m.retireServeIfProfileChanged()
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt profile: " + cmd.Arg})
+		}
+		if m.runOptions("").Profile != before {
+			m.cancelGoal("goal canceled: profile changed")
 		}
 
 	case CmdTheme:
@@ -957,6 +1024,7 @@ func (m Model) resumeSession(id, title, titleSource, titleState string) (tea.Mod
 	changed := m.session.NextMode != cake.RunResume || !strings.EqualFold(m.session.ResumeID, id)
 	m.session.UseResume(id)
 	if changed {
+		m.cancelGoal("goal canceled: session changed")
 		m.cfg.RestoreCwd = false
 		m.cfg.Fork = false
 		m.cfg.ForkID = ""
@@ -1200,6 +1268,8 @@ func (m *Model) applyEventMode(ev cake.Event, replay bool) bool {
 			if replay && strings.TrimSpace(e.Content) != "" {
 				if text, ok := replayWatchNotice(e.Content); ok {
 					m.appendItem(ui.Item{Kind: ui.KindWatch, Text: text})
+				} else if text, ok := replayGoalNotice(e.Content); ok {
+					m.appendItem(ui.Item{Kind: ui.KindGoal, Text: text})
 				} else {
 					m.appendItem(ui.Item{Kind: ui.KindUser, Text: e.Content})
 				}
@@ -1337,6 +1407,7 @@ func (m *Model) applyRestoredProjectHelpers(cwd string) {
 	if m.cfg.ReloadProjectHelpers == nil {
 		return
 	}
+	m.cancelGoal("goal canceled: helper config changed")
 	helpers, err := m.cfg.ReloadProjectHelpers(cwd)
 	if err != nil {
 		m.cfg.Suggestions.Enabled = false
@@ -1484,14 +1555,32 @@ func (m Model) completeTurn(statusState programstatus.State, statusMessage strin
 	if titleCmd := m.syncSessionTitleAfterTurn(); titleCmd != nil {
 		cmds = append(cmds, titleCmd)
 	}
-	if m.completedTurn() && !m.watchQueued() {
+	if m.goal.active {
+		if !m.completedTurn() {
+			text := "goal stopped: task failed"
+			if m.runOutcome == outcomeCanceled {
+				text = "goal stopped: task canceled"
+			}
+			m.finishGoal(text, true)
+		} else {
+			m.goal.awaitingEval = true
+			next, cmd := m.advanceGoal()
+			m = next
+			if cmd != nil {
+				cmds = append(cmds, cmd)
+				if m.goalRequestInFlight() {
+					cmds = append(cmds, m.spin.Tick)
+				}
+			}
+		}
+	} else if m.completedTurn() && !m.watchQueued() {
 		next, cmd := m.maybeStartSuggestion()
 		m = next
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	}
-	if !m.exiting() {
+	if !m.exiting() && !m.goal.active {
 		next, cmd := m.maybeStartWatchTurn()
 		m = next
 		if cmd != nil {

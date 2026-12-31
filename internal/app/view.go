@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -73,6 +74,8 @@ func (m Model) statusLineFor(p presentation) string {
 	}
 	mode := ""
 	switch {
+	case m.goal.active:
+		mode = fmt.Sprintf("goal %d/%d", m.goal.turns, maxGoalTurns)
 	case m.cfg.NoSession:
 		mode = "unsaved"
 	case m.cfg.Fork:

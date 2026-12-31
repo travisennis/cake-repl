@@ -16,6 +16,7 @@ const (
 	KindTool
 	KindHook
 	KindWatch
+	KindGoal
 	KindComplete
 	KindError
 	KindWarning
@@ -82,6 +83,8 @@ func RenderItem(th Theme, it Item, width int, outputLimit int, toolOutputMode To
 	case KindHook:
 		return wrap(th.Hook, "⚑ "+it.Text)
 	case KindWatch:
+		return wrap(th.Info, "↻ "+it.Text)
+	case KindGoal:
 		return wrap(th.Info, "↻ "+it.Text)
 	case KindComplete:
 		return wrap(th.Complete, "  "+it.Text)

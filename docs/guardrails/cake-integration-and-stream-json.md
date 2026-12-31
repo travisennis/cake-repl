@@ -243,13 +243,20 @@ consumes cake events. This is the project's core external contract.
 - **External suggester (`internal/suggest`).** The opt-in prompt suggester is
   invoked only as
   `cake-suggest suggest -json [-cake-bin <path>] [-model <name>] [-profile <name>]
-  [-reasoning-effort <effort>] -- <session-id>`. It is read-only. The
+  [-reasoning-effort <effort>] [-goal <goal>] -- <session-id>`. `-goal` is
+  passed only for an active goal loop. It is read-only. The
   `-model`/`-profile` values resolve from `[suggestions]` first and then
   independently from the turn selection; `-reasoning-effort` is passed only
-  when `suggestions.reasoning-effort` is set. Exactly one JSON
-  document is decoded field by field (`suggested`, `suggestion`, `session_id`,
-  `reason`) with unknown fields ignored. Exit 0 with a document is the only
-  success shape; `suggested:false` is a silent no-op. The REPL accepts the
+  when `suggestions.reasoning-effort` is set; goal mode uses the same resolved
+  helper settings even when automatic suggestions are disabled. Exactly one
+  JSON document is decoded field by field (`suggested`, `suggestion`,
+  `session_id`, `reason`, and, in goal mode, `goal_met`, `goal_reason`) with
+  unknown fields ignored. Exit 0 with a document is the only success shape;
+  `suggested:false` is a silent no-op in normal mode. With `-goal`, both
+  `goal_met` and a non-empty `goal_reason` are required; `goal_met:true` requires
+  `suggested:false`, and a missing, malformed, or conflicting goal document is
+  an output failure (the helper exits nonzero with no stdout, and cake-repl
+  stops the goal with a warning if one is seen). The REPL accepts the
   suggestion only when the document's `session_id` matches the request, the
   request identity is current, the session pin is unchanged, the REPL is idle,
   and the composer is empty. A shown ghost survives typing and returns when the
@@ -277,6 +284,34 @@ consumes cake events. This is the project's core external contract.
   drain an in-flight request, so its canceled child is reaped before the REPL
   returns.
   It never reads or writes a session file.
+- **Goal loop (`/goal`).** `/goal <prompt>` accepts one trimmed prompt up to
+  4 KiB and starts it once as the first turn without slash-command parsing; no
+  config section or named goal list exists. One goal may be active at a time;
+  `-no-session` refuses one. After each successful goal turn, one read-only
+  `cake-suggest -goal <goal>` call evaluates completion and proposes the next
+  prompt. The loop continues only while the turn succeeds, a pinned session
+  exists, the session id matches, the helper returns valid required goal fields,
+  `goal_met` is false, a non-repeating suggestion exists, and the 10-turn cap
+  (including the first prompt) is not reached. A `goal_met:true` result stops
+  with `goal met: <goal_reason>`; no suggestion, helper failure, malformed or
+  conflicting fields, a repeated suggestion, a failed/canceled turn, or the cap
+  stops the goal. There is no extra goal retry beyond the helper's single
+  stale-capture recovery. `goal_reason` is sanitized one-line and bounded.
+  Subsequent automatic turns use the existing `startTurn(..., record=false)`
+  path, bypass slash parsing and prompt history, start with the reserved
+  `[cake-repl-goal]` marker, and carry the goal, latest `goal_reason`, and
+  suggested prompt with the model-generated fields labelled untrusted. A
+  non-empty composer draft holds automatic submission; normal ghost suggestions
+  are suspended and queued path-watch turns wait while the goal is active.
+  `/goal` shows active status, `/goal stop` cancels, and a manual prompt,
+  `Ctrl+C`, `/new`, `Ctrl+N` reset, a changed `/resume`/picker target, a
+  `/model`/`/profile` change, a restored helper-config change, or quitting also
+  cancels the goal and its evaluation child. The goal evaluation child uses the
+  same bounded child lifecycle and registry drain as a prompt suggestion. Goal
+  state is in-memory only: it never survives process restart and is never
+  resumed automatically. Live automatic turns use one `KindGoal` row; replay
+  recognizes the marker and renders the goal provenance row instead of a user
+  message.
 - **Engine isolation.** No reading cake session files, no parsing cake's
   human-readable output, no importing cake internals. The CLI (NDJSON streams
   and the versioned `sessions list --json` (including the `--session <UUID>`
@@ -413,6 +448,16 @@ consumes cake events. This is the project's core external contract.
   offline streams and confirm no external compactor is invoked. For the
   suggester, confirm each failure class is contained and no request needs a
   model call unless you are explicitly testing a live call.
+- For goals, drive a fake cake engine and fake goal-capable `cake-suggest` from
+  a temporary script outside the repository: verify the first prompt is not
+  slash-parsed, goal mode passes `-goal` and makes one call per successful turn,
+  `goal_met:true` stops, no suggestion/failure/malformed/repeated suggestion/
+  failed turn/10-turn cap stop, the `[cake-repl-goal]` automatic turn bypasses
+  slash parsing and history, the goal/reason/suggestion context is present and
+  labelled untrusted, a composer draft holds submission, `/goal stop`, `Ctrl+C`,
+  a manual prompt, session/model/profile/helper changes cancel the goal, normal
+  ghost suggestions and watch turns are held, and restart loses the goal. No
+  real model call is required.
 - When a change touches decoding, say in the handoff whether a real-cake round
   trip was run or the coverage is unknown.
 - For the targeted session listing, exercise a real cake build that supports
@@ -519,7 +564,13 @@ consumes cake events. This is the project's core external contract.
   from session content. Submit it as an ordinary prompt, never through
   `ParseCommand`, or a transcript can execute a slash command. Apply it only
   when the composer is empty and the request/session identity still matches; a
-  late result must never overwrite a draft.
+  late result must never overwrite a draft. Goal automatic turns use the same
+  rule and keep the marker and untrusted model-generated context.
+- **Trusting or extending a goal loop.** `goal_met`/`goal_reason` are model
+  judgments and untrusted text, never a deterministic verifier. Never retry a
+  goal suggestion beyond the helper's one stale-capture recovery, never execute
+  the proposed prompt as a slash command, never submit over a composer draft,
+  and never persist or resume goal state across processes.
 - **Reading session files for a suggestion.** The suggester owns that read. The
   REPL passes the pinned session id and consumes one document; it never opens
   the session file or reconstructs the transcript from the timeline.

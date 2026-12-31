@@ -7,7 +7,8 @@ conversation and renders its streamed turns live, falling back to one-shot
 fit the run.
 
 > **Status:** Active. Native context compaction runs inside Cake; prompt
-> suggestions and path watches are experimental and off by default.
+> suggestions and path watches are experimental and off by default. `/goal`
+> runs an explicit bounded goal loop using the same external suggester.
 
 ```sh
 brew install travisennis/tap/cake-repl
@@ -57,7 +58,9 @@ cake-repl
   full-listing fallback. See
   [sessions](docs/sessions.md#live-session-owner) and
   [compaction](docs/features.md#native-compaction).
-- `cake-suggest` on `PATH` only when prompt suggestions are enabled.
+- `cake-suggest` on `PATH` for prompt suggestions or `/goal`; goal mode needs a
+  `cake-suggest` build that supports `-goal` and returns `goal_met` /
+  `goal_reason`.
 
 ## Install
 
@@ -157,6 +160,7 @@ behavior: [sessions](docs/sessions.md).
 | MCP server status and reconnect | live `serve` owner | warns on unavailable servers; explicit `/mcp reconnect <server>` | [Sessions](docs/sessions.md#live-session-owner) |
 | Cake native compaction | configured in Cake | compacts inside a run, including adaptive soft and mid-task scheduling | [Native compaction](docs/features.md#native-compaction) |
 | Prompt suggestions | off | offers `cake-suggest` output as ghost text | [Suggestions](docs/features.md#prompt-suggestions) |
+| Goals (`/goal <prompt>`) | explicit | runs a bounded automatic turn loop toward a model-judged goal | [Goals](docs/features.md#goals) |
 | Path watches | off | starts a turn when a file appears | [Watches](docs/features.md#path-watches) |
 
 ## Configuration
@@ -190,6 +194,9 @@ hardcoded defaults < XDG config < `.cake-repl.toml` in the working directory
 (`-cwd` or the launch directory) < CLI flags. For helper
 settings, the automatically loaded project-local layer may only disable
 suggestions and watches; it cannot select executables or enable or tune them.
+Goal mode has no config section or named goal list. `/goal <prompt>` uses the
+`[suggestions]` helper binary, model, profile, and reasoning-effort settings;
+`suggestions.enabled` controls only automatic ghost suggestions.
 `theme` (`auto`, `light`, or `dark`) may be set in either config layer;
 automatic detection is tmux-aware, queries the terminal background when
 appropriate at startup, follows supported terminal light/dark notifications,
@@ -248,7 +255,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `Enter` | insert newline |
 | `Tab` | complete slash commands |
 | `Ctrl+S` | insert a shown suggestion when the input is empty; otherwise submit the prompt |
-| `Ctrl+C` | cancel a running task; cancel hydration and exit; quit when idle |
+| `Ctrl+C` | cancel the active goal or running task; cancel hydration and exit; quit when idle |
 | `Ctrl+N` | start a new session (cancels a running task or hydration); from a clean non-`master` Git worktree, asks first: `y` switch to `master`, `n` stay on the current branch, `Esc` cancel |
 | `Ctrl+U` | clear input |
 | `Ctrl+O` | cycle tool detail (starts intent only): arguments / truncated output / full output |
@@ -268,6 +275,8 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `/sessions` | browse this directory's past sessions and resume one |
 | `/session` | show session id, task id, cwd, run mode, last completion |
 | `/session copy` | copy the full session id to the clipboard |
+| `/goal [prompt]` | start a bounded goal loop with the prompt as its first turn; without an argument, show active goal status |
+| `/goal stop` | cancel the active goal |
 | `/model [name]` | show or set the model for the next prompt; `default` clears it |
 | `/profile [name]` | show or set the profile for the next prompt; `default` clears it |
 | `/theme [mode]` | show or set the appearance: `auto`, `light`, or `dark`; forced modes set the terminal background and foreground; `auto` resets them, follows terminal light/dark changes, and re-detects on resume |
@@ -275,9 +284,10 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `/clear` | clear the timeline (session state is kept) |
 
 Submitting a slash command other than `/new`, `/resume`, `/sessions`, and
-`/exit` preserves a shown prompt suggestion. Commands that take no argument
-(`/help`, `/exit`, `/quit`, `/q`, `/new`, `/clear`, `/sessions`) reject extra
-arguments with a usage error.
+`/exit` preserves a shown prompt suggestion; `/goal <prompt>` clears it. `/goal`
+and `/goal stop` work while a turn runs, while `/goal <prompt>` requires an idle
+REPL. Commands that take no argument (`/help`, `/exit`, `/quit`, `/q`, `/new`,
+`/clear`, `/sessions`) reject extra arguments with a usage error.
 
 ## Limitations
 
@@ -299,8 +309,10 @@ arguments with a usage error.
 - Terminal escapes are stripped. `-tool-color` keeps only SGR in tool output;
   assistant `http(s)` URLs may use generated OSC 8 hyperlinks for complete
   standalone URLs, with trailing punctuation left outside.
-- One prompt at a time. Detached runs make `/dev/tty` tools (`sudo`, SSH
-  passphrases, `gh auth login`, terminal editors) fail; Windows has no isolation.
+- One prompt at a time; goals are in-memory, model-judged, stop after 10 turns,
+  and need a persisted session and goal-capable `cake-suggest`. Detached runs
+  make `/dev/tty` tools (`sudo`, SSH passphrases, `gh auth login`, terminal
+  editors) fail; Windows has no isolation.
 - Context compaction runs inside Cake and is configured in Cake's settings.
   Cake 0.2.0+ renders the native lifecycle; Cake 0.4.0 enables adaptive
   scheduling by default. Full list: [limitations](docs/limitations.md).
@@ -320,7 +332,7 @@ Release builds and commit workflow: [CONTRIBUTING](CONTRIBUTING.md).
 | --- | --- |
 | Install and verify release archives | [homebrew-tap verification](https://github.com/travisennis/homebrew-tap/blob/master/docs/verify.md) |
 | Sessions, resume/fork, picker, terminal lifecycle | [docs/sessions.md](docs/sessions.md) |
-| Compaction, suggestions, watches | [docs/features.md](docs/features.md) |
+| Compaction, suggestions, goals, watches | [docs/features.md](docs/features.md) |
 | Config keys, paths, precedence | [docs/config.md](docs/config.md) |
 | Known limitations | [docs/limitations.md](docs/limitations.md) |
 | Build, release, commit workflow | [CONTRIBUTING.md](CONTRIBUTING.md) |

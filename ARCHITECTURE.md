@@ -21,7 +21,10 @@ resolves this directory's newest session with the read-only listing and forks
 that exact id. Cake compacts context inside each run; cake-repl renders that
 native compaction lifecycle and checkpoint markers, and a completed turn may
 ask the external `cake-suggest` binary for the next prompt and show it as ghost
-text in the composer.
+text in the composer. `/goal <prompt>` runs an explicit bounded goal loop:
+`cake-repl` submits the prompt once, asks `cake-suggest -goal <prompt>` after
+each successful turn, and automatically continues only until the model reports
+completion or another stop condition fires.
 
 ## System boundary: cake is an external process
 
@@ -65,8 +68,9 @@ by cake's exit-3 context-mismatch preflight, so the conversation continues
 under a new session id instead of stopping at the error.
 
 One non-cake executable is part of the boundary: the opt-in prompt suggester
-`cake-suggest suggest -json … -- <session-id>`. It is read-only and returns one
-suggestion document; the REPL never reads a session file and never parses the
+`cake-suggest suggest -json … [-goal <goal>] -- <session-id>`. It is read-only
+and returns one suggestion document (with optional `goal_met`/`goal_reason` in
+goal mode); the REPL never reads a session file and never parses the
 suggester's human output. It starts after a completed turn, once native
 compaction inside that turn has finished before `task_complete`. cake-repl does
 not run or discover `cake-compact`; compaction is Cake's in-run responsibility.
@@ -125,6 +129,8 @@ internal/app/            Bubble Tea state machine (the REPL itself).
   trust.go               Startup project-trust probe result and advisory warning.
   git.go                 Ctrl+N Git worktree preflight, modal branch prompt, and local master switch.
   theme.go               Theme selection state, `/theme` resolution, native background query, light/dark notifications, and appearance invalidation.
+  suggestion.go          Prompt suggestion request lifecycle, result validation, ghost text, and warning budget.
+  goal.go                Explicit bounded goal loop: `/goal` state, automatic turns, completion checks, stop rules, and status.
   watch.go               Path-watch tick, coalescing queue, and automatic-turn start.
   view.go                Top-level View composition.
 internal/ui/             Pure rendering: timeline, status line, tool blocks, theme.
@@ -321,10 +327,11 @@ best-effort stdout emitter. Keep it that way.
   is a known empty selection. See
   [`docs/guardrails/session-and-security.md`](docs/guardrails/session-and-security.md).
 - **Lifecycle state is typed and generation-scoped.** The model owns one
-  private state per operation (run, replay, suggestion, browser, exit). Run,
-  replay, suggestion, and listing requests move through only idle, in-flight,
-  and draining phases; success, no-op, failure, and
-  cancellation are completion outcomes, and ghost text is presentation. The
+  private state per operation (run, replay, suggestion, goal evaluation,
+  browser, exit). Run, replay, suggestion, goal evaluation, and listing requests
+  move through only idle, in-flight, and draining phases; success, no-op,
+  failure, and cancellation are completion outcomes, and ghost text is
+  presentation. The
   browser has one presentation phase (closed, loading, ready, empty, error) that
   derives whether the overlay is open, whether a row is selectable, and which
   body renders, while its listing request keeps the same identity and drain
@@ -452,7 +459,8 @@ best-effort stdout emitter. Keep it that way.
   run through `internal/suggest`; native compaction for that turn has already
   finished before `task_complete`. It is read-only, bounded by a context
   timeout, and canceled by any composer use, a new session, a retarget, or
-  quit. While it is in flight, the status line appends its whole-second age as
+  quit. It does not start while a goal is active or while a goal evaluation
+  request is draining. While it is in flight, the status line appends its whole-second age as
   a background indicator (`suggesting 3s`), refreshed from the spinner tick;
   the composer state and hint stay unchanged because the request never gates
   input. Its model/profile resolve from `[suggestions]` first and then the
@@ -472,6 +480,26 @@ best-effort stdout emitter. Keep it that way.
   shown ghost; tab completion, prompt submission, a new
   session, a retarget, and quit discard it. `-no-session` disables the feature,
   and the untrusted project-local config layer can only disable it.
+- **Goals are explicit, bounded, model-judged, and in-memory.** `/goal <prompt>`
+  accepts one trimmed prompt up to 4 KiB, starts it once as the initial turn
+  without slash parsing, and reuses it as the completion condition; no config
+  section or named goal list exists. After each successful goal turn, one
+  model-owned `cake-suggest -goal <prompt>` request evaluates completion and
+  proposes the next prompt in one read-only model call. The loop continues only
+  when every check passes: a turn succeeds, a pinned session exists, the helper
+  returns valid required `goal_met`/`goal_reason` fields, `goal_met` is false, a
+  non-repeating suggestion exists, and the 10-turn cap (including the first
+  prompt) is not reached. Automatic turns use the existing empty-composer/idle
+  automatic-turn path with record=false, bypass slash parsing and prompt
+  history, and start with `[cake-repl-goal]`; the prompt carries the goal, the
+  latest model-generated `goal_reason`, and the suggested prompt, labelling the
+  model-generated fields untrusted. Live rendering uses one `KindGoal` row and
+  replay recognizes the marker. A manual prompt, `/goal stop`, `Ctrl+C`, a
+  session/model/profile/helper-config change, or quitting cancels the goal and
+  the goal evaluation child; a non-empty composer holds automatic submission
+  rather than interrupting evaluation. Normal ghost suggestions are suspended
+  and queued path watches wait while a goal is active. Goal state never crosses
+  process restart and is never resumed automatically.
 - **Compaction is Cake-owned, in-run, and in place.** Cake's `[compaction]`
   settings drive adaptive compaction inside the cake process; cake-repl never
   discovers or runs `cake-compact`, has no compaction settings, and never reads
@@ -501,7 +529,8 @@ best-effort stdout emitter. Keep it that way.
   most 32 source events, starts one automatic turn only while idle and the
   composer is empty, and never interrupts a running turn. A queued event waits
   through a user turn, and a queued watch event suppresses starting a new
-  prompt suggestion, so user input wins. `/new`, `Ctrl+N`, a changed `/resume`
+  prompt suggestion, so user input wins. A queued watch event also waits while
+  a goal is active. `/new`, `Ctrl+N`, a changed `/resume`
   target, or disabling watches clears the queue; re-selecting the
   already-current `/resume` target leaves it intact. The automatic prompt
   carries the reserved `[cake-repl-watch]` marker and an untrusted-data suffix;
@@ -515,8 +544,8 @@ best-effort stdout emitter. Keep it that way.
   runs no subprocess and scans directories in the update loop.
 - **Child processes are detached from the REPL terminal.** On POSIX, every live
   prompt or session owner, replay, session listing, project-trust probe,
-  prompt suggestion, and `Ctrl+N` Git check or switch helper starts in its own
-  session with
+  prompt suggestion or goal evaluation, and `Ctrl+N` Git check or switch helper
+  starts in its own session with
   `SysProcAttr{Setsid: true}` (one helper in `internal/childproc`), so the child
   has no controlling terminal and `/dev/tty` fails with `ENXIO`. Windows is a
   no-op and claims no equivalent boundary. Start failure is fail-closed, and

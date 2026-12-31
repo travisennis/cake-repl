@@ -185,6 +185,7 @@ type Model struct {
 	exitPhase  phase
 	native     nativeCompactionState
 	suggestion suggestionState
+	goal       goalState
 	watch      watchState
 
 	session        sessionState
