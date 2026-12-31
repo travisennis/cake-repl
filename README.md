@@ -182,7 +182,8 @@ enabled = false
 
 Context compaction is configured in Cake's `settings.toml`, not cake-repl; old
 cake-repl `[compaction]` settings are ignored with a warning. Precedence:
-hardcoded defaults < XDG config < `.cake-repl.toml` < CLI flags. For helper
+hardcoded defaults < XDG config < `.cake-repl.toml` in the working directory
+(`-cwd` or the launch directory) < CLI flags. For helper
 settings, the automatically loaded project-local layer may only disable
 suggestions and watches; it cannot select executables or enable or tune them.
 `theme` (`auto`, `light`, or `dark`) may be set in either config layer;
@@ -221,7 +222,7 @@ behavior, and the exact trusted rule: [configuration](docs/config.md).
 | `-no-skills` | disable all cake skills |
 | `-skills <names>` | load only the specified comma-separated skill names |
 | `-system-prompt <path>` | use a custom cake system prompt file |
-| `-cwd <path>` | run cake from this directory (default: current directory) |
+| `-cwd <path>` | working directory for cake and the automatic project-local `.cake-repl.toml` (default: current directory) |
 | `-inline` | render below the terminal height, keeping recent history visible |
 | `-no-color` | disable styling |
 | `-debug-log <path>` | append diagnostics (raw stream lines, skipped events, exits) |

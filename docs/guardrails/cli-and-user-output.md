@@ -17,8 +17,9 @@ commands or help text (`internal/app/commands.go`), key bindings
   `-output-limit <n>`,
   `-max-timeline-items <n>`, `-tool-color`, `-version`. Names, defaults, and
   validation (mutually exclusive `-fork`/`-resume`, mutually exclusive
-  `-config`/`-no-config`, uuid shape, positional args rejected except the
-  `init` command) are user-facing. The cake pass-through flags must stay
+  `-config`/`-no-config`, uuid shape, non-negative `-output-limit` and
+  `-max-timeline-items`, positional args rejected except the `init` command)
+  are user-facing. The cake pass-through flags must stay
   aligned with the cake contract. `-fork` applies to the initial fresh
   prompt; later prompts use the pinned session when one is reported. It also
   replays the source session's visible history at startup, and that hydration
@@ -69,11 +70,12 @@ commands or help text (`internal/app/commands.go`), key bindings
   `.cake-repl.toml` are ignored with a startup warning pointing to Cake's
   settings. Merge order is hardcoded defaults < XDG config < project-local
   config < CLI flags, except `cake-bin`: the automatically loaded
-  `.cake-repl.toml` key is ignored with a plain startup warning naming the file
-  and key, even with `-no-color`. Executable precedence is hardcoded `cake` <
-  XDG/explicit `-config` < `-cake-bin` (including trusted relative paths). The
-  same untrusted layer cannot enable suggestions, set
-  `suggestions.cake-suggest-bin`, or select
+  `.cake-repl.toml` is read from the startup working directory (`-cwd`, or the
+  launch directory when omitted), and its `cake-bin` key is ignored with a plain
+  startup warning naming the file and key, even with `-no-color`. Executable
+  precedence is hardcoded `cake` < XDG/explicit `-config` < `-cake-bin`
+  (including trusted relative paths). The same untrusted layer cannot enable
+  suggestions, set `suggestions.cake-suggest-bin`, or select
   `suggestions.model`/`suggestions.profile`/`suggestions.reasoning-effort`;
   each is ignored with a warning, while `enabled = false` still applies. The
   same rule covers `watch.enabled = true`, `watch.interval`, and
@@ -91,7 +93,9 @@ commands or help text (`internal/app/commands.go`), key bindings
   to an absolute home directory's `.config`, and leaves the XDG layer absent
   when neither resolves. Suggestions use the same provenance rule;
   Session-specific values, including `/model`/`/profile` selections, must stay
-  out of config. The `init` template lists every key commented out and is
+  out of config. `output-limit` and `max-timeline-items` must be zero or
+  greater; negative effective values are rejected after config and CLI merging.
+  The `init` template lists every key commented out and is
   behavior-preserving. If a startup resume restores a directory whose
   `.cake-repl.toml` fails to load or validate, both automatic suggestions and
   path watches are disabled, queued watch events clear, and one warning is
@@ -269,7 +273,9 @@ renders it in plain text like every other surface.
   startup `-model`/`-profile` flag with the effective selection (`-model <name>`
   / `-profile <name>`, or an explicit `-model ''` / `-profile ''` after
   `default`) so a pasted hint cannot restore a startup or config-supplied value;
-  with no selection command, the startup controls are echoed unchanged.
+  with no selection command, the startup controls are echoed unchanged. Hint
+  arguments are shell-quoted; a leading `=` is quoted so zsh equals-expansion
+  cannot rewrite the pasted command.
 - **Startup project-trust check.** During startup, one read-only
   `cake trust --status --json` probe inspects the effective working directory:
   the configured `-cwd`, or the session's stored working directory once a

@@ -31,11 +31,15 @@ over XDG-level values.
 | Path | Priority |
 | --- | --- |
 | `$XDG_CONFIG_HOME/cake-repl/config.toml` (default: `~/.config/cake-repl/config.toml`) | lower |
-| `.cake-repl.toml` in the current directory | higher |
+| `.cake-repl.toml` in the working directory | higher |
+
+The startup working directory is `-cwd <path>` when provided, otherwise the
+directory where `cake-repl` was launched. The automatic project-local
+`.cake-repl.toml` is read from that directory.
 
 An absolute `XDG_CONFIG_HOME` selects the XDG path. When it is unset or
 relative, cake-repl uses an absolute home directory's `.config`; if neither is
-available, the XDG layer is absent rather than resolved against the current
+available, the XDG layer is absent rather than resolved against the working
 directory.
 
 Pass `-config <path>` to use a single custom config file instead of the default
@@ -45,10 +49,11 @@ rejected.
 
 When a startup resume restores the session's working directory and the default
 config paths are in use, the safe helper opt-outs in that directory's
-`.cake-repl.toml` replace the invocation directory's helper opt-outs. If the
-restored file cannot be loaded or validated, automatic suggestions and path
-watches are both disabled, queued watch events are cleared, and one warning is
-shown; the resume itself continues.
+`.cake-repl.toml` replace the startup working directory's helper opt-outs. An
+explicit `-cwd` prevents that restore, so the startup project file remains in
+use. If the restored file cannot be loaded or validated, automatic suggestions
+and path watches are both disabled, queued watch events are cleared, and one
+warning is shown; the resume itself continues.
 
 ## Trusted vs project-local
 
@@ -94,10 +99,11 @@ profile = "fast"
 theme = "auto"
 
 # Truncate tool output after this many bytes, cut on rune boundaries
-# (default: 2000)
+# (default: 2000; must be zero or greater)
 output-limit = 5000
 
-# Maximum number of timeline entries to keep (default: no limit)
+# Maximum number of timeline entries to keep (default: no limit; must be zero
+# or greater)
 max-timeline-items = 200
 
 # Keep ANSI color in tool output instead of stripping it (default: false).
@@ -200,6 +206,9 @@ config may set `theme`.
 ## Merge order
 
 Hardcoded defaults < XDG config < project-local config < CLI flags.
+
+`output-limit` and `max-timeline-items` must be zero or greater; negative
+effective values after config and CLI merging are rejected.
 
 For `cake-bin`, precedence is hardcoded `cake` < XDG/explicit `-config` file <
 `-cake-bin`; the automatic project-local layer is excluded. The same exclusion

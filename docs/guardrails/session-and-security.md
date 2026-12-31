@@ -10,6 +10,7 @@ owns the invariants that walkthrough must not contradict.
 ## Compatibility surfaces
 
 - **Executable selection.** Automatically loaded project-local `.cake-repl.toml`
+  (from the startup working directory: `-cwd`, otherwise the launch directory)
   cannot set `cake-bin`; ignore the key and warn at startup using plain text
   that names the file and key without echoing the executable value. XDG config,
   explicit `-config` (including the project file), and `-cake-bin` remain

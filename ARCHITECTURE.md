@@ -343,7 +343,9 @@ best-effort stdout emitter. Keep it that way.
 - **Config is loaded at startup and refreshed once for a restored cwd.**
   Config files set stable REPL defaults before the TUI starts, using hardcoded
   defaults < XDG config < project-local config < CLI flags. The automatic
-  project-local layer cannot set `cake-bin`: that key is ignored with a startup
+  project-local `.cake-repl.toml` is read from the startup working directory
+  (`-cwd`, or the launch directory when omitted). The automatic project-local
+  layer cannot set `cake-bin`: that key is ignored with a startup
   warning, so executable selection comes only from XDG config, explicit
   `-config`, or `-cake-bin`. Session-specific values stay outside the persisted
   config shape. A fresh prompt passes the resolved defaults to cake. Once the
