@@ -229,8 +229,8 @@ behavior, and the exact trusted rule: [configuration](docs/config.md).
 | `-history-file <path>` | persist prompt history across restarts |
 | `-config <path>` | path to a config file (overrides default paths) |
 | `-no-config` | skip loading config files |
-| `-output-limit <n>` | truncate tool output after `<n>` bytes (default: 2000) |
-| `-max-timeline-items <n>` | limit the timeline to `<n>` entries (default: no limit) |
+| `-output-limit <n>` | truncate tool output after `<n>` bytes; must be zero or greater (0 = default 2000) |
+| `-max-timeline-items <n>` | limit the timeline to `<n>` entries; must be zero or greater (0 = no limit) |
 | `-tool-color` | keep ANSI color in tool output instead of stripping it |
 | `-version` | print version, embedded revision, and commit time, then exit |
 
