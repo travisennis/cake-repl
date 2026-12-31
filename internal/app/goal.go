@@ -282,7 +282,7 @@ func (m Model) finishGoalSuggestion(msg goalDoneMsg) (Model, tea.Cmd) {
 		return m.finishGoal("goal stopped: evaluation canceled", false)
 	}
 	if msg.res.Err != nil || msg.res.ExitCode != 0 || msg.res.Document == nil {
-		return m.finishGoal("goal stopped: "+suggestionFailureText(msg.res, m.cfg.OutputLimit), true)
+		return m.finishGoal("goal stopped: "+goalEvaluationFailureText(msg.res, m.cfg.OutputLimit), true)
 	}
 	doc := *msg.res.Document
 	if doc.Suggested == nil || doc.GoalMet == nil {

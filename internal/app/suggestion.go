@@ -298,7 +298,15 @@ func normalizeSuggestion(s string) (string, bool) {
 const suggestionMalformedText = "prompt suggestion unavailable: malformed document (missing suggested)"
 
 func suggestionFailureText(res suggest.Result, outputLimit int) string {
-	text := "prompt suggestion unavailable"
+	return suggesterFailureText("prompt suggestion unavailable", res, outputLimit)
+}
+
+func goalEvaluationFailureText(res suggest.Result, outputLimit int) string {
+	return suggesterFailureText("goal evaluation failed", res, outputLimit)
+}
+
+func suggesterFailureText(prefix string, res suggest.Result, outputLimit int) string {
+	text := prefix
 	switch {
 	case res.Err != nil:
 		text += ": " + ui.TrimForDisplay(res.Err.Error(), outputLimit)
