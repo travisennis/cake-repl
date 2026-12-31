@@ -109,9 +109,6 @@ func (w Watch) Validate() error {
 		if strings.TrimSpace(source.Prompt) == "" {
 			return fmt.Errorf("watch.sources[%d].prompt must not be empty", i)
 		}
-		if source.Pattern == "" {
-			source.Pattern = "*"
-		}
 		if _, err := filepath.Match(source.Pattern, "x"); err != nil {
 			return fmt.Errorf("watch.sources[%d].pattern is invalid: %w", i, err)
 		}

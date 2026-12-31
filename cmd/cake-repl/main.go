@@ -242,7 +242,7 @@ func bindFlags(fs *flag.FlagSet) *startupFlags {
 	f.noSkills = fs.Bool("no-skills", false, "disable all cake skills")
 	f.skills = fs.String("skills", "", "comma-separated skill names passed through to cake")
 	f.systemPrompt = fs.String("system-prompt", "", "path to a custom cake system prompt file")
-	f.cwd = fs.String("cwd", "", "working directory to run cake from (default: current directory)")
+	f.cwd = fs.String("cwd", "", "working directory for cake and the automatic project-local config (default: current directory)")
 	f.inline = fs.Bool("inline", false, "render inline: keep recent terminal history visible above the REPL instead of using the alternate screen")
 	f.noColor = fs.Bool("no-color", false, "disable styling")
 	f.debugLog = fs.String("debug-log", "", "write cake-repl debug output to this file")
@@ -267,7 +267,7 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, profile colorpro
 	if err != nil {
 		return app.Config{}, err
 	}
-	cfgFile, err := loadStartupConfig(*f.configPath, explicit["config"], *f.noConfig, warnings)
+	cfgFile, err := loadStartupConfig(*f.configPath, explicit["config"], *f.noConfig, dir, warnings)
 	if err != nil {
 		return app.Config{}, err
 	}
@@ -299,6 +299,9 @@ func effectiveConfig(f *startupFlags, explicit map[string]bool, profile colorpro
 		Inline:           *f.inline,
 	}
 	applyConfigFile(&cfg, cfgFile, explicit)
+	if validateErr := validateConfigValues(cfg.OutputLimit, cfg.MaxTimelineItems); validateErr != nil {
+		return app.Config{}, validateErr
+	}
 
 	themeSelection := *f.theme
 	if !explicit["theme"] && cfgFile != nil && cfgFile.Theme != "" {
@@ -561,7 +564,7 @@ func projectHelpers(cwd string) (app.ProjectHelpers, error) {
 	}, nil
 }
 
-func loadStartupConfig(configPath string, explicitConfig, noConfig bool, warnings io.Writer) (*config.Config, error) {
+func loadStartupConfig(configPath string, explicitConfig, noConfig bool, workingDir string, warnings io.Writer) (*config.Config, error) {
 	switch {
 	case explicitConfig:
 		cfg, ignored, err := config.Load(configPath)
@@ -579,6 +582,7 @@ func loadStartupConfig(configPath string, explicitConfig, noConfig bool, warning
 			return nil, fmt.Errorf("loading XDG config %s: %w", xdgPath, err)
 		}
 		writeConfigWarnings(warnings, ignored, xdgPath, false)
+		localPath = filepath.Join(workingDir, localPath)
 		localCfg, ignored, err := config.LoadProject(localPath)
 		if err != nil {
 			return nil, fmt.Errorf("loading project-local config %s: %w", localPath, err)
@@ -586,6 +590,16 @@ func loadStartupConfig(configPath string, explicitConfig, noConfig bool, warning
 		writeConfigWarnings(warnings, ignored, localPath, true)
 		return config.Merge(xdgCfg, localCfg), nil
 	}
+}
+
+func validateConfigValues(outputLimit, maxTimelineItems int) error {
+	if outputLimit < 0 {
+		return fmt.Errorf("output-limit must be zero or greater, got %d", outputLimit)
+	}
+	if maxTimelineItems < 0 {
+		return fmt.Errorf("max-timeline-items must be zero or greater, got %d", maxTimelineItems)
+	}
+	return nil
 }
 
 func writeConfigWarnings(warnings io.Writer, keys []string, path string, project bool) {
@@ -748,16 +762,18 @@ func shellQuote(s string) string {
 	if s == "" {
 		return "''"
 	}
-	safe := true
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-		case r == '_', r == '-', r == '.', r == '/', r == ':', r == '@', r == '+', r == '=', r == ',', r == '%':
-		default:
-			safe = false
-		}
-		if !safe {
-			break
+	safe := !strings.HasPrefix(s, "=")
+	if safe {
+		for _, r := range s {
+			switch {
+			case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			case r == '_', r == '-', r == '.', r == '/', r == ':', r == '@', r == '+', r == '=', r == ',', r == '%':
+			default:
+				safe = false
+			}
+			if !safe {
+				break
+			}
 		}
 	}
 	if safe {
