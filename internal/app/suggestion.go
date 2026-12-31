@@ -103,6 +103,9 @@ func (m Model) canSuggest() bool {
 	if m.suggestionPhase() != suggestionIdle {
 		return false
 	}
+	if m.goalActive() || m.goalRequestBusy() {
+		return false
+	}
 	if m.gitPending() {
 		return false
 	}
@@ -132,7 +135,16 @@ func (m Model) maybeStartSuggestion() (Model, tea.Cmd) {
 	done := make(chan struct{})
 	m.trackChild("suggestion", cancel, done)
 	key := m.suggestion.begin(m.session.Generation(), sessionID, cancel, done)
-	opts := suggest.Options{
+	opts := m.suggestOptions(sessionID)
+	return m, func() tea.Msg {
+		res := suggest.Suggest(ctx, opts)
+		close(done)
+		return suggestionDoneMsg{key: key, res: res}
+	}
+}
+
+func (m Model) suggestOptions(sessionID string) suggest.Options {
+	return suggest.Options{
 		Bin:             m.cfg.Suggestions.Bin,
 		Cwd:             m.cfg.Cwd,
 		SessionID:       sessionID,
@@ -141,11 +153,6 @@ func (m Model) maybeStartSuggestion() (Model, tea.Cmd) {
 		Profile:         firstNonEmpty(m.cfg.Suggestions.Profile, m.effectiveProfile()),
 		ReasoningEffort: m.cfg.Suggestions.ReasoningEffort,
 		DebugLog:        m.cfg.DebugLog,
-	}
-	return m, func() tea.Msg {
-		res := suggest.Suggest(ctx, opts)
-		close(done)
-		return suggestionDoneMsg{key: key, res: res}
 	}
 }
 
@@ -291,7 +298,15 @@ func normalizeSuggestion(s string) (string, bool) {
 const suggestionMalformedText = "prompt suggestion unavailable: malformed document (missing suggested)"
 
 func suggestionFailureText(res suggest.Result, outputLimit int) string {
-	text := "prompt suggestion unavailable"
+	return suggesterFailureText("prompt suggestion unavailable", res, outputLimit)
+}
+
+func goalEvaluationFailureText(res suggest.Result, outputLimit int) string {
+	return suggesterFailureText("goal evaluation failed", res, outputLimit)
+}
+
+func suggesterFailureText(prefix string, res suggest.Result, outputLimit int) string {
+	text := prefix
 	switch {
 	case res.Err != nil:
 		text += ": " + ui.TrimForDisplay(res.Err.Error(), outputLimit)

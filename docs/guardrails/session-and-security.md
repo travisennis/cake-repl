@@ -293,7 +293,52 @@ owns the invariants that walkthrough must not contradict.
   automatically loaded project-local config cannot enable it, select
   `cake-suggest-bin`, or select
   `suggestions.model`/`suggestions.profile`/`suggestions.reasoning-effort`; it
-  may only disable it.
+  may only disable it. Normal suggestion requests do not start while a goal is
+  active or while a goal evaluation request is draining; when a goal ends or a
+  draining evaluation settles after a completed turn, one starts immediately
+  if the normal gates hold, including after `goal_met`. Goal mode shares the
+  same helper binary, model, profile, and reasoning-effort settings without
+  requiring `suggestions.enabled`; `-no-session` refuses `/goal` too.
+- **Goals are explicit, in-memory, bounded, and model-judged.** `/goal <prompt>`
+  trims the prompt, rejects anything over 4 KiB, and requires a configured
+  `cake-suggest` executable and a persisted session (`-no-session` refuses it).
+  One goal may be active at a time; there is no `[goal]` config section, no
+  named goal, no background or headless host, no persistence across process
+  restart, and no automatic resume. The prompt is submitted once as the first
+  turn through the normal user-prompt path (history and user row) without
+  slash-command parsing and is reused as the completion condition. After every
+  successful goal turn with a pinned session id, one read-only
+  `cake-suggest ... -goal <goal> -- <session-id>` request evaluates completion
+  and proposes the next prompt in a single model call, using the same bounded
+  child lifecycle, 60-second timeout, registry tracking (`goal suggestion`),
+  terminal isolation, and silent cancellation as prompt suggestions. There is
+  no extra goal retry beyond `cake-suggest`'s own single stale-capture recovery.
+  The loop continues only when the turn succeeded, the helper returned valid
+  required `goal_met`/`goal_reason` fields and a matching session id, `goal_met`
+  is false, `suggested` is true, the normalized suggestion is non-empty and not
+  repeated, and the 10-turn cap (including the first prompt) is not reached. It
+  stops on `goal_met:true` (with `suggested:false`), no suggestion, helper
+  failure or timeout, malformed or conflicting fields (including `goal_met:true`
+  with `suggested:true`), a repeated suggestion, a failed or canceled turn, the
+  cap, or cancellation. `goal_reason` is sanitized one-line and bounded before
+  display or reuse as untrusted model-generated context. Subsequent automatic
+  turns use `startTurn(..., record=false)`, bypass slash parsing and prompt
+  history, begin with the reserved `[cake-repl-goal]` marker, and include the
+  goal, latest `goal_reason`, and suggested prompt with the model-generated
+  fields labelled untrusted; live rendering uses one `KindGoal` row and replay
+  recognizes the marker. A non-empty composer holds automatic submission
+  without canceling an in-flight evaluation; submitting a manual prompt cancels
+  the goal first. `/goal` with no argument reports state, turn count, prompt,
+  and latest reason; `/goal stop` cancels the goal and any running goal turn. A
+  manual prompt, `/goal stop`, `Ctrl+C`, `/new`, a `Ctrl+N` reset (after its Git
+  check or question resolves; `Esc` leaves the goal intact), a changed
+  `/resume` or picker target (a same-target `/resume` and opening or closing
+  `/sessions` preserve it), a changed `/model` or `/profile`, a restored
+  helper-config reload, or quitting cancels the goal and its evaluation child.
+  Normal ghost suggestions are suspended while a goal is active and resume
+  immediately after the goal ends if eligible (including after `goal_met`);
+  queued path-watch turns wait while a goal is active and take precedence over
+  a normal suggestion.
 - **Path watches are opt-in, trusted, and non-consuming.** The `[watch]` table
   starts an automatic cake turn when a configured directory gains a new or
   changed matching file. The watcher is an in-process poll over
@@ -303,7 +348,7 @@ owns the invariants that walkthrough must not contradict.
   those; a source whose path contains `{session_id}` stays inactive until the
   session exists. At most 32 source events are coalesced in memory. An
   automatic turn starts only while idle with an empty composer and no live or
-  draining run or replay; it never interrupts a turn, waits
+  draining run, replay, or active goal; it never interrupts a turn, waits
   behind a submitted user turn, and is suppressed while a watch event is
   queued so a prompt suggestion cannot compete. `/new`, `Ctrl+N`, a changed
   `/resume` target, or disabling watches clears the queue; re-selecting the
@@ -320,9 +365,9 @@ owns the invariants that walkthrough must not contradict.
   that tool or its hook still owns delivery.
 - **Unobserved-exit shutdown.** `main` owns a process-level
   `childproc.Registry`; the app registers the live run or session owner, a
-  startup replay that may
-  still be starting, the project-trust probe, the suggester, the `Ctrl+N` Git
-  check and switch helpers, and every session-listing helper as they start. `Model.CancelRunning` delegates to
+  startup replay that may still be starting, the project-trust probe, the
+  suggester or goal evaluation, the `Ctrl+N` Git check and switch helpers, and
+  every session-listing helper as they start. `Model.CancelRunning` delegates to
   that registry when it is wired, and `main` shuts it down after `p.Run` returns
   even when Bubble Tea returned no model after an Update or View panic. It
   cancels every child, then waits for each to be reaped under one five-second
@@ -365,15 +410,17 @@ owns the invariants that walkthrough must not contradict.
   its own, `/session copy` and the exit hint fall back to the pinned target. Re-selecting the already current target is
   a no-op that keeps the reported identity and model; `/session`'s `last:` line
   stays as the previous run's labeled history — it is display only and can
-  never pin. A same-target `/resume` also preserves queued watch events;
-  `/new`, `Ctrl+N`, and a changed target clear them. **Active-run
+  never pin. A same-target `/resume` also preserves queued watch events and
+  an active goal; `/new`, `Ctrl+N`, and a changed target clear the queue and
+  cancel the goal. **Active-run
   restriction:** prompt submission and `/new`, `/resume`, `/sessions`, `/model`,
   and `/profile` are rejected while a task is in flight
   or draining, with distinct in-flight and drain warnings, and while a retiring
   session owner is unreaped. Only `/session`,
-  `/help`, `/clear`, `/exit`, and `/mcp reconnect <server>` remain available
-  during a run; the prompt and
-  retarget gates open only when the canceled child is reaped. A pending
+  `/help`, `/clear`, `/exit`, `/goal` (status or stop; `/goal <prompt>` needs
+  the prompt gate), and `/mcp reconnect <server>` remain available during a
+  run; the prompt and retarget gates open only when the canceled child is
+  reaped. A pending
   `Ctrl+N` Git check, question, or switch likewise refuses prompt submission
   and session retargeting; the check can run while a task or replay is active,
   and accepting `y` stops and waits for it before switching.
@@ -452,8 +499,8 @@ owns the invariants that walkthrough must not contradict.
   OSC 8 links are added after this scrub, so they cannot be confused with a
   decoded stream sequence.
 - **Child terminal boundary (POSIX).** Every live prompt or session owner,
-  replay, session listing, project-trust probe, prompt suggestion, and
-  `Ctrl+N` Git check or switch helper starts in its own session
+  replay, session listing, project-trust probe, prompt suggestion or goal
+  evaluation, and `Ctrl+N` Git check or switch helper starts in its own session
   with no controlling terminal (`SysProcAttr{Setsid: true}`
   in `internal/childproc`), so a child that opens `/dev/tty` gets `ENXIO`
   instead of prompting over or changing the REPL. One helper serves every spawn
@@ -502,13 +549,16 @@ owns the invariants that walkthrough must not contradict.
   The startup project-trust probe follows the same read-only pattern: it is
   registered with the process-level registry, kills its group on cancellation,
   has a 10-second context deadline, and bounds teardown with `WaitDelay`.
-  The prompt suggester uses the same lifecycle with a 64 KiB stdout cap and an
-  8 KiB stderr tail; its cancellation is silent. The REPL drains an in-flight
-  suggestion on quit and on the unobserved-exit teardown, so the canceled child
-  is reaped before the process returns. It also shares the session boundary, so
-  it cannot reach the REPL's terminal. Suspend coordination does not cover it:
-  a suspend does not stop a running suggester, which is bounded by its own
-  cancellation path. The `Ctrl+N` Git check and switch helpers use the same
+  The prompt suggester and goal evaluation use the same lifecycle with a 64 KiB
+  stdout cap and an 8 KiB stderr tail; their cancellation is silent. The REPL
+  drains an in-flight suggestion or goal evaluation on quit and on the
+  unobserved-exit teardown, so the canceled child is reaped before the process
+  returns. Both also share the session boundary, so they cannot reach the
+  REPL's terminal. Suspend coordination does not cover them: a suspend does not
+  stop a running suggester or goal evaluation, which are bounded by their own
+  cancellation paths. A goal evaluation is also canceled when the goal is
+  stopped or canceled by a manual prompt, a session/model/profile change, a
+  helper-config reload, or quitting. The `Ctrl+N` Git check and switch helpers use the same
   session boundary and bounded child lifecycle (10-second probe, 15-second
   re-check and switch, immediate group kill); the process registry cancels and
   awaits them on quit and unobserved-exit teardown, and they are not
@@ -547,10 +597,11 @@ owns the invariants that walkthrough must not contradict.
   last `View`.
   A release that fails abandons the cycle before either stop and leaves the REPL
   running rather than stopping with raw mode still enabled. The short-lived
-  read-only listing, title lookup, and project-trust probe are not tracked; they
-  cannot touch the terminal but can continue through a suspend. Inline mode
-  parks the suspension on the alternate screen so the shell's own output cannot
-  land in the live region.
+  read-only listing, title lookup, project-trust probe, prompt suggester, and
+  goal evaluation are not tracked; they cannot touch the terminal but can
+  continue through a suspend within their own cancellation and timeout bounds.
+  Inline mode parks the suspension on the alternate screen so the shell's own
+  output cannot land in the live region.
   Uncatchable SIGSTOP and a REPL killed while stopped are best-effort and
   documented, never implied.
 - **Replay isolation.** Replay is read-only and must not alter the session run
@@ -569,7 +620,8 @@ owns the invariants that walkthrough must not contradict.
 ## Verification focus
 
 - `just ci` for any change to the run-mode state machine, session-owner or
-  subprocess lifecycle, native compaction rendering, or debug log.
+  subprocess lifecycle, prompt suggestion or goal lifecycle, native compaction
+  rendering, or debug log.
 - Drive the REPL against a real `cake` and watch the transitions by hand: a
   live turn that succeeds and one that fails both pin the session to resume; a
   failure without a session id does not advance the target; `Ctrl+N` stops
@@ -612,6 +664,21 @@ owns the invariants that walkthrough must not contradict.
   busy arrival queued without interruption, a non-empty composer holding the
   turn, and no report content read or cursor advanced by cake-repl. A replay
   of a marked automatic prompt must render the watch provenance row.
+- For goals, drive the REPL with a fake cake engine and a fake goal-capable
+  `cake-suggest` from a temporary script outside the repository (no real model
+  call): confirm one helper call per successful turn with `-goal` and the
+  pinned session id; the 10-turn cap including the first prompt; stops on
+  `goal_met:true`, no suggestion, repeated suggestion, helper failure/timeout,
+  malformed or conflicting fields, and failed/canceled turns; automatic turns
+  use `record=false`, bypass slash parsing and prompt history, include labelled
+  untrusted goal context, and replay as the goal provenance row; a composer
+  draft holds submission; every cancellation path (`/goal stop`, `Ctrl+C`,
+  manual prompt, `/new`, `Ctrl+N` reset, changed `/resume`/`/model`/`/profile`,
+  restored helper change, quit) cancels the goal and drains the evaluation
+  child; normal suggestions and watch turns are suspended/held while the goal
+  is active, and a normal suggestion starts immediately when the goal ends
+  (including after `goal_met`); `-no-session` refuses `/goal`; goal state is
+  absent after a restart.
 
 ## Common failure modes
 
@@ -681,8 +748,22 @@ owns the invariants that walkthrough must not contradict.
   duplicates the owner's delivery and can lose or replay reports. The watch
   emits a path-change event; it does not read the file.
 - **Starting an automatic turn over the user.** A watch event must not
-  interrupt a run, bypass the idle/composer gate, or start while the session
-  browser is open. Queue it and let the user's submitted turn finish first.
+  interrupt a run, bypass the idle/composer gate, start while the session
+  browser is open, or start while a goal is active. Queue it and let the
+  user's submitted turn finish first. A goal automatic turn must honor the same
+  idle/empty-composer and Git/browser gates, hold while a draft is present, and
+  never interrupt a turn or cancel an in-flight evaluation from typing.
+- **Persisting or over-trusting a goal loop.** Keep goal state in memory only;
+  never write it to disk, resume it automatically, or move it into a
+  background/headless host. Never retry a goal evaluation beyond
+  `cake-suggest`'s single stale-capture recovery, never execute model-generated
+  reason or suggestion text as a slash command, never submit over a draft, and
+  always label the model-generated context untrusted. Enforce the 10-turn cap,
+  fail closed on missing/conflicting/malformed goal fields or a session-id
+  mismatch, stop on a repeat/failed/canceled turn, and cancel plus drain the
+  evaluation child through every cancellation path. Refuse `/goal` under
+  `-no-session` or with no helper executable, and never fall back to reading
+  session files.
 - **Leaking secrets.** Sending raw stream lines to the timeline, stdout, or a
   world-readable file; widening `-debug-log` permissions.
 - **Reopening terminal injection.** Adding a render path that bypasses

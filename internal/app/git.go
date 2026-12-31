@@ -180,6 +180,7 @@ func (m Model) startMasterSwitch() (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) stopActiveForSwitch() ([]<-chan struct{}, tea.Cmd) {
+	m.cancelGoal("goal canceled: git reset")
 	var waits []<-chan struct{}
 	var statusCmd tea.Cmd
 	if m.serve != nil && (m.runBusy() || m.serveStopping() || (m.serve.turn != nil && !m.serve.turn.settled)) {
@@ -281,10 +282,11 @@ func (m Model) finishNewSession(notice string) (tea.Model, tea.Cmd) {
 
 func (m Model) resumePendingSessionWork() (Model, tea.Cmd) {
 	m, promptCmd := m.maybeStartInitialPrompt()
+	m, goalCmd := m.advanceGoal()
 	m, suggestionCmd := m.maybeStartSuggestion()
 	m, watchCmd := m.maybeStartWatchTurn()
-	cmds := []tea.Cmd{promptCmd, suggestionCmd, watchCmd}
-	if suggestionCmd != nil {
+	cmds := []tea.Cmd{promptCmd, goalCmd, suggestionCmd, watchCmd}
+	if suggestionCmd != nil || m.goalRequestInFlight() {
 		cmds = append(cmds, m.spin.Tick)
 	}
 	return m, tea.Batch(cmds...)

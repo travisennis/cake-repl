@@ -129,7 +129,7 @@ func (m *Model) enqueueWatch(event pathwatch.Event) {
 }
 
 func (m Model) maybeStartWatchTurn() (Model, tea.Cmd) {
-	if !m.watchEnabled() || len(m.watch.queue) == 0 {
+	if !m.watchEnabled() || len(m.watch.queue) == 0 || m.goalActive() {
 		return m, nil
 	}
 	if strings.TrimSpace(m.input.Value()) != "" {

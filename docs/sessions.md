@@ -269,17 +269,19 @@ whether replay emits it after the checkpoint or a later live turn reports it.
 ### `/new`, `/model`, and `/profile`
 
 `/new` clears local session state and retires the session owner; the next
-prompt starts fresh once the old owner exits.
+prompt starts fresh once the old owner exits. `/new` also cancels an active
+`/goal`.
 
 `/model` and `/profile` set the model and profile used by the next prompt. The
 startup `-model`/`-profile` or config values initialize the selection; `default`
 clears a value to cake's own resolution. The selection survives `/new`,
 `Ctrl+N`, and `/resume` until changed, and both commands require an idle REPL.
 Changing the value retires an idle session owner so the next prompt starts an
-owner with the new selection.
+owner with the new selection and cancels an active `/goal`.
 
-`Ctrl+N` clears the timeline and local session state. If a task is running, it
-is canceled and its remaining events are discarded. Prompt submission and
+`Ctrl+N` clears the timeline and local session state and cancels an active
+`/goal` when the reset proceeds. If a task is running, it is canceled and its
+remaining events are discarded. Prompt submission and
 `/new`, `/resume`, `/sessions`, `/model`, and `/profile` stay refused until the
 canceled child is reaped, so the next cake process cannot race it. Prompt
 history, the current input draft, and the current `/model`/`/profile` selection
@@ -301,9 +303,11 @@ master`, then starts the new session; the cleared timeline shows `Switched to
 master` and `New session`. `--no-overwrite-ignore` makes Git refuse the switch
 instead of replacing an ignored file, and a refusal is shown as a switch error
 that keeps the current session. `n` starts the new session on the current
-branch without switching. `Esc` cancels `Ctrl+N` and leaves the current session
-and any running task or hydration untouched. All other keys and pasted text are
-ignored while the question is open.
+branch without switching. `Esc` cancels `Ctrl+N` and leaves the current session,
+any running task or hydration, and any active goal untouched. All other keys
+and pasted text are ignored while the question is open. A goal remains active
+through the check and question; choosing `y` or `n`, or an ineligible check that
+falls through to the reset, cancels it.
 
 The check is skipped silently (falling back to the ordinary `Ctrl+N` reset)
 when the directory is not a Git worktree, the current branch is `master`, no
@@ -339,11 +343,14 @@ name the session the next prompt continues rather than the one you came from.
 Until that session reports an id of its own, `/session copy` and the exit hint
 use the pinned id you chose. Re-selecting the current session keeps its
 identity, and `/session`'s `last:` line still shows how the previous run ended.
-Re-selecting the current target also preserves queued watch events; `/new`,
-`Ctrl+N`, and a changed target clear them. Restoring the session directory
-reloads its safe `.cake-repl.toml` helper opt-outs; if that file is malformed or
-invalid, automatic suggestions and path watches are disabled, queued watch
-events are cleared, and one warning is shown without aborting the resume.
+Re-selecting the current target also preserves queued watch events and an
+active `/goal`; `/new`, `Ctrl+N`, and a changed target clear the queue and
+cancel the goal. Opening or closing `/sessions` without choosing leaves the
+current goal intact. Restoring the session directory reloads its safe
+`.cake-repl.toml` helper opt-outs; if that file is malformed or invalid,
+automatic suggestions and path watches are disabled, queued watch events are
+cleared, and one warning is shown without aborting the resume. A restored
+helper-config change also cancels an active goal.
 
 `/sessions` opens a navigable list of this directory's past sessions: a short
 id, a relative age, and the session title when cake reports one (otherwise the
@@ -375,8 +382,9 @@ replay-and-pin startup path above, and `-fork` stays mutually exclusive with
 
 ### Active-run restriction
 
-`/new`, `/resume`, `/sessions`, `/model`, and `/profile` are rejected while a
-task or startup replay is running or draining. Finish or cancel it first
+`/goal <prompt>`, `/new`, `/resume`, `/sessions`, `/model`, and `/profile` are
+rejected while a task or startup replay is running or draining; `/goal` and
+`/goal stop` for an active goal still work. Finish or cancel it first
 (Ctrl+C), or use `Ctrl+N` to cancel and start a new session, answering its
 branch question first when one appears; the retarget stays refused until the
 canceled child has been reaped. The same wait applies while a retiring session
@@ -533,16 +541,16 @@ fresh sequence, including the blocked question's `msg`, so a terminal that lost
 its status at the shell prompt recovers `working` or `blocked` without a state
 change.
 
-History hydration, stopping drains, the session browser, suggestions, and exit
-are not turn outcomes and emit no `done` or `error`; a turn-less exit emits no
-extra report. cake-repl sends no `clear` or `progress` report, no `permission`
-or `auth` kind, and no feature-detection query. Reports are best-effort, need
-no setting, and are written only to stdout when stdout is a terminal:
-redirected output, session records, stream-json events, and rendered timeline
-or status UI never carry them. `msg` values are generated text only, collapsed to single spaces,
-trimmed, shortened on a UTF-8 boundary to the protocol's 2048-byte decoded
-limit, and base64-encoded; empty messages are omitted. The terminal title is
-independent and unchanged.
+History hydration, stopping drains, the session browser, suggestions, goal
+evaluation, and exit are not turn outcomes and emit no `done` or `error`; a
+turn-less exit emits no extra report. cake-repl sends no `clear` or `progress`
+report, no `permission` or `auth` kind, and no feature-detection query. Reports
+are best-effort, need no setting, and are written only to stdout when stdout is
+a terminal: redirected output, session records, stream-json events, and
+rendered timeline or status UI never carry them. `msg` values are generated
+text only, collapsed to single spaces, trimmed, shortened on a UTF-8 boundary
+to the protocol's 2048-byte decoded limit, and base64-encoded; empty messages
+are omitted. The terminal title is independent and unchanged.
 
 Rex 1.0.1 and the Herdr app (Herdr.app using herdr-core) consume these records
 natively and expose the root `app=cake-repl` status. The standalone `herdr` TUI
@@ -584,6 +592,6 @@ is not kept once you return to it.
 ## Related docs
 
 - [Configuration](config.md) — paths, precedence, and the trusted layer.
-- [Features](features.md) — compaction, suggestions, and watches.
+- [Features](features.md) — compaction, suggestions, goals, and watches.
 - [Limitations](limitations.md) — compatibility and lifecycle edges.
 - [Sessions guardrail](guardrails/session-and-security.md) — agent invariants.

@@ -69,7 +69,9 @@ reasoning effort.
   settings instead.
 - `suggestions` may only set `enabled = false`. Enabling it, setting
   `cake-suggest-bin`, and selecting `suggestions.model`, `suggestions.profile`,
-  or `suggestions.reasoning-effort` are ignored with warnings.
+  or `suggestions.reasoning-effort` are ignored with warnings. That restriction
+  also protects `/goal`, which uses the same helper binary/model/profile/effort
+  settings.
 - `watch` may only set `enabled = false`. `watch.enabled = true`,
   `watch.interval`, and `[[watch.sources]]` are ignored with warnings.
 
@@ -124,6 +126,10 @@ cake-suggest-bin = "cake-suggest"
 # model = "deepseek-flash-low"
 # profile = "suggestion"
 # reasoning-effort = "low"
+
+# There is no [goal] config section or named goal list. `/goal <prompt>` uses
+# the [suggestions] helper binary/model/profile/effort settings and does not
+# require suggestions.enabled to be true.
 
 # Start a turn when files appear in a watched directory (default: off).
 # Trusted config only.
@@ -227,7 +233,7 @@ written back.
 
 ## Related docs
 
-- [Features](features.md) — compaction, suggestions, and watches.
+- [Features](features.md) — compaction, suggestions, goals, and watches.
 - [Sessions](sessions.md) — resume, fork, and run controls.
 - [CLI guardrail](guardrails/cli-and-user-output.md) — agent-facing config
   invariants.

@@ -20,6 +20,7 @@ type Options struct {
 	Model           string
 	Profile         string
 	ReasoningEffort string
+	Goal            string
 	DebugLog        io.Writer
 }
 
@@ -37,6 +38,9 @@ func (o Options) Args() []string {
 	if o.ReasoningEffort != "" {
 		args = append(args, "-reasoning-effort", o.ReasoningEffort)
 	}
+	if o.Goal != "" {
+		args = append(args, "-goal", o.Goal)
+	}
 	return append(args, "--", o.SessionID)
 }
 
@@ -45,6 +49,8 @@ type Document struct {
 	Suggestion string `json:"suggestion"`
 	SessionID  string `json:"session_id"`
 	Reason     string `json:"reason"`
+	GoalMet    *bool  `json:"goal_met"`
+	GoalReason string `json:"goal_reason"`
 }
 
 type Result struct {

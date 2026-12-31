@@ -34,6 +34,15 @@ The startup project-trust warning needs `trust --status --json`; with an older
 cake the preflight is silent and the first prompt still reports cake's exit-3
 trust error as a generic run failure.
 
+Goal mode (`/goal <prompt>`) needs a persisted cake session and a `cake-suggest`
+build that accepts `-goal`, reports `goal_met` and `goal_reason`, and fails
+closed on missing or conflicting goal fields. `-no-session` refuses goal mode.
+Goal completion is model-judged rather than verified by a command; the loop
+stops after 10 turns (including the first prompt), when a turn fails, no next
+suggestion is proposed, the suggestion repeats, the helper fails, or the goal is
+canceled. Goals are in-memory only: they do not survive process restart and are
+never resumed automatically.
+
 Native compaction lifecycle rendering needs Cake 0.2.0 or newer. Cake 0.4.0
 includes the adaptive scheduler and enables it by default for supported
 persisted sessions; the adaptive keys (`strategy`, `soft_tokens`,
@@ -161,8 +170,9 @@ read-only project-trust probe is a separate cake invocation and may overlap a
 replay or prompt; it never mutates a session or reads session files.
 
 On macOS and Linux, every live prompt or session owner, replay, session
-listing, active-session title lookup, project-trust probe, prompt suggestion,
-and `Ctrl+N` Git check or switch helper runs in its own session with no
+listing, active-session title lookup, project-trust probe, prompt suggestion or
+goal evaluation, and `Ctrl+N` Git check or switch helper runs in its own
+session with no
 controlling terminal, so a tool that
 opens `/dev/tty` fails with a device error instead of changing the REPL's
 terminal modes. Tools that require a terminal — `sudo`, an SSH passphrase
@@ -177,10 +187,12 @@ end-of-file when the REPL dies. Normal quit sends `shutdown` to a serve owner
 and waits for it to exit, Ctrl+C cancels a one-shot child or interrupts an
 owner without closing it, SIGTERM cancels a one-shot child or shuts an owner
 down, and an in-flight prompt
-suggester is canceled and reaped before the REPL returns. A suspend pauses
+suggester or goal evaluation is canceled and reaped before the REPL returns. A
+suspend pauses
 tracked live runs, serve owners, and replays; session listing, active-session
-title lookup, the project-trust probe, the prompt suggester, and the `Ctrl+N`
-Git helpers are not suspend-tracked and can continue through the stop. Starting
+title lookup, the project-trust probe, the prompt suggester, goal evaluation,
+and the `Ctrl+N` Git helpers are not suspend-tracked and can continue through
+the stop. Starting
 a new session or changing the resume target waits for the old owner to exit
 before the next prompt is accepted.
 
@@ -206,7 +218,23 @@ Path watches are polled only while the REPL runs; they do not survive exit and
 do not watch recursively. Files already present when a source first becomes
 active are treated as seen, so a report hook or tool call owns them. An
 automatic turn is an ordinary metered cake run: it queues behind a busy turn,
-waits while the composer is non-empty, and can be stopped with Ctrl+C.
+waits while the composer is non-empty, waits while a goal is active, and can be
+stopped with Ctrl+C.
+
+## Goals
+
+An active goal is an ordinary metered Cake conversation. Its automatic turns
+use the existing automatic-turn path with the reserved `[cake-repl-goal]`
+marker, bypass slash-command parsing and prompt history, and are held while the
+composer has a draft. `/goal <prompt>` accepts one prompt up to 4 KiB after trimming;
+`/goal stop` works while a turn runs and cancels the active goal and any turn
+running for it. A manual prompt, `Ctrl+C`, a session/model/profile/helper-config
+change, and `/new` or a `Ctrl+N` reset also cancel it. Opening `/sessions` or
+re-selecting the current resume target does not. Normal ghost suggestions are
+suspended while a goal is active and resume immediately when the goal ends if
+automatic suggestions are enabled and the usual gates hold; queued path watch
+turns wait while a goal is active. There is no background or headless goal
+host, no persistence, and no deterministic goal verifier.
 
 ## Suspension and inline mode
 
@@ -230,5 +258,5 @@ timeline.
 ## Related docs
 
 - [Sessions](sessions.md) — resume, fork, and lifecycle.
-- [Features](features.md) — compaction, suggestions, and watches.
+- [Features](features.md) — compaction, suggestions, goals, and watches.
 - [Configuration](config.md) — paths and precedence.

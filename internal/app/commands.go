@@ -20,6 +20,7 @@ const (
 	CmdClear
 	CmdSessions
 	CmdMCP
+	CmdGoal
 )
 
 type Command struct {
@@ -41,6 +42,7 @@ var commandTable = []struct {
 	{"/profile", CmdProfile},
 	{"/theme", CmdTheme},
 	{"/mcp", CmdMCP},
+	{"/goal", CmdGoal},
 	{"/clear", CmdClear},
 	{"/quit", CmdExit},
 	{"/q", CmdExit},
@@ -114,6 +116,15 @@ func ParseCommand(input string) (cmd Command, ok bool, err error) {
 					return Command{}, true, fmt.Errorf("invalid MCP server name: %s", args[1])
 				}
 				return Command{Kind: CmdMCP, Arg: args[1]}, true, nil
+			case CmdGoal:
+				rest := strings.TrimSpace(trimmed[len(fields[0]):])
+				if rest == "" {
+					return Command{Kind: CmdGoal}, true, nil
+				}
+				if len(rest) > maxGoalBytes {
+					return Command{}, true, fmt.Errorf("goal prompt is %d bytes, above the %d byte limit", len(rest), maxGoalBytes)
+				}
+				return Command{Kind: CmdGoal, Arg: rest}, true, nil
 			default:
 				return Command{Kind: entry.kind}, true, nil
 			}
@@ -156,13 +167,16 @@ const HelpText = `appearance
 
 commands
   /help            show this help
-  /exit /quit /q   exit (cancels a running task or hydration first)
+  /exit /quit /q   exit (cancels a running task, hydration, or an active goal first)
   /new             start a fresh cake session on the next prompt
   /resume <uuid>   resume a specific cake session on the next prompt
                    (startup -resume <uuid> also reloads visible history;
                    startup -resume with no uuid picks a session instead)
   /session         show session id, task id, cwd, run mode, last result
   /session copy    copy the full session id to the clipboard
+  /goal <prompt>   start a bounded goal loop (10 turns) with this first prompt
+  /goal            show active goal status
+  /goal stop       cancel the active goal (when idle, starts a "stop" goal)
   /sessions        browse past sessions in this directory and pick one to resume
   /model [name]    show or set the model override for the next prompt
                    (default clears the override; a resumed session keeps its stored model)
@@ -177,15 +191,16 @@ commands
                    without reconnect need an external repair and restart)
   /clear           clear the timeline (session state is kept)
 
-  /new, /resume, /sessions, /model, and /profile require an idle REPL
+  /goal <prompt>, /new, /resume, /sessions, /model, and /profile require an idle REPL
 
 keybindings
   enter            insert newline
   ctrl+s           submit prompt (or insert a shown suggestion when empty)
-  ctrl+c           cancel running task; cancel hydration and exit; quit when idle
-  ctrl+n           start a new session (cancels a running task or hydration);
-                   on a clean non-master worktree asks: y switch to master,
-                   n stay on the current branch, esc cancel
+  ctrl+c           cancel active goal or running task; cancel hydration and exit;
+                   quit when idle
+  ctrl+n           start a new session (cancels a running task, hydration, or
+                   an active goal); on a clean non-master worktree asks:
+                   y switch to master, n stay on the current branch, esc cancel
   ctrl+u           clear input
   ctrl+o           cycle tool detail (starts intent only): arguments / truncated / full
   ctrl+y           copy last assistant response (markdown)

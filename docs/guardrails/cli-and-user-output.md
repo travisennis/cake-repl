@@ -93,27 +93,42 @@ commands or help text (`internal/app/commands.go`), key bindings
   to an absolute home directory's `.config`, and leaves the XDG layer absent
   when neither resolves. Suggestions use the same provenance rule;
   Session-specific values, including `/model`/`/profile` selections, must stay
-  out of config. `output-limit` and `max-timeline-items` must be zero or
-  greater; negative effective values are rejected after config and CLI merging.
+  out of config. Goal mode has no config keys and no named goal list; it uses
+  the trusted `[suggestions]` helper binary/model/profile/effort settings
+  without requiring `suggestions.enabled`. `output-limit` and
+  `max-timeline-items` must be zero or greater; negative effective values are
+  rejected after config and CLI merging.
   The `init` template lists every key commented out and is
   behavior-preserving. If a startup resume restores a directory whose
   `.cake-repl.toml` fails to load or validate, both automatic suggestions and
   path watches are disabled, queued watch events clear, and one warning is
   added without aborting the resume.
 - **Slash commands.** `/help`, `/exit` `/quit` `/q`, `/new`, `/resume <uuid>`,
-  `/sessions`, `/session [copy]`, `/model [<name>|default]`,
-  `/profile [<name>|default]`, `/theme [auto|light|dark]`,
-  `/mcp reconnect <server>`, `/clear`. Keep parsing, behavior, and names stable.
+  `/sessions`, `/session [copy]`, `/goal [<prompt>]`, `/goal stop`,
+  `/model [<name>|default]`, `/profile [<name>|default]`,
+  `/theme [auto|light|dark]`, `/mcp reconnect <server>`, `/clear`. Keep parsing,
+  behavior, and names stable.
   `/help`, `/exit`/`/quit`/`/q`, `/new`, `/clear`, and `/sessions` take no
   arguments; extra arguments return `usage: <entered-name>` rather than being
   ignored.
+  `/goal <prompt>` starts an explicit in-memory goal loop with the trimmed
+  prompt (4 KiB max) as its first turn; the prompt is never re-parsed as a slash
+  command, and one goal may be active at a time. `/goal` with no argument shows
+  active status, and `/goal stop` cancels the active goal and any turn running
+  for it; both work while a turn runs. `/goal stop` is the stop subcommand only
+  while a goal is active; when no goal is active, it starts a goal whose literal
+  prompt is `stop` (case preserved). `/goal <prompt>` requires the prompt gate
+  and is refused while a goal is active, a task or replay is active, or the
+  session browser is open.
   `/new`, `/resume`, `/sessions`, `/model`, and `/profile` require an idle REPL
-  (no live or draining run or replay); `Ctrl+N` remains the cancel-and-reset
-  operation during an active run or hydration once its Git branch check or
-  question resolves (`Esc` at the question leaves the run or hydration
-  untouched), and `/exit` cancels either before exiting. `/mcp reconnect
-  <server>` is available while idle or during a task; it sends at most one
-  explicit reconnect request to the current ready
+  (no live or draining run or replay); a manual prompt, `/new`, a `Ctrl+N`
+  reset, a changed `/resume` or picker target, a changed `/model`/`/profile`,
+  or a restored helper-config change cancels an active goal. `Ctrl+N` remains
+  the cancel-and-reset operation during an active run or hydration once its Git
+  branch check or question resolves (`Esc` at the question leaves the run,
+  hydration, and active goal untouched), and `/exit` cancels either before
+  exiting. `/mcp reconnect <server>` is available while idle or during a task;
+  it sends at most one explicit reconnect request to the current ready
   owner when it advertises `mcp_reconnect`, never queues or retries, and never
   starts, pauses, or resumes a turn. `/model` and `/profile`
   omit the argument to show the current value, take one name to set it for the
@@ -175,9 +190,11 @@ commands or help text (`internal/app/commands.go`), key bindings
   pointer is over it in the alternate screen. Timeline scrolling moves the
   app-owned window offset by one viewport height or the configured wheel delta;
   the viewport widget receives only an owned copy of the visible lines, so
-  scrolling never hands it the full transcript. `Ctrl+C` cancels a running task,
-  cancels hydration and exits, and quits only when idle; `Ctrl+N` cancels a run
-  or hydration and starts a new session. Before resetting, `Ctrl+N` runs a
+  scrolling never hands it the full transcript. `Ctrl+C` cancels an active goal
+  or running task, cancels hydration and exits, and quits only when idle;
+  `Ctrl+N` cancels a run or hydration and starts a new session. A goal remains
+  through a `Ctrl+N` Git check or question and is canceled when the reset or
+  switch proceeds. Before resetting, `Ctrl+N` runs a
   cancellable, bounded Git check of the active working directory (the same
   external `git` contract as the app's other helpers, never through cake). For
   a clean worktree whose branch is not `master` (detached HEAD included), with
@@ -357,16 +374,23 @@ renders it in plain text like every other surface.
   `watch "name" · N new file(s) · starting automatic turn`, never as a user
   row. A resumed user message beginning with the reserved `[cake-repl-watch]`
   marker renders as `↻ watch · automatic turn from session history` instead of
-  a user row. Pending tool headers show `(running)` until the call settles.
+  a user row. A goal automatic turn renders as one `↻ goal · turn N/10 ·
+  automatic turn` info-styled row and no user row; a resumed user message
+  beginning with `[cake-repl-goal]` renders as `↻ goal · automatic turn from
+  session history`. Goal status is also available as a multi-line `/goal` info
+  row (state, turn count, prompt, latest reason). Pending tool headers show
+  `(running)` until the call settles.
   Successful tasks leave a short duration in the conversation. Failures retain
   their reason. Session IDs, next-run details and full completion statistics
   are available through `/session`.
 
   The footer shows project, model and context on the left and available keys
-  on the right. Unsaved and pending-fork modes and a background suggestion's
-  elapsed time are shown when applicable. Fit complete fields to terminal
-  cells, preserving the primary action and exceptional modes first, then the
-  model and context fields before truncating the project/title label. The
+  on the right. Unsaved and pending-fork modes, an active goal's turn count
+  (`goal N/10`), and a background suggestion's or goal evaluation's elapsed
+  time (`suggesting 3s`, `goal checking 3s`) are shown when applicable. Fit
+  complete fields to terminal cells, preserving the primary action and
+  exceptional modes first, then the model and context fields before truncating
+  the project/title label. The
   displayed model uses the reported model configuration name or provider
   identity, falling back to the selected model. The context
   field is cake's newest complete main-agent `turn_usage` measurement, rendered
@@ -426,7 +450,11 @@ renders it in plain text like every other surface.
   programmatically loaded composer text is capped cumulatively at 1,000 logical
   lines and 1 MiB across paste, history, and programmatic loads; paste accounts
   for the existing draft, and truncation is rune- and line-safe with a warning
-  for paste and suggestion fill.
+  for paste and suggestion fill. While a goal is active, normal prompt
+  suggestions are neither started nor shown; when the goal ends after a completed
+  turn, a normal suggestion starts immediately if eligible. Queued path-watch
+  turns wait while a goal is active, a non-empty composer holds the goal's next
+  automatic turn, and submitting a manual prompt cancels the goal.
   The footer's left metadata shows the project directory (joined with the
   session title when known), model, context usage, mode, and background
   activity. The primary shortcut and exceptional modes are fitted first, then
@@ -625,9 +653,9 @@ renders it in plain text like every other surface.
   so a working or blocked state lost at the shell prompt is recovered without
   a state transition. The branch-switch confirmation is the
   only non-turn state that reports (`blocked` with `kind=question`); history
-  hydration, stopping drains, the browser, suggestions, exiting, and turn-less
-  exits emit no spurious outcome. The terminal title and `main`'s exit title
-  reset stay separate and never emit a status report.
+  hydration, stopping drains, the browser, suggestions, goal evaluation,
+  exiting, and turn-less exits emit no spurious outcome. The terminal title and
+  `main`'s exit title reset stay separate and never emit a status report.
 - **Live-region width margin.** The live region — viewport, composer, session
   browser, confirmation line, and status line — renders into a frame width two
   columns narrower than the terminal (`frameSafetyColumns` in
@@ -663,6 +691,24 @@ renders it in plain text like every other surface.
   is queued without interruption, a composer draft holds the auto-turn, the
   timeline shows `↻` and no user row, and a `-resume` replay of a marked
   prompt renders the watch provenance row.
+- For a goal-loop change, drive the REPL with a fake cake engine and a fake
+  goal-capable `cake-suggest` script from a temporary directory outside the
+  repository: verify `/goal <prompt>` submits the trimmed prompt once without
+  slash parsing; each successful turn calls the helper once with `-goal` and
+  the pinned session id; `goal_met:true`, no suggestion, a repeated suggestion,
+  a helper failure or timeout, malformed or conflicting goal fields, a failed
+  or canceled turn, and the 10-turn cap each stop the loop; automatic turns
+  start with `[cake-repl-goal]`, include the goal, latest reason, and suggested
+  prompt with untrusted labels, bypass slash parsing and prompt history,
+  render one `↻ goal` row, and replay as the goal provenance row; a composer
+  draft holds submission until cleared; `/goal` status, `/goal stop`, `Ctrl+C`,
+  a manual prompt, `/new`, a `Ctrl+N` reset, a changed `/resume` target, a
+  `/model`/`/profile` change, a restored helper-config change, and quit cancel
+  the goal; normal ghost suggestions and queued watch turns are held while a
+  goal is active, and an eligible normal ghost suggestion starts as soon as the
+  goal ends (including after `goal_met`); `-no-session` refuses goal mode; the
+  footer shows `goal N/10` and `goal checking Ns`; and restarting the process
+  loses the goal. No real model call is required.
 - For live-session output, drive a fake serve engine through tmux and capture
   the idle/working/stopping states, a queued row, a rejected prompt, an
   interrupted turn, a mid-turn owner exit, and a compaction row with elapsed;
@@ -750,9 +796,26 @@ renders it in plain text like every other surface.
   configured source, not a hard dependency. Start the configured turn and let
   the tool or its hook deliver.
 - **Starting a watch turn over user input.** Start only while idle, with an
-  empty composer and no live or draining run or replay. Queue a busy arrival
-  and never interrupt the running turn; a draft holds the automatic turn.
-  Skipping these gates spends quota and takes control away from the user.
+  empty composer, no live or draining run or replay, and no active goal. Queue
+  a busy arrival and never interrupt the running turn; a draft holds the
+  automatic turn, and queued watch turns wait while a goal is active. Skipping
+  these gates spends quota and takes control away from the user.
+- **Extending a goal loop past its bounds.** Keep goal state in memory only:
+  never persist it, resume it automatically, or run it in a background or
+  headless host. Keep the 10-turn cap including the first prompt, stop on helper
+  failure, timeout, malformed or conflicting goal fields, no suggestion, a
+  repeated suggestion, or a failed or canceled turn, and never add a goal retry
+  beyond `cake-suggest`'s single stale-capture recovery. Submit only a validated
+  suggestion, never execute model-generated text as a slash command, never
+  submit over a composer draft, and label the model-generated reason and
+  suggestion untrusted. Never re-parse the `/goal <prompt>` prompt as a command.
+  Refuse goal mode under `-no-session` or without a helper executable, and never
+  fall back to reading session files. Suspend normal ghost suggestions and hold
+  watch turns while a goal is active, resume an eligible normal suggestion
+  immediately when the goal ends (including after `goal_met`), and make every
+  cancellation path (manual prompt, `/goal stop`, `Ctrl+C`,
+  session/model/profile/helper change, quit) cancel and drain the goal
+  evaluation child.
 - **Color assumptions.** Don't hardcode escape codes; go through `internal/ui`
   theme/lipgloss so `-no-color` (`colorprofile` ASCII) still works. Resolve
   appearance explicitly from the resolved `colorprofile.Profile` rather than
@@ -793,5 +856,5 @@ renders it in plain text like every other surface.
 - [`cake-integration-and-stream-json.md`](cake-integration-and-stream-json.md) — event source.
 - [`session-and-security.md`](session-and-security.md) — `/new` `/resume`, `-debug-log`.
 - [`../config.md`](../config.md) — config keys and precedence.
-- [`../features.md`](../features.md) — compaction, suggestions, watches.
+- [`../features.md`](../features.md) — compaction, suggestions, goals, watches.
 - [`../../README.md`](../../README.md) — the front door these mirror.

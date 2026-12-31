@@ -28,7 +28,10 @@ type presentation struct {
 
 func (m Model) presentationState() presentation {
 	p := m.basePresentation()
-	if m.suggestionInFlight() {
+	switch {
+	case m.goalRequestInFlight():
+		p.background = "goal checking " + elapsedText(m.goal.elapsed)
+	case m.suggestionInFlight():
 		p.background = "suggesting " + elapsedText(m.suggestion.elapsed)
 	}
 	return p
