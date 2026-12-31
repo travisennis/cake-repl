@@ -256,7 +256,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `Tab` | complete slash commands |
 | `Ctrl+S` | insert a shown suggestion when the input is empty; otherwise submit the prompt |
 | `Ctrl+C` | cancel the active goal or running task; cancel hydration and exit; quit when idle |
-| `Ctrl+N` | start a new session (cancels a running task or hydration); from a clean non-`master` Git worktree, asks first: `y` switch to `master`, `n` stay on the current branch, `Esc` cancel |
+| `Ctrl+N` | start a new session (cancels a running task, hydration, or an active goal); from a clean non-`master` Git worktree, asks first: `y` switch to `master`, `n` stay on the current branch, `Esc` cancel |
 | `Ctrl+U` | clear input |
 | `Ctrl+O` | cycle tool detail (starts intent only): arguments / truncated output / full output |
 | `Ctrl+Y` | copy the last assistant response (markdown) to the clipboard |
@@ -269,7 +269,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | Command | Action |
 | --- | --- |
 | `/help` | show commands and keybindings |
-| `/exit` `/quit` `/q` | exit (cancels a running task or hydration first) |
+| `/exit` `/quit` `/q` | exit (cancels a running task, hydration, or an active goal first) |
 | `/new` | next prompt starts a fresh cake session |
 | `/resume <uuid>` | next prompt uses `cake --resume <uuid>` |
 | `/sessions` | browse this directory's past sessions and resume one |
