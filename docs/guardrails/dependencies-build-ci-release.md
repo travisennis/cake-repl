@@ -17,14 +17,11 @@
   mise's `go:` backend, so their lock-time verification comes from the Go
   checksum database. `deadcode` pins `golang.org/x/tools/cmd/deadcode`: a dev
   analysis tool with no separate workflow pin, and never a `go.mod`
-  dependency. `benchstat` is deliberately outside this set: it is an
-  optional developer tool for reading `just bench` output, no CI job uses it,
-  and neither `.mise.toml` nor `just install-tools` installs it.
+  dependency.
 - **Developer host tools.** `tmux` is how the
   [`drive-tui`](../../.agents/skills/drive-tui/SKILL.md) skill drives the REPL for
   a terminal capture. It is a host prerequisite for that skill only: not a pinned
-  tool, not a `go.mod` dependency, and no CI job uses it — the same standing as
-  `benchstat`.
+  tool, not a `go.mod` dependency, and no CI job uses it.
 - **Dependency surface.** The runtime stack is the charmbracelet ecosystem
   (`charm.land/bubbletea/v2`, `charm.land/bubbles/v2`,
   `charm.land/lipgloss/v2`, `charm.land/glamour/v2`) plus

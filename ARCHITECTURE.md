@@ -520,14 +520,16 @@ best-effort stdout emitter. Keep it that way.
   process group unless `cmd.Wait` has already reaped it; `cmd.WaitDelay` is one
   second later as a redundant PID-only fallback. A serve owner's retirement
   first writes `shutdown` and closes stdin, then cancels through the same path
-  after three seconds. The run's process lifecycle is
-  one typed phase—starting, running, cancel-requested, grace-armed,
-  group-killed, reaped—advanced atomically by the start, cancellation callback,
-  grace timer, and `Wait` goroutine. Reaping is terminal, so a later stop,
-  continue, or group signal is a no-op. Cancellation is classified
-  from whether `cmd.Cancel` successfully signaled the process and, on POSIX,
-  whether the process was signal-terminated—not from `ctx.Err`—so a late
-  Ctrl+C cannot relabel a finished run.
+  after three seconds. The run's process lifecycle is one typed phase
+  (`starting`, `running`, `cancel-requested`, `reaped`), advanced atomically by
+  the start, cancellation callback, and `Wait` goroutine; the shared
+  `childproc.Command` owns the grace timer that sends SIGKILL to the detached
+  process group if cancellation's SIGTERM has not been reaped and stops it on
+  reap, with `cmd.WaitDelay` as the later PID-only fallback. Reaping is
+  terminal, so a later stop, continue, or group signal is a no-op. Cancellation
+  is classified from whether `cmd.Cancel` successfully signaled the process
+  and, on POSIX, whether the process was signal-terminated—not from `ctx.Err`—so
+  a late Ctrl+C cannot relabel a finished run.
 - **Unobserved-exit teardown.** `Run.Done` and `Serve.Done` close when the child
   is reaped, independently of whether its result was delivered. `main` owns a
   process-level `childproc.Registry` and the app registers every child operation

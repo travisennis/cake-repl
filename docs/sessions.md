@@ -429,9 +429,9 @@ The hint therefore echoes only the front-end controls needed to reproduce the
 REPL (`-config <path>` or `-no-config`, `-cake-bin` when it was explicit, and
 `-cwd` when it was explicit) plus any pass-through flag that was explicitly set
 as an override. Display-only startup flags (`-inline`, `-no-color`,
-`-debug-log`, `-history-file`, `-output-limit`, `-max-timeline-items`, and
-`-tool-color`) are never echoed; boolean display flags do not consume the flag
-that follows them.
+`-theme`, `-debug-log`, `-history-file`, `-output-limit`, `-max-timeline-items`,
+and `-tool-color`) are never echoed; boolean display flags do not consume the
+flag that follows them.
 
 Config-derived model and profile defaults are not echoed and are ignored on
 resume unless set explicitly. When `/model` or `/profile` changed the selection

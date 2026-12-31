@@ -160,9 +160,10 @@ One prompt run at a time; submitting while a task runs is rejected. The
 read-only project-trust probe is a separate cake invocation and may overlap a
 replay or prompt; it never mutates a session or reads session files.
 
-On macOS and Linux, every live prompt or session owner, replay, project-trust
-probe, and session listing runs in its own session with no controlling terminal,
-so a tool that
+On macOS and Linux, every live prompt or session owner, replay, session
+listing, active-session title lookup, project-trust probe, prompt suggestion,
+and `Ctrl+N` Git check or switch helper runs in its own session with no
+controlling terminal, so a tool that
 opens `/dev/tty` fails with a device error instead of changing the REPL's
 terminal modes. Tools that require a terminal — `sudo`, an SSH passphrase
 prompt, `gh auth login`, or an editor that opens `/dev/tty` — therefore fail.
@@ -177,10 +178,11 @@ and waits for it to exit, Ctrl+C cancels a one-shot child or interrupts an
 owner without closing it, SIGTERM cancels a one-shot child or shuts an owner
 down, and an in-flight prompt
 suggester is canceled and reaped before the REPL returns. A suspend pauses
-tracked live runs, serve owners, and replays; the short-lived read-only session
-listing and project-trust probe are not tracked and can continue through the
-stop. Starting a new session or changing the resume target waits for the old
-owner to exit before the next prompt is accepted.
+tracked live runs, serve owners, and replays; session listing, active-session
+title lookup, the project-trust probe, the prompt suggester, and the `Ctrl+N`
+Git helpers are not suspend-tracked and can continue through the stop. Starting
+a new session or changing the resume target waits for the old owner to exit
+before the next prompt is accepted.
 
 ## Context compaction
 

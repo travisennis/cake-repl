@@ -468,8 +468,10 @@ owns the invariants that walkthrough must not contradict.
   deadline if `cmd.Wait` has not reaped it, and `cmd.WaitDelay` is one second
   later as a PID-only fallback (kill outright on Windows). The `Run` process
   lifecycle is one typed phase (`starting`, `running`, `cancel-requested`,
-  `grace-armed`, `group-killed`, `reaped`); reaping is terminal, so a later
-  stop, continue, or group signal is a no-op. The serve owner uses the same
+  `reaped`); reaping is terminal, so a later stop, continue, or group signal is
+  a no-op. The shared `childproc.Command` arms the grace timer after a
+  successful SIGTERM, sends SIGKILL to the detached process group if `cmd.Wait`
+  has not reaped it, and stops the timer on reap. The serve owner uses the same
   phase and grace-kill path; retirement writes `shutdown` and closes stdin
   first, then cancels after a three-second deadline, and an unobserved exit
   cancels it through its `Done` channel. `Registry.suspended` remains a

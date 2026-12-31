@@ -263,11 +263,12 @@ source inactive, except `CAKE_DATA_DIR`, which defaults to
 expands to the home directory. Relative paths resolve against the current
 `-cwd`.
 
-Environment expansion is applied to the configured template before placeholders
-are substituted, so a `$` in a `{cwd}` value stays literal. `{session_id}` is
-the active cake session or resume pin. A source containing it stays inactive
-until the REPL has a session id, which is what scopes the subagent example to
-the current parent session.
+Environment expansion is applied to the configured path template before
+placeholders are substituted, so a `$` in a `{cwd}` value stays literal; prompt
+templates expand placeholders only and do not expand environment variables.
+`{session_id}` is the active cake session or resume pin. A source containing it
+stays inactive until the REPL has a session id, which is what scopes the
+subagent example to the current parent session.
 
 ### Scanning and triggering
 
