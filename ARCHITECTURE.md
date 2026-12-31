@@ -420,7 +420,10 @@ best-effort stdout emitter. Keep it that way.
   and best-effort ordered writes. Reports are cursor-neutral, never enter the
   timeline, status line, session records, stream-json, or redirected output,
   and the emitter's sequence check drops a stale transition so an older write
-  cannot replace a newer state. The terminal title remains a separate surface.
+  cannot replace a newer state. After `SIGCONT`, the model bumps the sequence
+  and re-emits the unchanged current state, including a blocked question's
+  `msg`, so a status lost at the shell prompt is recovered. The terminal title
+  remains a separate surface.
 - **One mutating cake run at a time.** Submitting while a task runs is rejected;
   the model tracks at most one live session owner (or one one-shot `*cake.Run`
   when serve is not used) and one active turn at a time. The read-only

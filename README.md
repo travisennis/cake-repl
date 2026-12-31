@@ -104,10 +104,12 @@ browses this directory's sessions. On a terminal, cake-repl emits OSC 7501
 Program Status Protocol (revision 0.4) root records (`app=cake-repl`) for
 `idle` (startup and user cancel), `working`, `done`, `error` (generated
 sink-safe messages only), and `blocked` with `kind=question` while the
-branch-switch confirmation waits (generated question text), best-effort and
-only when stdout is a terminal;
-redirected output and rendered UI never carry the sequence. Terminals that
-ignore it discard it. Terminal markers, program status, and suspend recovery:
+branch-switch confirmation waits (generated question text). After a SIGCONT
+resume it re-emits the current record so the terminal recovers a working or
+blocked status lost at the shell prompt. Reports are best-effort and only when
+stdout is a terminal; redirected output and rendered UI never carry the
+sequence. Terminals that ignore it discard it. Terminal markers, program
+status, and suspend recovery:
 [sessions](docs/sessions.md#terminal-and-lifecycle).
 
 ## How it works

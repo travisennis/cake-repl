@@ -186,7 +186,8 @@ func (m Model) resumeThemeNotifications() (Model, tea.Cmd) {
 func (m Model) handleTerminalResumed() (Model, tea.Cmd) {
 	next, notifyCmd := m.resumeThemeNotifications()
 	next, themeCmd := next.refreshAutoTheme()
-	return next, tea.Batch(notifyCmd, themeCmd)
+	statusCmd := next.reemitProgramStatus()
+	return next, tea.Batch(notifyCmd, themeCmd, statusCmd)
 }
 
 func (m Model) handleThemeColorSchemeChange() (Model, tea.Cmd) {

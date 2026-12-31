@@ -36,6 +36,14 @@ func (m Model) programStatusCommand(seq uint64, state programstatus.State, kind 
 	}
 }
 
+func (m *Model) reemitProgramStatus() tea.Cmd {
+	if !m.status.set {
+		return nil
+	}
+	m.status.seq++
+	return m.programStatusCommand(m.status.seq, m.status.state, m.status.kind, m.status.message)
+}
+
 func (m *Model) reportProgramStatus(state programstatus.State, message string) tea.Cmd {
 	return m.reportProgramStatusKind(state, "", message)
 }

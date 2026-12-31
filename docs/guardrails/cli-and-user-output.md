@@ -620,7 +620,10 @@ renders it in plain text like every other surface.
   The existing `stdoutIsTerminal` gate in `main` is the only enablement; writes
   go to stdout through a `tea.Cmd` emitter, are cursor-neutral so alt-screen and
   `-inline` frames stay intact, and carry a model-owned sequence so a stale
-  state cannot overwrite a newer one. The branch-switch confirmation is the
+  state cannot overwrite a newer one. A SIGCONT resume bumps the sequence and
+  re-emits the unchanged current record, including a blocked question's `msg`,
+  so a working or blocked state lost at the shell prompt is recovered without
+  a state transition. The branch-switch confirmation is the
   only non-turn state that reports (`blocked` with `kind=question`); history
   hydration, stopping drains, the browser, suggestions, exiting, and turn-less
   exits emit no spurious outcome. The terminal title and `main`'s exit title
@@ -712,10 +715,12 @@ renders it in plain text like every other surface.
   Use the `drive-tui` skill for the mechanics, and pre-fill the pane with output
   before launching so there is history above the region to check.
 - For terminal-ownership or suspend changes, drive both render modes through an
-  external SIGTSTP and `fg` — idle and with a run in flight — and capture the
-  resumed frame plus the pane's termios and `#{mouse_any_flag}` before, during,
-  and after. The resumed frame must show one composer, one status line, and the
-  conversation, and `Up` must recall history rather than echo `^[[A`.
+  external SIGTSTP and `fg` — idle, with a run in flight, and with the
+  branch-switch question open — and capture the resumed frame plus the pane's
+  termios and `#{mouse_any_flag}` before, during, and after. Confirm each resume
+  emits a fresh OSC 7501 record for the current state, including the blocked
+  question's `msg`. The resumed frame must show one composer, one status line,
+  and the conversation, and `Up` must recall history rather than echo `^[[A`.
 - Manually sanity-check with `just run -no-color` when touching theming.
 
 ## Common failure modes

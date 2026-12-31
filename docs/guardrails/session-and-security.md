@@ -533,7 +533,9 @@ owns the invariants that walkthrough must not contradict.
   delivered; Bubble Tea v2 reapplies the mouse mode from the last `View`, so no
   separate mouse re-enable helper is needed. The same SIGCONT delivery sends
   `TerminalResumedMsg` to the model, so an `auto` appearance re-resolves the
-  background without polling. Runtime auto background queries use Bubble Tea's
+  background without polling and the current OSC 7501 status is re-emitted with
+  a fresh sequence so `working` or `blocked` survives the shell prompt. Runtime
+  auto background queries use Bubble Tea's
   `RequestBackgroundColor` command and `BackgroundColorMsg` through its input
   handling; they do not take the suspend gate, release the terminal, cancel the
   input reader, or open `/dev/tty`, and a pending query does not block quitting.
@@ -603,7 +605,8 @@ owns the invariants that walkthrough must not contradict.
 - Terminal behavior around a suspend needs a driven session in
   [cli-and-user-output.md](cli-and-user-output.md), in both render modes,
   including an owned DEC mode 2031 subscription cleared before the stop and
-  restored for an `auto` resume.
+  restored for an `auto` resume, and a fresh OSC 7501 record re-emitted for the
+  current state after resume.
 - For path watches, drive the REPL with a temporary watched directory and an
   explicit `-config`: confirm first-scan baseline, an idle automatic turn, a
   busy arrival queued without interruption, a non-empty composer holding the

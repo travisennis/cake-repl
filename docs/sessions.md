@@ -528,6 +528,11 @@ revision 0.4), as a root record with `app=cake-repl` on every report and no
   `working` if a turn is still active; a following turn replaces that with its
   own state.
 
+After a suspend resumes (`SIGCONT`), the current record is re-emitted with a
+fresh sequence, including the blocked question's `msg`, so a terminal that lost
+its status at the shell prompt recovers `working` or `blocked` without a state
+change.
+
 History hydration, stopping drains, the session browser, suggestions, and exit
 are not turn outcomes and emit no `done` or `error`; a turn-less exit emits no
 extra report. cake-repl sends no `clear` or `progress` report, no `permission`
@@ -567,7 +572,9 @@ timeline, and the composer are all still there. When the appearance mode is
 releasing the terminal and before stopping, restores it on resume, and
 re-detects the terminal background once; a forced `light` or `dark` stays
 pinned, with its terminal background and foreground reset for the stop and
-re-applied from the last `View` on resume.
+re-applied from the last `View` on resume. On resume cake-repl also re-emits
+its current OSC 7501 status with a fresh sequence so the terminal recovers a
+`working` or `blocked` state hidden by the shell prompt.
 
 A cake run that was in flight is paused with the REPL rather than killed, and
 its output arrives after the resume. In `-inline` mode the suspension happens on
