@@ -231,9 +231,10 @@ composer has a draft. `/goal <prompt>` accepts one prompt up to 4 KiB after trim
 running for it. A manual prompt, `Ctrl+C`, a session/model/profile/helper-config
 change, and `/new` or a `Ctrl+N` reset also cancel it. Opening `/sessions` or
 re-selecting the current resume target does not. Normal ghost suggestions are
-suspended and queued path watch turns wait while a goal is active. There is no
-background or headless goal host, no persistence, and no deterministic goal
-verifier.
+suspended while a goal is active and resume immediately when the goal ends if
+automatic suggestions are enabled and the usual gates hold; queued path watch
+turns wait while a goal is active. There is no background or headless goal
+host, no persistence, and no deterministic goal verifier.
 
 ## Suspension and inline mode
 

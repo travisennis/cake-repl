@@ -271,7 +271,9 @@ consumes cake events. This is the project's core external contract.
   composer value is exactly unchanged (including whitespace), submit bypasses
   slash-command parsing; editing it restores normal parsing. A clean startup
   `-resume <uuid>` hydration ending at a completed, non-errored turn starts one
-  request after the replay is reaped.
+  request after the replay is reaped. A normal request also starts immediately
+  when an active goal ends after a completed turn and the normal gates hold
+  (including after `goal_met`), rather than waiting for another turn.
   Cancellation is silent when the child is signal-terminated; a child that exits
   non-zero on its own after the cancel is a failure. A missing binary, non-zero
   exit, malformed document (including a missing required `suggested` field), or
@@ -302,7 +304,10 @@ consumes cake events. This is the project's core external contract.
   `[cake-repl-goal]` marker, and carry the goal, latest `goal_reason`, and
   suggested prompt with the model-generated fields labelled untrusted. A
   non-empty composer draft holds automatic submission; normal ghost suggestions
-  are suspended and queued path-watch turns wait while the goal is active.
+  are suspended while the goal is active and resume immediately when it ends if
+  the normal request gates hold (including after `goal_met`), while queued
+  path-watch turns wait while the goal is active and take precedence over a new
+  suggestion.
   `/goal` shows active status, `/goal stop` cancels, and a manual prompt,
   `Ctrl+C`, `/new`, `Ctrl+N` reset, a changed `/resume`/picker target, a
   `/model`/`/profile` change, a restored helper-config change, or quitting also
@@ -456,8 +461,9 @@ consumes cake events. This is the project's core external contract.
   slash parsing and history, the goal/reason/suggestion context is present and
   labelled untrusted, a composer draft holds submission, `/goal stop`, `Ctrl+C`,
   a manual prompt, session/model/profile/helper changes cancel the goal, normal
-  ghost suggestions and watch turns are held, and restart loses the goal. No
-  real model call is required.
+  ghost suggestions and watch turns are held while a goal is active, an
+  eligible normal ghost suggestion starts as soon as the goal ends (including
+  after `goal_met`), and restart loses the goal. No real model call is required.
 - When a change touches decoding, say in the handoff whether a real-cake round
   trip was run or the coverage is unknown.
 - For the targeted session listing, exercise a real cake build that supports

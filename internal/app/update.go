@@ -184,6 +184,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					cmd = tea.Batch(cmd, next.spin.Tick)
 				}
 			}
+		} else {
+			var suggestionCmd tea.Cmd
+			next, suggestionCmd = next.startSuggestionAfterGoal()
+			if suggestionCmd != nil {
+				if cmd == nil {
+					cmd = suggestionCmd
+				} else {
+					cmd = tea.Batch(cmd, suggestionCmd)
+				}
+			}
 		}
 		if next.exiting() {
 			q, qcmd := next.maybeQuit()
@@ -440,6 +450,15 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				statusCmd = m.cancelRun()
 			}
 			m.cancelGoal("goal canceled")
+			next, suggestionCmd := m.startSuggestionAfterGoal()
+			m = next
+			if suggestionCmd != nil {
+				if statusCmd == nil {
+					statusCmd = suggestionCmd
+				} else {
+					statusCmd = tea.Batch(statusCmd, suggestionCmd)
+				}
+			}
 			return m, statusCmd
 		}
 		if m.runBusy() {
@@ -923,7 +942,15 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt model: " + cmd.Arg})
 		}
 		if m.runOptions("").Model != before {
+			wasGoal := m.goalActive()
 			m.cancelGoal("goal canceled: model changed")
+			if wasGoal {
+				next, cmd := m.startSuggestionAfterGoal()
+				m = next
+				if cmd != nil {
+					return m, cmd
+				}
+			}
 		}
 
 	case CmdProfile:
@@ -941,7 +968,15 @@ func (m Model) execCommand(cmd Command) (tea.Model, tea.Cmd) {
 			m.appendItem(ui.Item{Kind: ui.KindInfo, Text: "next prompt profile: " + cmd.Arg})
 		}
 		if m.runOptions("").Profile != before {
+			wasGoal := m.goalActive()
 			m.cancelGoal("goal canceled: profile changed")
+			if wasGoal {
+				next, cmd := m.startSuggestionAfterGoal()
+				m = next
+				if cmd != nil {
+					return m, cmd
+				}
+			}
 		}
 
 	case CmdTheme:
@@ -1561,7 +1596,11 @@ func (m Model) completeTurn(statusState programstatus.State, statusMessage strin
 			if m.runOutcome == outcomeCanceled {
 				text = "goal stopped: task canceled"
 			}
-			m.finishGoal(text, true)
+			next, goalCmd := m.finishGoal(text, true)
+			m = next
+			if goalCmd != nil {
+				cmds = append(cmds, goalCmd)
+			}
 		} else {
 			m.goal.awaitingEval = true
 			next, cmd := m.advanceGoal()

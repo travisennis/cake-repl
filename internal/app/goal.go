@@ -117,6 +117,15 @@ func (m Model) stopGoal() (Model, tea.Cmd) {
 	if running {
 		cmd = m.cancelRun()
 	}
+	next, suggestionCmd := m.startSuggestionAfterGoal()
+	m = next
+	if suggestionCmd != nil {
+		if cmd == nil {
+			cmd = suggestionCmd
+		} else {
+			cmd = tea.Batch(cmd, suggestionCmd)
+		}
+	}
 	return m, cmd
 }
 
@@ -155,7 +164,15 @@ func (m Model) startGoal(prompt string) (Model, tea.Cmd) {
 	next, cmd := m.startTurn(prompt, m.runOptions(prompt), true)
 	if !next.runBusy() {
 		if next.goal.active {
-			next.finishGoal("goal stopped: could not start the first turn", true)
+			var goalCmd tea.Cmd
+			next, goalCmd = next.finishGoal("goal stopped: could not start the first turn", true)
+			if goalCmd != nil {
+				if cmd == nil {
+					cmd = goalCmd
+				} else {
+					cmd = tea.Batch(cmd, goalCmd)
+				}
+			}
 		}
 		return next, cmd
 	}
@@ -173,12 +190,10 @@ func (m Model) maybeStartGoalEvaluation() (Model, tea.Cmd) {
 	}
 	mode, sessionID := m.session.RunOptions()
 	if mode != cake.RunResume || sessionID == "" {
-		m.finishGoal("goal stopped: session was not saved", true)
-		return m, nil
+		return m.finishGoal("goal stopped: session was not saved", true)
 	}
 	if m.cfg.Suggestions.Bin == "" {
-		m.finishGoal("goal stopped: no cake-suggest executable configured", true)
-		return m, nil
+		return m.finishGoal("goal stopped: no cake-suggest executable configured", true)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), suggestionTimeout)
@@ -206,21 +221,27 @@ func (m Model) maybeStartGoalTurn() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.goal.turns >= maxGoalTurns {
-		m.finishGoal(fmt.Sprintf("goal stopped: reached %d-turn limit", maxGoalTurns), false)
-		return m, nil
+		return m.finishGoal(fmt.Sprintf("goal stopped: reached %d-turn limit", maxGoalTurns), false)
 	}
 	suggestion := m.goal.pendingPrompt
 	key := goalPromptKey(suggestion)
 	if _, seen := m.goal.seen[key]; seen {
-		m.finishGoal("goal stopped: repeated suggestion", false)
-		return m, nil
+		return m.finishGoal("goal stopped: repeated suggestion", false)
 	}
 	m.goal.pendingPrompt = ""
 	prompt := goalTurnPrompt(m.goal.prompt, m.goal.lastReason, suggestion)
 	next, cmd := m.startTurn(prompt, m.runOptions(prompt), false)
 	if !next.runBusy() {
 		if next.goal.active {
-			next.finishGoal("goal stopped: could not start the automatic turn", true)
+			var goalCmd tea.Cmd
+			next, goalCmd = next.finishGoal("goal stopped: could not start the automatic turn", true)
+			if goalCmd != nil {
+				if cmd == nil {
+					cmd = goalCmd
+				} else {
+					cmd = tea.Batch(cmd, goalCmd)
+				}
+			}
 		}
 		return next, cmd
 	}
@@ -255,55 +276,43 @@ func (m Model) finishGoalSuggestion(msg goalDoneMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	if msg.key.generation != m.session.Generation() {
-		m.finishGoal("goal stopped: session changed", false)
-		return m, nil
+		return m.finishGoal("goal stopped: session changed", false)
 	}
 	if msg.res.Canceled {
-		m.finishGoal("goal stopped: evaluation canceled", false)
-		return m, nil
+		return m.finishGoal("goal stopped: evaluation canceled", false)
 	}
 	if msg.res.Err != nil || msg.res.ExitCode != 0 || msg.res.Document == nil {
-		m.finishGoal("goal stopped: "+suggestionFailureText(msg.res, m.cfg.OutputLimit), true)
-		return m, nil
+		return m.finishGoal("goal stopped: "+suggestionFailureText(msg.res, m.cfg.OutputLimit), true)
 	}
 	doc := *msg.res.Document
 	if doc.Suggested == nil || doc.GoalMet == nil {
-		m.finishGoal("goal stopped: malformed goal result", true)
-		return m, nil
+		return m.finishGoal("goal stopped: malformed goal result", true)
 	}
 	if !strings.EqualFold(doc.SessionID, msg.key.sessionID) {
-		m.finishGoal("goal stopped: suggestion session mismatch", true)
-		return m, nil
+		return m.finishGoal("goal stopped: suggestion session mismatch", true)
 	}
 	reason, ok := normalizeGoalReason(doc.GoalReason)
 	if !ok {
-		m.finishGoal("goal stopped: malformed goal result", true)
-		return m, nil
+		return m.finishGoal("goal stopped: malformed goal result", true)
 	}
 	if *doc.GoalMet {
 		if *doc.Suggested {
-			m.finishGoal("goal stopped: malformed goal result", true)
-			return m, nil
+			return m.finishGoal("goal stopped: malformed goal result", true)
 		}
-		m.finishGoal("goal met: "+reason, false)
-		return m, nil
+		return m.finishGoal("goal met: "+reason, false)
 	}
 	if !*doc.Suggested {
-		m.finishGoal("goal stopped: no next suggestion ("+reason+")", false)
-		return m, nil
+		return m.finishGoal("goal stopped: no next suggestion ("+reason+")", false)
 	}
 	suggestion, ok := normalizeSuggestion(doc.Suggestion)
 	if !ok {
-		m.finishGoal("goal stopped: malformed goal suggestion", true)
-		return m, nil
+		return m.finishGoal("goal stopped: malformed goal suggestion", true)
 	}
 	if _, seen := m.goal.seen[goalPromptKey(suggestion)]; seen {
-		m.finishGoal("goal stopped: repeated suggestion", false)
-		return m, nil
+		return m.finishGoal("goal stopped: repeated suggestion", false)
 	}
 	if m.goal.turns >= maxGoalTurns {
-		m.finishGoal(fmt.Sprintf("goal stopped: reached %d-turn limit", maxGoalTurns), false)
-		return m, nil
+		return m.finishGoal(fmt.Sprintf("goal stopped: reached %d-turn limit", maxGoalTurns), false)
 	}
 	m.goal.lastReason = reason
 	m.goal.pendingPrompt = suggestion
@@ -320,11 +329,11 @@ func (m *Model) cancelGoal(notice string) {
 	m.syncViewport()
 }
 
-func (m *Model) finishGoal(text string, warning bool) {
+func (m Model) finishGoal(text string, warning bool) (Model, tea.Cmd) {
 	wasActive := m.goal.active
 	m.goal.deactivate()
 	if !wasActive || text == "" {
-		return
+		return m, nil
 	}
 	kind := ui.KindInfo
 	if warning {
@@ -332,6 +341,15 @@ func (m *Model) finishGoal(text string, warning bool) {
 	}
 	m.appendItem(ui.Item{Kind: kind, Text: text})
 	m.syncViewport()
+	return m.startSuggestionAfterGoal()
+}
+
+func (m Model) startSuggestionAfterGoal() (Model, tea.Cmd) {
+	next, cmd := m.maybeStartSuggestion()
+	if cmd != nil {
+		cmd = tea.Batch(cmd, next.spin.Tick)
+	}
+	return next, cmd
 }
 
 func (m *Model) refreshGoalElapsed(now time.Time) {

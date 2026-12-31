@@ -145,8 +145,11 @@ command is submitted.
 
 The feature is opt-in, off by default, and experimental: suggestion quality has
 not been qualified. While a `/goal` is active, normal ghost suggestions are
-suspended; a goal uses the same `[suggestions]` helper settings without
-requiring automatic suggestions to be enabled.
+suspended; when the goal ends, a normal suggestion request resumes immediately
+when automatic suggestions are enabled and the usual gates hold (idle REPL,
+empty composer, pinned session, no queued watch turn). A goal uses the same
+`[suggestions]` helper settings without requiring automatic suggestions to be
+enabled.
 
 ```toml
 [suggestions]
@@ -289,7 +292,10 @@ refused while another goal is active or the prompt gate is closed. Re-selecting
 the current `/resume` target or opening and closing `/sessions` leaves the goal
 intact. Goals are in-memory only: there is no persistence across process
 restart and no automatic resume. Queued path-watch automatic turns wait while a
-goal is active.
+goal is active. When a goal ends after a completed turn, a normal ghost
+suggestion starts immediately if automatic suggestions are enabled and the
+normal idle/empty-composer/pinned-session gates hold; a queued path-watch turn
+takes precedence.
 
 ## Path watches
 

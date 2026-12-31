@@ -449,9 +449,10 @@ renders it in plain text like every other surface.
   lines and 1 MiB across paste, history, and programmatic loads; paste accounts
   for the existing draft, and truncation is rune- and line-safe with a warning
   for paste and suggestion fill. While a goal is active, normal prompt
-  suggestions are neither started nor shown, queued path-watch turns wait, a
-  non-empty composer holds the goal's next automatic turn, and submitting a
-  manual prompt cancels the goal.
+  suggestions are neither started nor shown; when the goal ends after a completed
+  turn, a normal suggestion starts immediately if eligible. Queued path-watch
+  turns wait while a goal is active, a non-empty composer holds the goal's next
+  automatic turn, and submitting a manual prompt cancels the goal.
   The footer's left metadata shows the project directory (joined with the
   session title when known), model, context usage, mode, and background
   activity. The primary shortcut and exceptional modes are fitted first, then
@@ -702,9 +703,10 @@ renders it in plain text like every other surface.
   a manual prompt, `/new`, a `Ctrl+N` reset, a changed `/resume` target, a
   `/model`/`/profile` change, a restored helper-config change, and quit cancel
   the goal; normal ghost suggestions and queued watch turns are held while a
-  goal is active; `-no-session` refuses goal mode; the footer shows `goal N/10`
-  and `goal checking Ns`; and restarting the process loses the goal. No real
-  model call is required.
+  goal is active, and an eligible normal ghost suggestion starts as soon as the
+  goal ends (including after `goal_met`); `-no-session` refuses goal mode; the
+  footer shows `goal N/10` and `goal checking Ns`; and restarting the process
+  loses the goal. No real model call is required.
 - For live-session output, drive a fake serve engine through tmux and capture
   the idle/working/stopping states, a queued row, a rejected prompt, an
   interrupted turn, a mid-turn owner exit, and a compaction row with elapsed;
@@ -807,9 +809,11 @@ renders it in plain text like every other surface.
   suggestion untrusted. Never re-parse the `/goal <prompt>` prompt as a command.
   Refuse goal mode under `-no-session` or without a helper executable, and never
   fall back to reading session files. Suspend normal ghost suggestions and hold
-  watch turns while a goal is active, and make every cancellation path (manual
-  prompt, `/goal stop`, `Ctrl+C`, session/model/profile/helper change, quit)
-  cancel and drain the goal evaluation child.
+  watch turns while a goal is active, resume an eligible normal suggestion
+  immediately when the goal ends (including after `goal_met`), and make every
+  cancellation path (manual prompt, `/goal stop`, `Ctrl+C`,
+  session/model/profile/helper change, quit) cancel and drain the goal
+  evaluation child.
 - **Color assumptions.** Don't hardcode escape codes; go through `internal/ui`
   theme/lipgloss so `-no-color` (`colorprofile` ASCII) still works. Resolve
   appearance explicitly from the resolved `colorprofile.Profile` rather than

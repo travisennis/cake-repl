@@ -294,7 +294,9 @@ owns the invariants that walkthrough must not contradict.
   `cake-suggest-bin`, or select
   `suggestions.model`/`suggestions.profile`/`suggestions.reasoning-effort`; it
   may only disable it. Normal suggestion requests do not start while a goal is
-  active or while a goal evaluation request is draining. Goal mode shares the
+  active or while a goal evaluation request is draining; when a goal ends or a
+  draining evaluation settles after a completed turn, one starts immediately
+  if the normal gates hold, including after `goal_met`. Goal mode shares the
   same helper binary, model, profile, and reasoning-effort settings without
   requiring `suggestions.enabled`; `-no-session` refuses `/goal` too.
 - **Goals are explicit, in-memory, bounded, and model-judged.** `/goal <prompt>`
@@ -333,8 +335,10 @@ owns the invariants that walkthrough must not contradict.
   `/resume` or picker target (a same-target `/resume` and opening or closing
   `/sessions` preserve it), a changed `/model` or `/profile`, a restored
   helper-config reload, or quitting cancels the goal and its evaluation child.
-  Normal ghost suggestions are suspended and queued path-watch turns wait while
-  a goal is active.
+  Normal ghost suggestions are suspended while a goal is active and resume
+  immediately after the goal ends if eligible (including after `goal_met`);
+  queued path-watch turns wait while a goal is active and take precedence over
+  a normal suggestion.
 - **Path watches are opt-in, trusted, and non-consuming.** The `[watch]` table
   starts an automatic cake turn when a configured directory gains a new or
   changed matching file. The watcher is an in-process poll over
@@ -671,8 +675,10 @@ owns the invariants that walkthrough must not contradict.
   draft holds submission; every cancellation path (`/goal stop`, `Ctrl+C`,
   manual prompt, `/new`, `Ctrl+N` reset, changed `/resume`/`/model`/`/profile`,
   restored helper change, quit) cancels the goal and drains the evaluation
-  child; normal suggestions and watch turns are suspended/held; `-no-session`
-  refuses `/goal`; goal state is absent after a restart.
+  child; normal suggestions and watch turns are suspended/held while the goal
+  is active, and a normal suggestion starts immediately when the goal ends
+  (including after `goal_met`); `-no-session` refuses `/goal`; goal state is
+  absent after a restart.
 
 ## Common failure modes
 

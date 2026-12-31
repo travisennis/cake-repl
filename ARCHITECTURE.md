@@ -460,8 +460,10 @@ best-effort stdout emitter. Keep it that way.
   finished before `task_complete`. It is read-only, bounded by a context
   timeout, and canceled by any composer use, a new session, a retarget, or
   quit. It does not start while a goal is active or while a goal evaluation
-  request is draining. While it is in flight, the status line appends its whole-second age as
-  a background indicator (`suggesting 3s`), refreshed from the spinner tick;
+  request is draining; when a goal ends after a completed turn, one normal
+  request starts immediately if eligible. While it is in flight, the status
+  line appends its whole-second age as a background indicator (`suggesting 3s`),
+  refreshed from the spinner tick;
   the composer state and hint stay unchanged because the request never gates
   input. Its model/profile resolve from `[suggestions]` first and then the
   effective turn selection (an explicit `/model`/`/profile`, or the replayed
@@ -498,7 +500,8 @@ best-effort stdout emitter. Keep it that way.
   session/model/profile/helper-config change, or quitting cancels the goal and
   the goal evaluation child; a non-empty composer holds automatic submission
   rather than interrupting evaluation. Normal ghost suggestions are suspended
-  and queued path watches wait while a goal is active. Goal state never crosses
+  while a goal is active and start immediately when the goal ends if eligible;
+  queued path watches wait while a goal is active. Goal state never crosses
   process restart and is never resumed automatically.
 - **Compaction is Cake-owned, in-run, and in place.** Cake's `[compaction]`
   settings drive adaptive compaction inside the cake process; cake-repl never
