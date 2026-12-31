@@ -276,7 +276,7 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 | `/session` | show session id, task id, cwd, run mode, last completion |
 | `/session copy` | copy the full session id to the clipboard |
 | `/goal [prompt]` | start a bounded goal loop with the prompt as its first turn; without an argument, show active goal status |
-| `/goal stop` | cancel the active goal |
+| `/goal stop` | cancel the active goal; when idle, start a goal whose prompt is `stop` |
 | `/model [name]` | show or set the model for the next prompt; `default` clears it |
 | `/profile [name]` | show or set the profile for the next prompt; `default` clears it |
 | `/theme [mode]` | show or set the appearance: `auto`, `light`, or `dark`; forced modes set the terminal background and foreground; `auto` resets them, follows terminal light/dark changes, and re-detects on resume |
@@ -286,8 +286,10 @@ restores its stored policy unless set explicitly. [Sandbox details](docs/session
 Submitting a slash command other than `/new`, `/resume`, `/sessions`, and
 `/exit` preserves a shown prompt suggestion; `/goal <prompt>` clears it. `/goal`
 and `/goal stop` work while a turn runs, while `/goal <prompt>` requires an idle
-REPL. Commands that take no argument (`/help`, `/exit`, `/quit`, `/q`, `/new`,
-`/clear`, `/sessions`) reject extra arguments with a usage error.
+REPL. `/goal stop` is the stop subcommand only while a goal is active; when no
+goal is active, it starts a goal whose literal prompt is `stop`. Commands that
+take no argument (`/help`, `/exit`, `/quit`, `/q`, `/new`, `/clear`,
+`/sessions`) reject extra arguments with a usage error.
 
 ## Limitations
 

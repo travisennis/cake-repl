@@ -115,7 +115,9 @@ commands or help text (`internal/app/commands.go`), key bindings
   prompt (4 KiB max) as its first turn; the prompt is never re-parsed as a slash
   command, and one goal may be active at a time. `/goal` with no argument shows
   active status, and `/goal stop` cancels the active goal and any turn running
-  for it; both work while a turn runs. `/goal <prompt>` requires the prompt gate
+  for it; both work while a turn runs. `/goal stop` is the stop subcommand only
+  while a goal is active; when no goal is active, it starts a goal whose literal
+  prompt is `stop` (case preserved). `/goal <prompt>` requires the prompt gate
   and is refused while a goal is active, a task or replay is active, or the
   session browser is open.
   `/new`, `/resume`, `/sessions`, `/model`, and `/profile` require an idle REPL

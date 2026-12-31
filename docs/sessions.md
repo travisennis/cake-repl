@@ -384,7 +384,7 @@ replay-and-pin startup path above, and `-fork` stays mutually exclusive with
 
 `/goal <prompt>`, `/new`, `/resume`, `/sessions`, `/model`, and `/profile` are
 rejected while a task or startup replay is running or draining; `/goal` and
-`/goal stop` still work. Finish or cancel it first
+`/goal stop` for an active goal still work. Finish or cancel it first
 (Ctrl+C), or use `Ctrl+N` to cancel and start a new session, answering its
 branch question first when one appears; the retarget stays refused until the
 canceled child has been reaped. The same wait applies while a retiring session

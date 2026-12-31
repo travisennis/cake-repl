@@ -94,16 +94,15 @@ func (m Model) goalRequestBusy() bool {
 }
 
 func (m Model) execGoal(arg string) (tea.Model, tea.Cmd) {
-	switch arg {
-	case "":
+	if arg == "" {
 		m.appendItem(ui.Item{Kind: ui.KindInfo, Text: m.goalStatusText()})
 		return m, nil
-	case "stop":
-		return m.stopGoal()
-	default:
-		next, cmd := m.startGoal(arg)
-		return next, cmd
 	}
+	if m.goal.active && strings.EqualFold(arg, "stop") {
+		return m.stopGoal()
+	}
+	next, cmd := m.startGoal(arg)
+	return next, cmd
 }
 
 func (m Model) stopGoal() (Model, tea.Cmd) {

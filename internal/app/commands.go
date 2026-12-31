@@ -121,9 +121,6 @@ func ParseCommand(input string) (cmd Command, ok bool, err error) {
 				if rest == "" {
 					return Command{Kind: CmdGoal}, true, nil
 				}
-				if strings.EqualFold(rest, "stop") {
-					return Command{Kind: CmdGoal, Arg: "stop"}, true, nil
-				}
 				if len(rest) > maxGoalBytes {
 					return Command{}, true, fmt.Errorf("goal prompt is %d bytes, above the %d byte limit", len(rest), maxGoalBytes)
 				}
@@ -179,7 +176,7 @@ commands
   /session copy    copy the full session id to the clipboard
   /goal <prompt>   start a bounded goal loop (10 turns) with this first prompt
   /goal            show active goal status
-  /goal stop       cancel the active goal
+  /goal stop       cancel the active goal (when idle, starts a "stop" goal)
   /sessions        browse past sessions in this directory and pick one to resume
   /model [name]    show or set the model override for the next prompt
                    (default clears the override; a resumed session keeps its stored model)

@@ -287,15 +287,17 @@ A non-empty composer holds automatic submission until the draft is empty;
 submitting a manual prompt cancels the goal. While a goal is active, the footer
 shows `goal N/10`, and an in-flight evaluation shows `goal checking Ns`. `/goal`
 without an argument shows the active prompt, turn count, state, and latest
-reason; `/goal stop` cancels it and any running goal turn. `/goal <prompt>` is
-refused while another goal is active or the prompt gate is closed. Re-selecting
-the current `/resume` target or opening and closing `/sessions` leaves the goal
-intact. Goals are in-memory only: there is no persistence across process
-restart and no automatic resume. Queued path-watch automatic turns wait while a
-goal is active. When a goal ends after a completed turn, a normal ghost
-suggestion starts immediately if automatic suggestions are enabled and the
-normal idle/empty-composer/pinned-session gates hold; a queued path-watch turn
-takes precedence.
+reason; `/goal stop` cancels it and any running goal turn. `/goal stop` is the
+stop subcommand only while a goal is active; when no goal is active, it starts
+a goal whose literal prompt is `stop`. `/goal <prompt>` is refused while
+another goal is active or the prompt gate is closed. Re-selecting the current
+`/resume` target or opening and closing `/sessions` leaves the goal intact.
+Goals are in-memory only: there is no persistence across process restart and
+no automatic resume. Queued path-watch automatic turns wait while a goal is
+active. When a goal ends after a completed turn, a normal ghost suggestion
+starts immediately if automatic suggestions are enabled and the normal
+idle/empty-composer/pinned-session gates hold; a queued path-watch turn takes
+precedence.
 
 ## Path watches
 
