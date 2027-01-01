@@ -519,8 +519,13 @@ renders it in plain text like every other surface.
   `-no-color` /
   the Ascii color profile must keep producing usable ASCII output. Markdown
   renders via glamour with compact REPL-themed headings, quotes, links, code,
-  and emphasis;
-  the ASCII profile uses text markers and strips all ANSI. Under a color profile,
+  and emphasis, except GFM table blocks, which `internal/ui` renders locally
+  from the goldmark table AST through lipgloss so they can carry row rules.
+  Tables keep the theme's inline cell styles and footer link behavior, use a
+  bold accent header under color profiles, and draw a muted rule under the
+  header and between every pair of data rows. Under the ASCII profile the
+  header is plain, table glyphs are `-`/`+`/`|`, other emphasis uses text
+  markers, and all ANSI is stripped. Under a color profile,
   each visible ASCII `http(s)` URL that appears as a complete standalone token,
   including one wrapped in markdown emphasis, is wrapped in a generated OSC 8
   hyperlink naming that same URL, so a URL glamour hard-wraps across lines is

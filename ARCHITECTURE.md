@@ -303,8 +303,11 @@ best-effort stdout emitter. Keep it that way.
   no sequences, and a color profile keeps only the reviewed, rendition-only SGR
   that carries the theme's styling. Empty or whitespace-only input and the
   plain-text fallback used when the Markdown renderer is unavailable or errors
-  are sanitized as well. After that scrub, `ui.RenderMarkdown` adds generated
-  OSC 8 hyperlinks around complete standalone visible `http(s)` URLs, one per
+  are sanitized as well. GFM table blocks are rendered in `internal/ui` from
+  the goldmark table AST with the same theme styles and then pass through the
+  same scrub and hyperlink steps as glamour output. After that scrub,
+  `ui.RenderMarkdown` adds generated OSC 8 hyperlinks around complete
+  standalone visible `http(s)` URLs, one per
   wrapped line segment, so a URL glamour hard-wraps across a plain or
   blockquote continuation remains openable; fragments of longer tokens or link
   labels stay plain, trailing prose punctuation stays outside the link, the

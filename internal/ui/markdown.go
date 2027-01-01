@@ -37,7 +37,16 @@ func RenderMarkdown(text string, width int, appearance Appearance, profile color
 		return renderMarkdownFallback(text, width)
 	}
 
-	out, err := r.Render(text)
+	source, tables := markdownTables(text)
+	out, err := r.Render(source)
+	if err == nil && len(tables) > 0 {
+		style := markdownStyle(profile, appearance)
+		if restored, ok := renderTables(out, tables, width, profile, appearance, style); ok {
+			out = restored
+		} else {
+			out, err = r.Render(text)
+		}
+	}
 	mdMu.Unlock()
 
 	if err != nil {
